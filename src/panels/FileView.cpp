@@ -111,16 +111,22 @@ public:
         }
         style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);
 
-        // An outline marks the cursor row while it isn't selected, so that it
-        // can be seen where the arrow keys will act. It is drawn over the whole
-        // row; each cell shows the part that falls on it.
-        if (!line.isValid() || (opt.state & QStyle::State_Selected)) {
+        // The outline marks the cursor row — over a marked row too, in a
+        // color that reads against the mark's fill, so the cursor can be
+        // followed everywhere. It is drawn over the whole row; each cell
+        // shows the part that falls on it.
+        if (!line.isValid()) {
             return;
+        }
+        QColor outline = line;
+        if (opt.state & QStyle::State_Selected) {
+            outline = QColor(Qt::white);
+            outline.setAlpha(220);
         }
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
         painter->setBrush(Qt::NoBrush);
-        painter->setPen(QPen(line, 1.0));
+        painter->setPen(QPen(outline, 1.0));
         painter->drawRoundedRect(QRectF(m_rowRect(index)).adjusted(1.5, 1.5, -1.5, -1.5), 4, 4);
         painter->restore();
     }
@@ -175,6 +181,18 @@ void FileView::setFileModel(FileProxyModel *model)
 {
     m_model = model;
     setModel(model);
+
+    // Every move of the cursor repaints the row it left and the row it is on:
+    // the outline spans all columns, and the base class repaints one cell.
+    connect(selectionModel(), &QItemSelectionModel::currentChanged, this,
+            [this](const QModelIndex &current, const QModelIndex &previous) {
+                if (previous.isValid()) {
+                    viewport()->update(rowRect(previous));
+                }
+                if (current.isValid()) {
+                    viewport()->update(rowRect(current));
+                }
+            });
 
     QHeaderView *header = horizontalHeader();
     header->setSectionResizeMode(FileModel::NameColumn, QHeaderView::Stretch);
@@ -680,8 +698,18 @@ void FileView::moveCursorTo(int row)
     if (!target.isValid()) {
         return;
     }
+    const QModelIndex was = currentIndex();
     selectionModel()->setCurrentIndex(target, QItemSelectionModel::NoUpdate);
     scrollTo(target);
+    // The outline spans every column, while the base class repainted only
+    // the cell of the old and the new cursor. The rest of both rows would
+    // keep pieces of the old outline on screen.
+    if (was.isValid()) {
+        viewport()->update(rowRect(was));
+    }
+    if (target.isValid()) {
+        viewport()->update(rowRect(target));
+    }
 }
 
 int FileView::visibleRows() const
