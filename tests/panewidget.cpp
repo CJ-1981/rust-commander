@@ -201,8 +201,8 @@ void TestPaneWidget::showsTheFolder()
     QVERIFY(f.ready);
     QCOMPARE(f.pane.directory(), f.path("a"));
     QCOMPARE(f.names(), QStringList({"b", "one.txt", "two.txt"}));
-    // The first item has the cursor.
-    QCOMPARE(f.pane.selectedPaths(), QStringList({f.path("a/b")}));
+    // The first item has the cursor, and nothing is marked until it is.
+    QCOMPARE(f.pane.selectedPaths(), QStringList());
     QCOMPARE(f.pane.cursorPath(), f.path("a/b"));
     QVERIFY(f.pane.statusLabel()->text().contains("2"));
     QCOMPARE(f.pane.tabPaths(), QStringList({f.path("a")}));
@@ -222,7 +222,8 @@ void TestPaneWidget::keepsAHistory()
     f.pane.openCursor();  // b
     QVERIFY(f.settle());
     QCOMPARE(f.pane.directory(), f.path("a/b"));
-    QCOMPARE(f.pane.selectedPaths(), QStringList({f.path("a/b/c")}));
+    QCOMPARE(f.pane.cursorPath(), f.path("a/b/c"));
+    QCOMPARE(f.pane.selectedPaths(), QStringList());
     QVERIFY(f.pane.canGoBack());
     QVERIFY(!f.pane.canGoForward());
 
@@ -230,18 +231,20 @@ void TestPaneWidget::keepsAHistory()
     QVERIFY(f.settle());
     QCOMPARE(f.pane.directory(), f.path("a/b/c"));
 
-    // Back to b: what was selected there is again.
+    // Back to b: the cursor stands where it stood, nothing is marked.
     f.pane.goBack();
     QVERIFY(f.settle());
     QCOMPARE(f.pane.directory(), f.path("a/b"));
-    QCOMPARE(f.pane.selectedPaths(), QStringList({f.path("a/b/c")}));
+    QCOMPARE(f.pane.cursorPath(), f.path("a/b/c"));
+    QCOMPARE(f.pane.selectedPaths(), QStringList());
     QVERIFY(f.pane.canGoForward());
 
-    // Back once more: a, with b selected, the folder that was gone into.
+    // Back once more: a, with the cursor on b, the folder that was gone into.
     f.pane.goBack();
     QVERIFY(f.settle());
     QCOMPARE(f.pane.directory(), f.path("a"));
-    QCOMPARE(f.pane.selectedPaths(), QStringList({f.path("a/b")}));
+    QCOMPARE(f.pane.cursorPath(), f.path("a/b"));
+    QCOMPARE(f.pane.selectedPaths(), QStringList());
     QVERIFY(!f.pane.canGoBack());
 
     f.pane.goForward();
@@ -437,9 +440,10 @@ void TestPaneWidget::deletingAsksFirst()
     QTRY_COMPARE_WITH_TIMEOUT(f.operations.count(), before + 1, 15000);
     QVERIFY(!QFileInfo::exists(f.path("a/one.txt")));
     QCOMPARE(f.dialogs.questions.size(), 2);
-    // The cursor ends on the row where the file was.
+    // The cursor ends on the row where the file was; nothing is marked.
     QVERIFY(f.settle());
-    QTRY_COMPARE_WITH_TIMEOUT(f.pane.selectedPaths(), QStringList({f.path("a/two.txt")}), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(f.pane.cursorPath(), f.path("a/two.txt"), 5000);
+    QCOMPARE(f.pane.selectedPaths(), QStringList());
 }
 
 void TestPaneWidget::copyingAndMovingIntoAFolder()

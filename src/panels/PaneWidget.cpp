@@ -746,7 +746,8 @@ void PaneWidget::restoreSelection(const QString &folder)
     }
 
     // Nothing is left to bring back. After a change in the folder, the cursor
-    // goes to the row it was on; in a folder seen for the first time, to the first.
+    // goes to the row it was on; in a folder seen for the first time, to the
+    // first. The cursor alone: nothing is marked until it is marked.
     int row = 0;
     if (m_reloading && m_lastCursorRow >= 0) {
         row = m_lastCursorRow;
@@ -755,7 +756,9 @@ void PaneWidget::restoreSelection(const QString &folder)
     m_lastCursorRow = -1;
     const int rows = m_proxy->rowCount();
     if (rows > 0) {
-        selectOnly(m_proxy->index(qMin(row, rows - 1), FileModel::NameColumn));
+        const QModelIndex first = m_proxy->index(qMin(row, rows - 1), FileModel::NameColumn);
+        m_view->selectionModel()->setCurrentIndex(first, QItemSelectionModel::NoUpdate);
+        m_view->scrollTo(first);
     }
 }
 
