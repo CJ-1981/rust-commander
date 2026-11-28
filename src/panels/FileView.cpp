@@ -437,6 +437,16 @@ void FileView::contextMenuEvent(QContextMenuEvent *event)
     emit contextMenuRequested(event->pos());
 }
 
+// A key with nothing on its side: no Shift, no Ctrl. The arrows and their
+// kind are keypad keys, and macOS presses them with the keypad modifier
+// set — a real Up or Down arrives as "keypad", and would be turned away by
+// a check for bare modifiers.
+static bool bareKey(const QKeyEvent *event)
+{
+    const Qt::KeyboardModifiers masked = event->modifiers() & ~Qt::KeypadModifier;
+    return masked == Qt::NoModifier;
+}
+
 void FileView::keyPressEvent(QKeyEvent *event)
 {
 #ifdef Q_OS_MACOS
@@ -451,7 +461,7 @@ void FileView::keyPressEvent(QKeyEvent *event)
     // found, Escape puts the cursor back. Anything else closes the search
     // and is used as it always is.
     if (m_quickSearch && m_quickSearch->isVisible()) {
-        if (event->modifiers() == Qt::NoModifier) {
+        if (bareKey(event)) {
             switch (event->key()) {
             case Qt::Key_Backspace:
                 quickSearchBackspace();
@@ -475,7 +485,7 @@ void FileView::keyPressEvent(QKeyEvent *event)
         quickSearchClose(false);
     }
 
-    if (event->modifiers() == Qt::NoModifier) {
+    if (bareKey(event)) {
         switch (event->key()) {
         case Qt::Key_Backspace:
             emit upRequested();

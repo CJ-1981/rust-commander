@@ -473,6 +473,18 @@ void TestFileView::arrowsWalkTheCursorAndLeaveTheMarks()
     QCOMPARE(f.selected(), QStringList({"folder-a", "file00.txt"}));
     QCOMPARE(f.currentName(), QString("file09.txt"));
 
+    // As the keys arrive from a real keyboard on macOS: the arrows are
+    // keypad keys there, pressed with the keypad modifier. They walk the
+    // cursor just the same, and the marks stay.
+    QTest::keyClick(&f.view, Qt::Key_Up, Qt::KeypadModifier);
+    QTest::keyClick(&f.view, Qt::Key_Down, Qt::KeypadModifier);
+    QCOMPARE(f.currentName(), QString("file09.txt"));
+    QCOMPARE(f.selected(), QStringList({"folder-a", "file00.txt"}));
+    QTest::keyClick(&f.view, Qt::Key_Space, Qt::KeypadModifier);
+    QCOMPARE(f.selected().size(), 3);
+    QTest::keyClick(&f.view, Qt::Key_Space, Qt::KeypadModifier);
+    QCOMPARE(f.selected(), QStringList({"folder-a", "file00.txt"}));
+
     // The last row is marked and unmarked in place.
     QTest::keyClick(&f.view, Qt::Key_Space);
     QCOMPARE(f.selected().size(), 3);
