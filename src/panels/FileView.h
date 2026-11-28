@@ -111,6 +111,10 @@ private:
     // Marks or unmarks the current row and moves the cursor down.
     void toggleCurrent();
     void toggleInPlace();
+    // Moves the cursor; the marks stay. A row of 0 means by the page.
+    void moveCursor(int rows);
+    void moveCursorTo(int row);
+    int visibleRows() const;
     // Selects the rows from the pressed one to the one at `position`, also
     // when that is below the last row.
     void sweepTo(const QPoint &position);

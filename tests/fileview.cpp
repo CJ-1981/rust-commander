@@ -173,6 +173,7 @@ private slots:
     void typingOpensTheQuickSearchAndJumps();
     void theQuickSearchTakesWildcardsAndEscapeGoesBack();
     void arrowsSelectOneRowShiftExtends();
+    void arrowsWalkTheCursorAndLeaveTheMarks();
     void rightClickSelectsRowForMenu();
     void dropLandsInFolderUnderPointer();
     void dropChoosesCopyOrMove();
@@ -423,22 +424,57 @@ void TestFileView::arrowsSelectOneRowShiftExtends()
     QVERIFY(f.listed);
     f.click("file00.txt");
 
-    // A plain arrow leaves one row selected.
+    // A plain arrow walks the cursor; the row it comes from stays selected.
     QTest::keyClick(&f.view, Qt::Key_Down);
-    QCOMPARE(f.selected(), QStringList({"file01.txt"}));
+    QCOMPARE(f.selected(), QStringList({"file00.txt"}));
     QCOMPARE(f.currentName(), QString("file01.txt"));
 
+    // Shift+arrows extend the selection from where the cursor stands.
     QTest::keyClick(&f.view, Qt::Key_Down, Qt::ShiftModifier);
     QTest::keyClick(&f.view, Qt::Key_Down, Qt::ShiftModifier);
     QCOMPARE(f.selected(), QStringList({"file01.txt", "file02.txt", "file03.txt"}));
+    QCOMPARE(f.currentName(), QString("file03.txt"));
 
+    // A plain arrow back only walks: what is selected stays selected.
     QTest::keyClick(&f.view, Qt::Key_Up);
-    QCOMPARE(f.selected(), QStringList({"file02.txt"}));
+    QCOMPARE(f.currentName(), QString("file02.txt"));
+    QCOMPARE(f.selected(), QStringList({"file01.txt", "file02.txt", "file03.txt"}));
 
     QTest::keyClick(&f.view, Qt::Key_Home);
-    QCOMPARE(f.selected(), QStringList({"folder-a"}));
+    QCOMPARE(f.currentName(), QString("folder-a"));
+    QCOMPARE(f.selected().size(), 3);
     QTest::keyClick(&f.view, Qt::Key_End);
-    QCOMPARE(f.selected(), QStringList({"file09.txt"}));
+    QCOMPARE(f.currentName(), QString("file09.txt"));
+    QCOMPARE(f.selected().size(), 3);
+}
+
+void TestFileView::arrowsWalkTheCursorAndLeaveTheMarks()
+{
+    // The Total Commander pair: Space marks and steps down, the arrows walk
+    // the cursor over the marks without touching them.
+    Fixture f;
+    QVERIFY(f.listed);
+
+    QTest::keyClick(&f.view, Qt::Key_Space);  // marks the first row, cursor on
+    const QStringList marked = f.selected();  // the second
+    QTest::keyClick(&f.view, Qt::Key_Up);
+    QTest::keyClick(&f.view, Qt::Key_Up);
+    QCOMPARE(f.selected(), marked);
+    QCOMPARE(f.currentName(), QString("folder-a"));
+
+    QTest::keyClick(&f.view, Qt::Key_Down);
+    QTest::keyClick(&f.view, Qt::Key_Down);
+    QTest::keyClick(&f.view, Qt::Key_Space);  // marks here as well
+    QCOMPARE(f.selected().size(), 2);
+
+    QTest::keyClick(&f.view, Qt::Key_Home);
+    QTest::keyClick(&f.view, Qt::Key_End);
+    QCOMPARE(f.selected().size(), 2);
+    // Space on the row under the cursor marks it; again, and it goes.
+    QTest::keyClick(&f.view, Qt::Key_Space);
+    QCOMPARE(f.selected().size(), 3);
+    QTest::keyClick(&f.view, Qt::Key_Space);
+    QCOMPARE(f.selected().size(), 2);
 }
 
 void TestFileView::rightClickSelectsRowForMenu()

@@ -447,6 +447,24 @@ void FileView::keyPressEvent(QKeyEvent *event)
         case Qt::Key_Space:
             toggleCurrent();
             return;
+        case Qt::Key_Up:
+        case Qt::Key_Left:
+            moveCursor(-1);
+            return;
+        case Qt::Key_Down:
+        case Qt::Key_Right:
+            moveCursor(1);
+            return;
+        case Qt::Key_PageUp:
+        case Qt::Key_PageDown:
+            moveCursor((event->key() == Qt::Key_PageDown ? 1 : -1) * qMax(1, visibleRows() - 1));
+            return;
+        case Qt::Key_Home:
+            moveCursorTo(0);
+            return;
+        case Qt::Key_End:
+            moveCursorTo(model()->rowCount() - 1);
+            return;
         case Qt::Key_Menu: {
             // The context menu for the cursor row.
             const QModelIndex current = currentIndex();
@@ -611,6 +629,37 @@ void FileView::timerEvent(QTimerEvent *event)
 }
 
 // Marks or unmarks the row under the cursor and leaves the cursor there.
+// Moves the cursor without touching what is marked: the marks are the
+// selection, and the arrows walk the cursor over them, as in Total
+// Commander. Shift+arrows, which extend the marks, stay with the base class.
+void FileView::moveCursor(int rows)
+{
+    moveCursorTo(currentIndex().row() + rows);
+}
+
+void FileView::moveCursorTo(int row)
+{
+    if (!model()) {
+        return;
+    }
+    const int last = model()->rowCount() - 1;
+    if (last < 0) {
+        return;
+    }
+    const QModelIndex target = model()->index(qBound(0, row, last), 0);
+    if (!target.isValid()) {
+        return;
+    }
+    selectionModel()->setCurrentIndex(target, QItemSelectionModel::NoUpdate);
+    scrollTo(target);
+}
+
+int FileView::visibleRows() const
+{
+    const int height = qMax(1, rowHeight(0));
+    return qMax(1, viewport()->height() / height);
+}
+
 void FileView::toggleInPlace()
 {
     auto *selection = selectionModel();
