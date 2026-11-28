@@ -63,6 +63,10 @@ public:
         QAction *properties = nullptr;
     };
 
+    QAction *biggerText() const { return m_biggerText; }
+    QAction *smallerText() const { return m_smallerText; }
+    QAction *normalText() const { return m_normalText; }
+
     // `dialogs` gets the questions; without it, window dialogs are shown.
     explicit MainWindow(QWidget *parent = nullptr, Dialogs *dialogs = nullptr);
     ~MainWindow() override;
@@ -95,6 +99,8 @@ private:
     void createCommandLine();
     // Marks or unmarks the rows the Select group dialog names.
     void selectGroup(bool select);
+    // Steps the text size, and remembers it.
+    void zoomText(double factor);
     void showViewer(const QString &path, bool edit);
     void fillVolumes();
     void fillFavorites();
@@ -112,6 +118,9 @@ private:
     QMenu *m_favorites = nullptr;
     QActionGroup *m_theme = nullptr;
     CommandLine *m_commandLine = nullptr;
+    QAction *m_biggerText = nullptr;
+    QAction *m_smallerText = nullptr;
+    QAction *m_normalText = nullptr;
     void runCommandLine();
     QWidget *m_keyRow = nullptr;
     bool m_dividerJustReset = false;  // the release after a double-click on the divider is swallowed

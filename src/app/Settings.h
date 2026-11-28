@@ -37,6 +37,9 @@ public:
     // What was run from the command line, oldest first.
     static QStringList commandHistory();
     static void setCommandHistory(const QStringList &history);
+    // The size of the text against the system's own: 1.0 is as it came.
+    static double textScale();
+    static void setTextScale(double scale);
 
     // The folders open in each pane's tabs, left to right.
     static QStringList tabPaths(int pane);

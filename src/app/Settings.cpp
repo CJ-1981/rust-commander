@@ -58,6 +58,16 @@ void Settings::setCommandHistory(const QStringList &history)
     values().setValue("cmdline/history", history);
 }
 
+double Settings::textScale()
+{
+    return values().value("appearance/textScale", 1.0).toDouble();
+}
+
+void Settings::setTextScale(double scale)
+{
+    values().setValue("appearance/textScale", scale);
+}
+
 QStringList Settings::tabPaths(int pane)
 {
     return values().value(QString("panes/%1/tabs").arg(pane)).toStringList();

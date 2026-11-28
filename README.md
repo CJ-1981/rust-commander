@@ -54,6 +54,7 @@ The File menu gathers the tools. Each works on the folder shown and the selectio
 ### Around it
 
 - A light theme, a dark theme, or whichever the system uses (View → Theme); the last one follows the system when it changes, and an explicit choice takes the window frame — the title bar — with it.
+- The size of the text: `Ctrl+wheel` over the app zooms in and out, View has *Bigger text* (`Ctrl+Alt+=`), *Smaller text* (`Ctrl+Alt+-`) and *Normal size*, and the choice is remembered.
 - Favorites (Go → Favorites; `Ctrl+D` adds the folder shown) and the volumes of the computer (Go → Volumes).
 - A terminal in the folder shown: `Ctrl+Alt+T` or the *Terminal* button. On Windows it starts Windows Terminal when that is installed, and Command Prompt otherwise.
 - A command line in the bottom row (`Ctrl+K` brings the cursor there): `cd` goes to a folder, `view` and `edit` open the viewer and the editor, a path that is there is opened or entered, and anything else starts as a program with the rest as its arguments. `~` and relative paths are understood, names complete while typing, the arrow keys walk what was run, and `Esc` gives the keyboard back to the files.
@@ -123,6 +124,8 @@ In the path field, `Enter` goes to the typed path and `Esc` returns to the folde
 | `Ctrl`+`+` | Select group: mark every name that answers to the patterns (* and ? wildcards, several separated by spaces), files, folders or both |
 | `Ctrl`+`-` | Unselect group: the same, taking the marks away |
 | `Alt`+`Enter`, `Cmd`+`I` (macOS) | Properties of the selection |
+| `Ctrl`+`Shift`+`C` | Compare two marked files (or fill the window's fields) |
+| `Ctrl`+`wheel` | Bigger or smaller text; also `Ctrl`+`Alt`+`=` and `Ctrl`+`Alt`+`-` |
 | `Ctrl`+`Q` | Quit |
 
 ### With the mouse

@@ -23,6 +23,9 @@ bool systemIsDark();
 // Installs the style, palette and stylesheet for `mode` ("System" resolves to
 // the operating system's current color scheme).
 void apply(Mode mode);
+// Sizes the application's text by `factor` against the system's own size.
+// 1.0 is as the system set it.
+void applyTextScale(double factor);
 
 // Re-apply after the system's color scheme changed. Returns true if something
 // changed.

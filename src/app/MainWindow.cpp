@@ -221,7 +221,7 @@ void MainWindow::createActions()
     });
     // Two selected files are compared; with less chosen, the window opens
     // with what there is and the sides are filled in there.
-    make(&a.compare, "git-compare", tr("Compare files"), {}, [this, pane] {
+    make(&a.compare, "git-compare", tr("Compare files"), {key("Ctrl+Shift+C")}, [this, pane] {
         const QStringList files = pane()->selectedPaths();
         CompareWindow::open(files.value(0), files.value(1), *m_dialogs, this);
     });
@@ -312,6 +312,15 @@ void MainWindow::createActions()
         updated.append(added);
         Settings::setBookmarks(updated);
     });
+    m_biggerText = new QAction(tr("&Bigger text"), this);
+    m_biggerText->setShortcut(key("Ctrl+Alt+="));
+    connect(m_biggerText, &QAction::triggered, this, [this] { zoomText(1.1); });
+    m_smallerText = new QAction(tr("&Smaller text"), this);
+    m_smallerText->setShortcut(key("Ctrl+Alt+-"));
+    connect(m_smallerText, &QAction::triggered, this, [this] { zoomText(1.0 / 1.1); });
+    m_normalText = new QAction(tr("&Normal size"), this);
+    connect(m_normalText, &QAction::triggered, this, [this] { zoomText(-1); });
+
     make(&a.about, "info", tr("About Rust Commander"), {}, [this] { AboutDialog(this).exec(); });
 
     m_quit = new QAction(tr("Quit"), this);
@@ -429,8 +438,17 @@ void MainWindow::createMenus()
         Theme::apply(mode);
     });
 
+    view->addSeparator();
+    view->addAction(m_biggerText);
+    view->addAction(m_smallerText);
+    view->addAction(m_normalText);
+
     QMenu *help = menuBar()->addMenu(tr("&Help"));
     help->addAction(a.about);
+
+    // The size remembered from the last run, applied to what exists now.
+    const double scale = qBound(0.5, Settings::textScale(), 3.0);
+    Theme::applyTextScale(scale);
 }
 
 void MainWindow::createKeyRow()
@@ -485,6 +503,15 @@ void MainWindow::createCommandLine()
 
 // Marks or unmarks every visible row whose name answers to any of the
 // patterns the dialog holds.
+// Steps the text size by `factor`, or resets it to the system size when
+// `factor` is negative, and remembers the result.
+void MainWindow::zoomText(double factor)
+{
+    double scale = factor < 0 ? 1.0 : qBound(0.5, Settings::textScale() * factor, 3.0);
+    Settings::setTextScale(scale);
+    Theme::applyTextScale(scale);
+}
+
 void MainWindow::selectGroup(bool select)
 {
     qWarning() << "PROBE selectGroup" << select;
@@ -707,6 +734,15 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
         }
         if (event->type() == QEvent::MouseButtonPress) {
             m_dividerJustReset = false;
+        }
+    }
+    if (event->type() == QEvent::Wheel) {
+        auto *wheel = static_cast<QWheelEvent *>(event);
+        QWidget *over = static_cast<QWidget *>(watched);
+        if (over && over->window() == this && wheel->buttons() == Qt::NoButton
+            && wheel->modifiers() & Qt::ControlModifier && !wheel->angleDelta().isNull()) {
+            zoomText(wheel->angleDelta().y() > 0 ? 1.1 : 1.0 / 1.1);
+            return true;
         }
     }
     if (event->type() == QEvent::KeyPress) {

@@ -122,6 +122,8 @@ private slots:
     void panesCanBeSwappedAndTheDividerReset();
     void theThemeChoiceIsRemembered();
     void theThemeOptionsAreInTheMenu();
+    void theTextSizeStepsAndIsRemembered();
+    void compareWaitsForItsKey();
     void favoritesCanBeAddedAndRemoved();
     void tabsAndDividerAreSavedOnClosing();
     void f3AndF4OpenTheViewer();
@@ -309,6 +311,45 @@ void TestMainWindow::panesCanBeSwappedAndTheDividerReset()
     QCOMPARE(sizes.size(), 2);
     QVERIFY2(qAbs(sizes.at(0) - sizes.at(1)) <= 1,
              qPrintable(QStringLiteral("%1 px and %2 px").arg(sizes.at(0)).arg(sizes.at(1))));
+}
+
+void TestMainWindow::theTextSizeStepsAndIsRemembered()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const double before = Settings::textScale();
+    const qreal pointsBefore = QApplication::font().pointSizeF();
+
+    f.window->biggerText()->trigger();
+    QVERIFY(qAbs(Settings::textScale() - before * 1.1) < 0.01);
+    // The change travels to the widgets as a queued font-change event.
+    QTest::qWait(100);
+    QVERIFY(QApplication::font().pointSizeF() > pointsBefore);
+
+    // Two steps down from the bigger size: smaller than it started.
+    f.window->smallerText()->trigger();
+    f.window->smallerText()->trigger();
+    QVERIFY(Settings::textScale() < before);
+    QVERIFY(QApplication::font().pointSizeF() < pointsBefore);
+
+    // Normal size: back to the system's own, and remembered as such.
+    f.window->normalText()->trigger();
+    QCOMPARE(Settings::textScale(), 1.0);
+
+    // Ctrl+wheel over the list zooms as well.
+    QWheelEvent wheel(QPointF(40, 40), QPointF(40, 40), QPoint(), QPoint(0, 120),
+                      Qt::NoButton, Qt::ControlModifier, Qt::ScrollUpdate, false);
+    QVERIFY(QApplication::sendEvent(f.left()->files()->viewport(), &wheel));
+    QVERIFY(QApplication::font().pointSizeF() > pointsBefore);
+}
+
+void TestMainWindow::compareWaitsForItsKey()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const QList<QKeySequence> keys = f.window->actions().compare->shortcuts();
+    QVERIFY(!keys.isEmpty());
+    QCOMPARE(keys.first(), QKeySequence(QLatin1String("Ctrl+Shift+C")));
 }
 
 void TestMainWindow::theThemeOptionsAreInTheMenu()

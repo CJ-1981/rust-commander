@@ -3,6 +3,7 @@
 #include "Icons.h"
 
 #include <QApplication>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QPalette>
 #include <QStyleFactory>
@@ -239,6 +240,13 @@ void apply(Mode mode)
     }
     // The icons have the theme's colors in their pixmaps, so they are drawn again.
     Icons::reload();
+}
+
+void applyTextScale(double factor)
+{
+    QFont app = QFontDatabase::systemFont(QFontDatabase::GeneralFont);
+    app.setPointSizeF(qBound(6.0, app.pointSizeF() * factor, 48.0));
+    QApplication::setFont(app);
 }
 
 bool refreshSystem()
