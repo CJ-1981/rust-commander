@@ -71,7 +71,11 @@ public:
     {
         const auto model = static_cast<const QAbstractTableModel *>(index.model());
         painter->save();
-        painter->fillRect(option.rect, option.palette.base());
+        // The row's tint (the model answers BackgroundRole for the lines
+        // that differ) under everything; plain base where there is none.
+        const QVariant tint = index.data(Qt::BackgroundRole);
+        painter->fillRect(option.rect, tint.isValid() ? tint.value<QColor>()
+                                                      : option.palette.base());
 
         const QString text = index.data(Qt::DisplayRole).toString();
         if (!text.isEmpty()) {

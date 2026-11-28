@@ -198,6 +198,7 @@ private:
     QTreeView *m_tree = nullptr;
     QFileSystemModel *m_treeModel = nullptr;
     bool m_folderTree = false;
+    QString m_treeSyncPath;  // the folder the tree is being walked towards
     QTabBar *m_tabs;
     PathBar *m_path;
     QToolBar *m_toolbar;

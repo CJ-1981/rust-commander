@@ -4,6 +4,23 @@ A dual-pane file manager for macOS and Windows, in the spirit of Total Commander
 
 The name has stayed, although this version is no longer written in Rust: it is C++20 with Qt 6. The earlier Rust/egui version is on the `main` branch, and the releases up to and including v0.1.9 are that version.
 
+## Screenshots
+
+The main window, in the dark and the light theme:
+
+![Main window, dark theme](docs/screenshots/main-dark.png)
+![Main window, light theme](docs/screenshots/main-light.png)
+
+The tree of folders beside the file list (`Ctrl+Shift+T`):
+
+![Folder tree](docs/screenshots/folder-tree.png)
+
+The tools — Compare files, Multi-rename with its preview, Checksums:
+
+![Compare files](docs/screenshots/compare.png)
+![Multi-rename](docs/screenshots/multirename.png)
+![Checksums](docs/screenshots/checksums.png)
+
 ## Status
 
 **The Qt version is released.** The builds on the [releases page](https://github.com/CJ-1981/rust-commander/releases) from v0.2.13 up are this version — macOS (Apple Silicon and Intel) and Windows. The releases up to v0.1.9 are the older Rust/egui version, which lives in the repository's history. Building from source as described below still works, of course.

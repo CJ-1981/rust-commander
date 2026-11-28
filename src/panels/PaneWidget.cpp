@@ -106,6 +106,13 @@ PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *paren
     connect(m_tree, &QTreeView::clicked, this, [this](const QModelIndex &index) {
         navigateTo(m_treeModel->filePath(index));
     });
+    // A level of the tree arrives after its expansion was asked for; the
+    // walk towards the folder shown is finished then.
+    connect(m_treeModel, &QFileSystemModel::directoryLoaded, this, [this] {
+        if (m_folderTree && !m_treeSyncPath.isEmpty()) {
+            syncTree(m_treeSyncPath);
+        }
+    });
     connect(m_model, &FileModel::listingFinished, this, [this](const QString &folder) {
         syncTree(folder);
         restoreSelection(folder);
@@ -209,8 +216,11 @@ void PaneWidget::buildUi()
     m_treeModel = new QFileSystemModel(m_tree);
     m_treeModel->setRootPath(QDir::rootPath());
     m_treeModel->setFilter(QDir::AllDirs | QDir::NoDotAndDotDot
-                           | (Settings::showHidden() ? QDir::Hidden : QDir::NoFilter));
+                           | (Settings::showHidden() ? QDir::Hidden : QDir::Filters()));
     m_tree->setModel(m_treeModel);
+    // Without a root index the tree shows the model's pseudo-root and the
+    // drives instead of the contents of the disk.
+    m_tree->setRootIndex(m_treeModel->index(QDir::rootPath()));
     m_split->addWidget(m_tree);
     m_view = new FileView;
     m_view->setFileModel(m_proxy);
@@ -948,7 +958,7 @@ void PaneWidget::toggleHidden()
 {
     m_proxy->setShowHidden(!m_proxy->showHidden());
     m_treeModel->setFilter(QDir::AllDirs | QDir::NoDotAndDotDot
-                           | (m_proxy->showHidden() ? QDir::Hidden : QDir::NoFilter));
+                           | (m_proxy->showHidden() ? QDir::Hidden : QDir::Filters()));
     // A folder without hidden files lists the same as before, so nothing else would say.
     updateActions();
 }
@@ -967,20 +977,26 @@ void PaneWidget::setShowsFolderTree(bool show)
 {
     m_folderTree = show;
     Settings::setFolderTree(show);
-    m_tree->setVisible(show);
     if (show) {
+        m_tree->setFixedWidth(240);
+        m_tree->setVisible(true);
         syncTree(m_model->path());
-        m_split->setSizes({220, 400});
+    } else {
+        m_tree->setMaximumWidth(QWIDGETSIZE_MAX);
+        m_tree->setVisible(false);
     }
 }
 
 // The tree follows: the folder shown is the one outlined, with its parents
-// opened.
+// opened. A level of the tree is loaded only after it is expanded, and the
+// loading takes a moment — so the walk is redone every time a folder of the
+// chain lands, until the folder shown is in view.
 void PaneWidget::syncTree(const QString &folder)
 {
     if (!m_folderTree) {
         return;
     }
+    m_treeSyncPath = folder;
     const QModelIndex index = m_treeModel->index(folder);
     if (!index.isValid()) {
         return;
