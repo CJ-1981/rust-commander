@@ -741,11 +741,17 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
             m_dividerJustReset = false;
         }
     }
-    if (event->type() == QEvent::Wheel) {
+    // Some wheel events arrive for receivers that are not widgets at all
+    // (macOS reports scroll over the native chrome), and a blind cast of
+    // the receiver crashed the app. Command or Control over the window
+    // zooms, as the platform convention goes.
+    if (event->type() == QEvent::Wheel && watched->isWidgetType()) {
         auto *wheel = static_cast<QWheelEvent *>(event);
         QWidget *over = static_cast<QWidget *>(watched);
+        const Qt::KeyboardModifiers zoomKeys =
+                wheel->modifiers() & (Qt::ControlModifier | Qt::MetaModifier);
         if (over && over->window() == this && wheel->buttons() == Qt::NoButton
-            && wheel->modifiers() & Qt::ControlModifier && !wheel->angleDelta().isNull()) {
+            && zoomKeys && !wheel->angleDelta().isNull()) {
             zoomText(wheel->angleDelta().y() > 0 ? 1.1 : 1.0 / 1.1);
             return true;
         }
