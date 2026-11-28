@@ -28,6 +28,7 @@ public:
     QDialogButtonBox *dialogButtonBox() const { return m_buttons; }
     QPushButton *markButton() const { return m_mark; }
     QPushButton *unmarkButton() const { return m_unmark; }
+    QPushButton *cancelButton() const { return m_cancel; }
     QRadioButton *filesBox() const { return m_files; }
     QRadioButton *foldersBox() const { return m_folders; }
     QRadioButton *bothBox() const { return m_both; }
@@ -36,6 +37,7 @@ private:
     QDialogButtonBox *m_buttons;
     QPushButton *m_mark = nullptr;
     QPushButton *m_unmark = nullptr;
+    QPushButton *m_cancel = nullptr;
     QLineEdit *m_patterns;
     QRadioButton *m_files;
     QRadioButton *m_folders;

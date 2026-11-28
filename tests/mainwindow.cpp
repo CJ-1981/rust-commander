@@ -140,6 +140,7 @@ private slots:
     void theCommandLineRunsItsCommands();
     void ctrlDOpensTheHotlistAndEntriesNavigate();
     void selectGroupMarksWhatThePatternAnswersTo();
+    void cancelInSelectGroupMarksNothing();
     void propertiesTellsWhatIsThere();
 
 private:
@@ -657,6 +658,24 @@ void TestMainWindow::selectGroupMarksWhatThePatternAnswersTo()
     const QStringList left = f.left()->selectedPaths();
     QCOMPARE(left.size(), 1);
     QCOMPARE(left.first(), f.a + "/two.txt");
+}
+
+void TestMainWindow::cancelInSelectGroupMarksNothing()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    QCOMPARE(f.left()->directory(), f.a);
+    f.left()->files()->clearSelection();
+
+    // Cancel closes the question and nothing was marked.
+    QTimer::singleShot(0, [&] {
+        auto *dialog = qobject_cast<SelectGroupDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dialog);
+        dialog->patternsField()->setText("*.txt");
+        QTest::mouseClick(dialog->cancelButton(), Qt::LeftButton);
+    });
+    QTest::keyClick(f.window.get(), Qt::Key_Plus, Qt::ControlModifier);
+    QCOMPARE(f.left()->selectedPaths(), QStringList());
 }
 
 void TestMainWindow::propertiesTellsWhatIsThere()

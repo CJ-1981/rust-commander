@@ -33,20 +33,18 @@ SelectGroupDialog::SelectGroupDialog(QWidget *parent)
     what->addStretch(1);
     layout->addLayout(what);
 
-    m_buttons = new QDialogButtonBox;
+    m_buttons = new QDialogButtonBox(this);
     m_mark = m_buttons->addButton(tr("&Mark"), QDialogButtonBox::AcceptRole);
     m_unmark = m_buttons->addButton(tr("&Unmark"), QDialogButtonBox::AcceptRole);
+    m_cancel = m_buttons->addButton(QDialogButtonBox::Cancel);
     QPushButton *const mark = m_mark;
     QPushButton *const unmark = m_unmark;
-    m_buttons->addButton(QDialogButtonBox::Cancel);
-    connect(mark, &QPushButton::clicked, this, [this] {
-        m_select = true;
-        accept();
-    });
-    connect(unmark, &QPushButton::clicked, this, [this] {
-        m_select = false;
-        accept();
-    });
+    connect(mark, &QPushButton::clicked, this, [this] { m_select = true; });
+    connect(unmark, &QPushButton::clicked, this, [this] { m_select = false; });
+    // The box's own wiring: Mark and Unmark accept with what their clicks
+    // said, Cancel and Esc reject and nothing happens.
+    connect(m_buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(m_buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     layout->addWidget(m_buttons);
 
     m_patterns->setFocus();
