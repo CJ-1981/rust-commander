@@ -678,6 +678,9 @@ void PaneWidget::goHome()
 
 void PaneWidget::refresh()
 {
+    if (qEnvironmentVariableIsSet("RC_KEY_PROBE")) {
+        qWarning() << "PROBE refresh of" << directory();
+    }
     if (directory().isEmpty()) {
         return;
     }
@@ -700,6 +703,9 @@ void PaneWidget::rememberSelection()
 
 void PaneWidget::restoreSelection(const QString &folder)
 {
+    if (qEnvironmentVariableIsSet("RC_KEY_PROBE")) {
+        qWarning() << "PROBE restoreSelection for" << folder;
+    }
     // What was asked for, if it is there.
     if (!m_selectNext.isEmpty()) {
         const QString pick = m_selectNext;

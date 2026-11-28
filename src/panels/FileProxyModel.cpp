@@ -7,6 +7,12 @@ FileProxyModel::FileProxyModel(QObject *parent)
 {
     m_collator.setNumericMode(true);
     m_collator.setCaseSensitivity(Qt::CaseInsensitive);
+    // Sorting happens when the user asks for a column, and on the listing
+    // that comes from a folder change. What arrives afterwards on its own —
+    // above all the sizes of folders, measured one by one — fills the rows
+    // in place. A re-sort in the middle of that would drop the marks and
+    // the cursor with every size that landed.
+    setDynamicSortFilter(false);
     sort(FileModel::NameColumn, Qt::AscendingOrder);
 }
 

@@ -96,6 +96,9 @@ void FileModel::load(const QString &path)
                 m_loading = false;
                 m_listedPath = m_path;
                 m_error = listing.error;
+                if (qEnvironmentVariableIsSet("RC_KEY_PROBE")) {
+                    qWarning() << "PROBE listing arrived for" << m_path;
+                }
                 beginResetModel();
                 m_entries = listing.entries;
                 if (m_sizesStale) {
@@ -223,10 +226,18 @@ void FileModel::requestSizeFor(const QString &path)
 
 void FileModel::setFolderSize(const QString &path, qint64 bytes, qint64 items)
 {
+    if (qEnvironmentVariableIsSet("RC_KEY_PROBE")) {
+        qWarning() << "PROBE size arrived for" << path;
+    }
     m_folderSizes.insert(path, qMakePair(bytes, items));
     const int row = rowOf(path);
     if (row >= 0) {
-        emit dataChanged(index(row, 0), index(row, ColumnCount - 1));
+        // Only what the size touches: a change that says every role
+        // changed makes the views reset themselves, which throws the marks
+        // and the cursor away.
+        emit dataChanged(index(row, SizeColumn), index(row, SizeColumn),
+                         {Qt::DisplayRole, Qt::ToolTipRole, FolderSizeRole, SortRole});
+        emit dataChanged(index(row, NameColumn), index(row, NameColumn), {Qt::ToolTipRole});
     }
 }
 
