@@ -129,6 +129,8 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     // The keys go to the file list, not to a button.
     m_left->setFocusToFiles();
     setActivePane(m_left);
+    // The remembered text size, said on every widget there is.
+    Theme::applyTextScale(qBound(0.5, Settings::textScale(), 3.0));
 }
 
 MainWindow::~MainWindow() = default;
@@ -450,9 +452,8 @@ void MainWindow::createMenus()
     QMenu *help = menuBar()->addMenu(tr("&Help"));
     help->addAction(a.about);
 
-    // The size remembered from the last run, applied to what exists now.
-    const double scale = qBound(0.5, Settings::textScale(), 3.0);
-    Theme::applyTextScale(scale);
+    // (The remembered text size is applied at the end of the constructor,
+    // once every pane exists.)
 }
 
 void MainWindow::createKeyRow()

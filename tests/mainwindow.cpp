@@ -324,9 +324,10 @@ void TestMainWindow::theTextSizeStepsAndIsRemembered()
 
     f.window->biggerText()->trigger();
     QVERIFY(qAbs(Settings::textScale() - before * 1.1) < 0.01);
-    // The change travels to the widgets as a queued font-change event.
+    // The size lands on the widgets themselves: the application font is
+    // re-answered by the platform theme on macOS, the widget font is not.
     QTest::qWait(100);
-    QVERIFY(QApplication::font().pointSizeF() > pointsBefore);
+    QVERIFY(f.window->font().pointSizeF() > pointsBefore);
 
     // Two steps down from the bigger size: smaller than it started.
     f.window->smallerText()->trigger();
@@ -337,12 +338,15 @@ void TestMainWindow::theTextSizeStepsAndIsRemembered()
     // Normal size: back to the system's own, and remembered as such.
     f.window->normalText()->trigger();
     QCOMPARE(Settings::textScale(), 1.0);
+    QTest::qWait(100);
+    QCOMPARE(f.window->font().pointSizeF(), pointsBefore);
 
     // Ctrl+wheel over the list zooms as well.
     QWheelEvent wheel(QPointF(40, 40), QPointF(40, 40), QPoint(), QPoint(0, 120),
                       Qt::NoButton, Qt::ControlModifier, Qt::ScrollUpdate, false);
     QVERIFY(QApplication::sendEvent(f.left()->files()->viewport(), &wheel));
-    QVERIFY(QApplication::font().pointSizeF() > pointsBefore);
+    QTest::qWait(100);
+    QVERIFY(f.window->font().pointSizeF() > pointsBefore);
 }
 
 void TestMainWindow::compareWaitsForItsKey()

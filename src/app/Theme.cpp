@@ -7,6 +7,7 @@
 #include <QGuiApplication>
 #include <QPalette>
 #include <QStyleFactory>
+#include <QWidget>
 #include <QStyleHints>
 
 namespace {
@@ -247,6 +248,13 @@ void applyTextScale(double factor)
     QFont app = QFontDatabase::systemFont(QFontDatabase::GeneralFont);
     app.setPointSizeF(qBound(6.0, app.pointSizeF() * factor, 48.0));
     QApplication::setFont(app);
+    // The platform answers an application font with one of its own before
+    // long, so the size is also said on every widget that exists — widgets
+    // with fonts of their own (the monospaced views) keep those, and their
+    // children inherit the scaled one.
+    for (QWidget *widget : QApplication::allWidgets()) {
+        widget->setFont(app);
+    }
 }
 
 bool refreshSystem()
