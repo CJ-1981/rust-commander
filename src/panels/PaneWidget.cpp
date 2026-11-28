@@ -706,14 +706,17 @@ void PaneWidget::restoreSelection(const QString &folder)
     if (qEnvironmentVariableIsSet("RC_KEY_PROBE")) {
         qWarning() << "PROBE restoreSelection for" << folder;
     }
-    // What was asked for, if it is there.
+    // What was asked for, if it is there: the row gets the cursor, and
+    // nothing is marked that was not marked.
     if (!m_selectNext.isEmpty()) {
         const QString pick = m_selectNext;
         m_selectNext.clear();
-        if (m_proxy->indexForPath(pick).isValid()) {
+        const QModelIndex picked = m_proxy->indexForPath(pick);
+        if (picked.isValid()) {
             m_reloading = false;
             m_lastCursorRow = -1;
-            selectOnly(pick);
+            m_view->selectionModel()->setCurrentIndex(picked, QItemSelectionModel::NoUpdate);
+            m_view->scrollTo(picked);
             return;
         }
     }
@@ -762,20 +765,6 @@ void PaneWidget::restoreSelection(const QString &folder)
     }
 }
 
-void PaneWidget::selectOnly(const QString &path)
-{
-    const QModelIndex index = m_proxy->indexForPath(path);
-    if (index.isValid()) {
-        selectOnly(index);
-    }
-}
-
-void PaneWidget::selectOnly(const QModelIndex &index)
-{
-    auto *selection = m_view->selectionModel();
-    selection->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
-    m_view->scrollTo(index);
-}
 
 void PaneWidget::openCursor()
 {

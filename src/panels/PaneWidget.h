@@ -168,8 +168,6 @@ private:
     void showFolder(const QString &folder);
     // Selects what was asked for, or what was selected in this folder before.
     void restoreSelection(const QString &folder);
-    void selectOnly(const QString &path);
-    void selectOnly(const QModelIndex &index);
     void rememberSelection();
     // The name to offer for something new: `base`, or "base 2", "base 3", ...
     QString unusedName(const QString &base) const;

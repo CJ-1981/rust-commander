@@ -143,7 +143,7 @@ private slots:
     void showsTheFolder();
     void spaceMarksAFolderAndTellsHowBigItIs();
     void keepsAHistory();
-    void goingUpSelectsTheFolderItCameFrom();
+    void goingUpPutsTheCursorOnTheFolderItCameFrom();
     void aFilePathShowsItsFolderWithTheFileSelected();
     void tabsCanBeAddedSwitchedAndClosed();
     void theSameFolderIsNotTwiceInTheHistory();
@@ -256,7 +256,7 @@ void TestPaneWidget::keepsAHistory()
     QVERIFY(!f.pane.canGoForward());
 }
 
-void TestPaneWidget::goingUpSelectsTheFolderItCameFrom()
+void TestPaneWidget::goingUpPutsTheCursorOnTheFolderItCameFrom()
 {
     Fixture f;
     QVERIFY(f.ready);
@@ -265,14 +265,14 @@ void TestPaneWidget::goingUpSelectsTheFolderItCameFrom()
     f.pane.goUp();
     QVERIFY(f.settle());
     QCOMPARE(f.pane.directory(), f.path("a/b"));
-    QCOMPARE(f.pane.selectedPaths(), QStringList({f.path("a/b/c")}));
+    QCOMPARE(f.pane.cursorPath(), f.path("a/b/c"));
     f.pane.goUp();
     QVERIFY(f.settle());
-    QCOMPARE(f.pane.selectedPaths(), QStringList({f.path("a/b")}));
+    QCOMPARE(f.pane.cursorPath(), f.path("a/b"));
     f.pane.goUp();
     QVERIFY(f.settle());
     QCOMPARE(f.pane.directory(), f.home);
-    QCOMPARE(f.pane.selectedPaths(), QStringList({f.path("a")}));
+    QCOMPARE(f.pane.cursorPath(), f.path("a"));
     f.pane.goHome();
     QVERIFY(f.settle());
     QCOMPARE(f.pane.directory(), QDir::cleanPath(QDir::homePath()));
@@ -286,14 +286,14 @@ void TestPaneWidget::aFilePathShowsItsFolderWithTheFileSelected()
     QVERIFY(f.settle());
     // The folder is shown already; the file gets selected.
     QCOMPARE(f.pane.directory(), f.path("a"));
-    QCOMPARE(f.pane.selectedPaths(), QStringList({f.path("a/one.txt")}));
+    QCOMPARE(f.pane.cursorPath(), f.path("a/one.txt"));
 
     // In a new tab.
     f.pane.addTab(f.path("a/b/three.md"));
     QVERIFY(f.settle());
     QCOMPARE(f.pane.tabPaths(), QStringList({f.path("a"), f.path("a/b")}));
     QCOMPARE(f.pane.directory(), f.path("a/b"));
-    QCOMPARE(f.pane.selectedPaths(), QStringList({f.path("a/b/three.md")}));
+    QCOMPARE(f.pane.cursorPath(), f.path("a/b/three.md"));
 }
 
 void TestPaneWidget::tabsCanBeAddedSwitchedAndClosed()
@@ -384,7 +384,7 @@ void TestPaneWidget::aNewFolderIsAskedFor()
     f.dialogs.echoOffered = true;
     f.pane.newFolder();
     QVERIFY(f.settle());
-    QCOMPARE(f.pane.selectedPaths(), QStringList({f.path("a/New folder")}));
+    QCOMPARE(f.pane.cursorPath(), f.path("a/New folder"));
     f.pane.newFolder();
     QVERIFY(f.settle());
     QCOMPARE(f.dialogs.offered, QStringLiteral("New folder 2"));
@@ -407,7 +407,7 @@ void TestPaneWidget::renamingIsAskedFor()
     QVERIFY(f.settle());
     QVERIFY(!QFileInfo::exists(f.path("a/two.txt")));
     QVERIFY(QFileInfo::exists(f.path("a/renamed.txt")));
-    QCOMPARE(f.pane.selectedPaths(), QStringList({f.path("a/renamed.txt")}));
+    QCOMPARE(f.pane.cursorPath(), f.path("a/renamed.txt"));
     QCOMPARE(f.dialogs.offered, QStringLiteral("two.txt"));
 
     // Cancelled, or the same name: nothing.
