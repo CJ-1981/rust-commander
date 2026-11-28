@@ -6,7 +6,7 @@ The name has stayed, although this version is no longer written in Rust: it is C
 
 ## Status
 
-The commander core ("Milestone 1") lives on the `qt` branch. **The Qt version has not been released.** There is nothing to download yet, and the builds on the [releases page](https://github.com/CJ-1981/rust-commander/releases) are the older Rust/egui version. To try this version, build it from the `qt` branch as described below.
+**The Qt version is released.** The builds on the [releases page](https://github.com/CJ-1981/rust-commander/releases) from v0.2.13 up are this version — macOS (Apple Silicon and Intel) and Windows. The releases up to v0.1.9 are the older Rust/egui version, which lives in the repository's history. Building from source as described below still works, of course.
 
 ## Features
 
