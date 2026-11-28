@@ -11,6 +11,9 @@ class QAction;
 class Dialogs;
 class FileModel;
 class FileProxyModel;
+class QFileSystemModel;
+class QSplitter;
+class QTreeView;
 class FileView;
 class QFileSystemWatcher;
 class QHBoxLayout;
@@ -76,6 +79,12 @@ public:
     void previousTab();
     void closeCurrentTab();
     bool showsFolderSizes() const { return m_folderSizes; }
+    bool showsFolderTree() const { return m_folderTree; }
+    // Shows or hides the tree of folders beside the list.
+    void toggleFolderTree();
+    void setShowsFolderTree(bool show);
+    // The tree outlines the folder shown.
+    void syncTree(const QString &folder);
     // Sets, remembers (Settings) and starts the computing of folder sizes.
     void setShowsFolderSizes(bool show);
     // Marks the pane as the one the shortcuts act on.
@@ -168,7 +177,7 @@ private:
     void showFolder(const QString &folder);
     // Selects what was asked for, or what was selected in this folder before.
     void restoreSelection(const QString &folder);
-    void rememberSelection();
+    void rememberSelection(bool keepMarks = true);
     // The name to offer for something new: `base`, or "base 2", "base 3", ...
     QString unusedName(const QString &base) const;
     void renameTab(int index);
@@ -185,6 +194,10 @@ private:
     FileModel *m_model;
     FileProxyModel *m_proxy;
     FileView *m_view;
+    QSplitter *m_split = nullptr;
+    QTreeView *m_tree = nullptr;
+    QFileSystemModel *m_treeModel = nullptr;
+    bool m_folderTree = false;
     QTabBar *m_tabs;
     PathBar *m_path;
     QToolBar *m_toolbar;

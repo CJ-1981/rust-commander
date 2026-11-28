@@ -40,6 +40,9 @@ public:
     // The size of the text against the system's own: 1.0 is as it came.
     static double textScale();
     static void setTextScale(double scale);
+    // Whether the tree of folders stands beside the file list.
+    static bool folderTree();
+    static void setFolderTree(bool show);
 
     // The folders open in each pane's tabs, left to right.
     static QStringList tabPaths(int pane);

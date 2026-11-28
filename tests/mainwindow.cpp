@@ -141,6 +141,7 @@ private slots:
     void ctrlDOpensTheHotlistAndEntriesNavigate();
     void selectGroupMarksWhatThePatternAnswersTo();
     void cancelInSelectGroupMarksNothing();
+    void theFolderTreeSwitchShowsInBothPanes();
     void propertiesTellsWhatIsThere();
 
 private:
@@ -658,6 +659,21 @@ void TestMainWindow::selectGroupMarksWhatThePatternAnswersTo()
     const QStringList left = f.left()->selectedPaths();
     QCOMPARE(left.size(), 1);
     QCOMPARE(left.first(), f.a + "/two.txt");
+}
+
+void TestMainWindow::theFolderTreeSwitchShowsInBothPanes()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    // The switch works on the active pane, as the folder sizes do.
+    pressSequence(f.window.get(), "Ctrl+Shift+T");
+    QTRY_VERIFY_WITH_TIMEOUT(f.left()->showsFolderTree(), 3000);
+    QVERIFY(!f.right()->showsFolderTree());
+    QVERIFY(Settings::folderTree());
+
+    pressSequence(f.window.get(), "Ctrl+Shift+T");
+    QVERIFY(!f.left()->showsFolderTree());
+    QVERIFY(!Settings::folderTree());
 }
 
 void TestMainWindow::cancelInSelectGroupMarksNothing()

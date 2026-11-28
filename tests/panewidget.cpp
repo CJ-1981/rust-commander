@@ -9,6 +9,7 @@
 #include <QMimeData>
 #include <QSignalSpy>
 #include <QTest>
+#include <QTreeView>
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -17,6 +18,7 @@
 #include <optional>
 
 #include "app/Dialogs.h"
+#include "app/Settings.h"
 #include "helpers.h"
 #include "ops/OperationRunner.h"
 #include "panels/FileModel.h"
@@ -140,8 +142,13 @@ class TestPaneWidget : public QObject {
 
 private slots:
     void initTestCase();
+
+private:
+    QTemporaryDir m_settings;
     void showsTheFolder();
     void spaceMarksAFolderAndTellsHowBigItIs();
+    void theFolderTreeFollowsAndClicksNavigate();
+    void marksDoNotSurviveLeavingTheFolder();
     void keepsAHistory();
     void goingUpPutsTheCursorOnTheFolderItCameFrom();
     void aFilePathShowsItsFolderWithTheFileSelected();
@@ -170,6 +177,55 @@ private slots:
 void TestPaneWidget::initTestCase()
 {
     qRegisterMetaType<PaneWidget *>("PaneWidget*");
+    // Nothing here may touch the real settings.
+    Settings::storeIn(m_settings.path());
+}
+
+void TestPaneWidget::theFolderTreeFollowsAndClicksNavigate()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    QVERIFY(!f.pane.showsFolderTree());
+    auto *tree = f.pane.findChild<QTreeView *>();
+    QVERIFY(tree);
+    QVERIFY(!tree->isVisible());
+
+    f.pane.toggleFolderTree();
+    QVERIFY(tree->isVisible());
+
+    // The tree follows the folder shown, once its listing is in the model.
+    f.pane.navigateTo(f.path("a/b"));
+    QVERIFY(f.settle());
+    QTRY_COMPARE_WITH_TIMEOUT(tree->currentIndex().data().toString(), QStringLiteral("b"), 8000);
+
+    // A click on a folder of the tree goes there.
+    const QString other = f.path("a");
+    const QModelIndex there = tree->model()->index(0, 0);
+    QTRY_VERIFY_WITH_TIMEOUT(tree->model()->rowCount(there.parent()) > 0, 8000);
+    emit tree->clicked(tree->model()->index(0, 0));
+    QTRY_COMPARE_WITH_TIMEOUT(f.pane.directory(), other, 8000);
+    f.pane.toggleFolderTree();
+    QVERIFY(!tree->isVisible());
+}
+
+void TestPaneWidget::marksDoNotSurviveLeavingTheFolder()
+{
+    // Leaving a folder drops its marks; coming back, the cursor is where it
+    // was and nothing is marked.
+    Fixture f;
+    QVERIFY(f.ready);
+    qWarning() << "PROBE before Space: current" << f.pane.files()->currentIndex()
+               << "cursorPath:" << f.pane.cursorPath();
+    QTest::keyClick(f.pane.files(), Qt::Key_Space);  // marks the first row
+    QCOMPARE(f.pane.selectedPaths().size(), 1);
+
+    f.pane.navigateTo(f.path("a/b"));
+    QVERIFY(f.settle());
+    f.pane.goBack();
+    QVERIFY(f.settle());
+    QCOMPARE(f.pane.directory(), f.path("a"));
+    QCOMPARE(f.pane.cursorPath(), f.path("a/b"));
+    QCOMPARE(f.pane.selectedPaths(), QStringList());
 }
 
 void TestPaneWidget::spaceMarksAFolderAndTellsHowBigItIs()

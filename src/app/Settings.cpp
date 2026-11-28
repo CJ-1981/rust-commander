@@ -68,6 +68,16 @@ void Settings::setTextScale(double scale)
     values().setValue("appearance/textScale", scale);
 }
 
+bool Settings::folderTree()
+{
+    return values().value("files/folderTree", false).toBool();
+}
+
+void Settings::setFolderTree(bool show)
+{
+    values().setValue("files/folderTree", show);
+}
+
 QStringList Settings::tabPaths(int pane)
 {
     return values().value(QString("panes/%1/tabs").arg(pane)).toStringList();

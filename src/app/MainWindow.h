@@ -43,6 +43,7 @@ public:
         QAction *selectAll = nullptr;
         QAction *hidden = nullptr;
         QAction *folderSizes = nullptr;
+        QAction *folderTree = nullptr;
 
         QAction *newTab = nullptr;
         QAction *nextTab = nullptr;

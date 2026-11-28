@@ -17,6 +17,7 @@
 #include <QDir>
 #include <QEvent>
 #include <QFileInfo>
+#include <QFileSystemModel>
 #include <QFileSystemWatcher>
 #include <QHBoxLayout>
 #include <QItemSelectionModel>
@@ -29,6 +30,8 @@
 #include <QTimer>
 #include <QToolBar>
 #include <QToolButton>
+#include <QSplitter>
+#include <QTreeView>
 #include <QVBoxLayout>
 
 namespace {
@@ -88,6 +91,7 @@ PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *paren
     , m_watcher(new QFileSystemWatcher(this))
     , m_changeTimer(new QTimer(this))
     , m_folderSizes(Settings::folderSizes())
+    , m_folderTree(Settings::folderTree())
 {
     m_proxy->setSourceModel(m_model);
     buildUi();
@@ -99,7 +103,11 @@ PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *paren
     connect(m_watcher, &QFileSystemWatcher::directoryChanged, m_changeTimer,
             qOverload<>(&QTimer::start));
 
+    connect(m_tree, &QTreeView::clicked, this, [this](const QModelIndex &index) {
+        navigateTo(m_treeModel->filePath(index));
+    });
     connect(m_model, &FileModel::listingFinished, this, [this](const QString &folder) {
+        syncTree(folder);
         restoreSelection(folder);
         if (m_folderSizes) {
             m_model->requestFolderSizes();
@@ -188,10 +196,30 @@ void PaneWidget::buildUi()
     row->addWidget(m_filter);
     layout->addLayout(row);
 
-    // The files
+    // The tree of folders beside the files: hidden until it is asked for.
+    m_split = new QSplitter(Qt::Horizontal);
+    m_split->setChildrenCollapsible(false);
+    m_tree = new QTreeView;
+    m_tree->setObjectName("folderTree");
+    m_tree->setHeaderHidden(true);
+    m_tree->setFocusPolicy(Qt::NoFocus);  // the keys belong to the file list
+    for (int column = 1; column <= 3; ++column) {
+        m_tree->hideColumn(column);
+    }
+    m_treeModel = new QFileSystemModel(m_tree);
+    m_treeModel->setRootPath(QDir::rootPath());
+    m_treeModel->setFilter(QDir::AllDirs | QDir::NoDotAndDotDot
+                           | (Settings::showHidden() ? QDir::Hidden : QDir::NoFilter));
+    m_tree->setModel(m_treeModel);
+    m_split->addWidget(m_tree);
     m_view = new FileView;
     m_view->setFileModel(m_proxy);
-    layout->addWidget(m_view, 1);
+    m_split->addWidget(m_view);
+    m_split->setStretchFactor(0, 0);
+    m_split->setStretchFactor(1, 1);
+    m_split->setSizes({220, 400});
+    m_tree->setVisible(m_folderTree);
+    layout->addWidget(m_split, 1);
 
     // The status line
     m_status = new ElidedLabel;
@@ -582,7 +610,9 @@ void PaneWidget::navigateTo(const QString &path)
 
 void PaneWidget::showFolder(const QString &folder)
 {
-    rememberSelection();
+    // Leaving the folder drops its marks: coming back, nothing is marked
+    // until it is marked again. The cursor comes back just the same.
+    rememberSelection(false);
     Tab &current = tab();
     // The same folder again only reloads it.
     if (current.position < 0 || current.history.at(current.position) != folder) {
@@ -692,13 +722,16 @@ void PaneWidget::refresh()
     m_model->reload();
 }
 
-void PaneWidget::rememberSelection()
+void PaneWidget::rememberSelection(bool keepMarks)
 {
     const QString folder = m_model->path();
     if (folder.isEmpty()) {
         return;
     }
-    m_remembered.insert(folder, Selection{m_view->currentPath(), m_view->selectedPaths()});
+    // The marks are kept for a reload of the folder itself; going elsewhere
+    // leaves them behind, and the folder is remembered with none.
+    m_remembered.insert(folder, Selection{m_view->currentPath(),
+                                          keepMarks ? m_view->selectedPaths() : QStringList()});
 }
 
 void PaneWidget::restoreSelection(const QString &folder)
@@ -914,6 +947,8 @@ void PaneWidget::selectAll()
 void PaneWidget::toggleHidden()
 {
     m_proxy->setShowHidden(!m_proxy->showHidden());
+    m_treeModel->setFilter(QDir::AllDirs | QDir::NoDotAndDotDot
+                           | (m_proxy->showHidden() ? QDir::Hidden : QDir::NoFilter));
     // A folder without hidden files lists the same as before, so nothing else would say.
     updateActions();
 }
@@ -921,6 +956,41 @@ void PaneWidget::toggleHidden()
 void PaneWidget::toggleFolderSizes()
 {
     setShowsFolderSizes(!m_folderSizes);
+}
+
+void PaneWidget::toggleFolderTree()
+{
+    setShowsFolderTree(!m_folderTree);
+}
+
+void PaneWidget::setShowsFolderTree(bool show)
+{
+    m_folderTree = show;
+    Settings::setFolderTree(show);
+    m_tree->setVisible(show);
+    if (show) {
+        syncTree(m_model->path());
+        m_split->setSizes({220, 400});
+    }
+}
+
+// The tree follows: the folder shown is the one outlined, with its parents
+// opened.
+void PaneWidget::syncTree(const QString &folder)
+{
+    if (!m_folderTree) {
+        return;
+    }
+    const QModelIndex index = m_treeModel->index(folder);
+    if (!index.isValid()) {
+        return;
+    }
+    m_tree->setCurrentIndex(index);
+    m_tree->scrollTo(index, QAbstractItemView::EnsureVisible);
+    for (QModelIndex parent = index.parent(); parent.isValid(); parent = parent.parent()) {
+        m_tree->expand(parent);
+    }
+    m_tree->expand(index);
 }
 
 void PaneWidget::setShowsFolderSizes(bool show)

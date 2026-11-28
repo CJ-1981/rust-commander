@@ -268,9 +268,12 @@ void MainWindow::createActions()
     a.hidden = make(nullptr, "eye-off", tr("Show hidden files"), {key(hiddenKeys)},
                     [pane] { pane()->toggleHidden(); });
     a.hidden->setCheckable(true);
-    a.folderSizes = make(nullptr, "folder-tree", tr("Show folder sizes"), {key("Ctrl+L")},
+    a.folderSizes = make(nullptr, "list-filter", tr("Show folder sizes"), {key("Ctrl+L")},
                          [pane] { pane()->toggleFolderSizes(); });
     a.folderSizes->setCheckable(true);
+    a.folderTree = make(nullptr, "folder-tree", tr("Folder tree"), {key("Ctrl+Shift+T")},
+                        [pane] { pane()->toggleFolderTree(); });
+    a.folderTree->setCheckable(true);
 
     make(&a.newTab, "plus", tr("New tab"), {key("Ctrl+T")}, [pane] { pane()->addTab(); });
 #ifdef Q_OS_MACOS
@@ -412,6 +415,7 @@ void MainWindow::createMenus()
     view->addSeparator();
     view->addAction(a.hidden);
     view->addAction(a.folderSizes);
+    view->addAction(a.folderTree);
     view->addSeparator();
     view->addAction(a.newTab);
     view->addAction(a.nextTab);
@@ -659,6 +663,7 @@ void MainWindow::refreshActions()
     m_actions.forward->setEnabled(pane->canGoForward());
     m_actions.hidden->setChecked(pane->files()->fileModel()->showHidden());
     m_actions.folderSizes->setChecked(pane->showsFolderSizes());
+    m_actions.folderTree->setChecked(pane->showsFolderTree());
     // An open eye over files that are shown, a closed one over files that are not.
     Icons::setIcon(m_actions.hidden, m_actions.hidden->isChecked() ? "eye" : "eye-off");
 }
