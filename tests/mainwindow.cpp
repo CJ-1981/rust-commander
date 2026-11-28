@@ -455,6 +455,7 @@ void TestMainWindow::aWheelMakesThePaneActiveAndItsKeysWorkThere()
     QCOMPARE(f.window->activePane(), f.right());
     // The focus came along, so the next key lands in the pane that moved.
     QCOMPARE(QApplication::focusWidget(), f.right()->files());
+    f.right()->files()->clearSelection();
     QTest::keyClick(QApplication::focusWidget(), Qt::Key_Space);
     QVERIFY(f.right()->files()->selectionModel()->selectedRows().size() > 0);
 }

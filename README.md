@@ -73,7 +73,7 @@ The shortcuts act on the active pane. `Ctrl` below is the Command key on macOS. 
 | `Ctrl`+`Up`, `Ctrl`+`Down` | Move the cursor without changing the selection |
 | `PgUp`, `PgDn` | One page up or down |
 | `Home`, `End` | First or last row |
-| `Insert`, `Space` | Mark the row under the cursor and move down one row; on a marked row, unmark it. A folder also gets its size measured |
+| `Insert`, `Space` | Mark or unmark the row under the cursor; the cursor stays where it is. A folder also gets its size measured. The arrows walk the cursor over the marks without touching them |
 | letters | Quick search: jump to what answers; `Enter` keeps it, `Esc` puts the cursor back |
 | `Ctrl`+`Space` | Mark or unmark the row under the cursor, and stay on it |
 | `Enter` | Enter the folder, or open the file with its application |

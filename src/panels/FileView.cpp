@@ -662,15 +662,7 @@ int FileView::visibleRows() const
 
 void FileView::toggleInPlace()
 {
-    auto *selection = selectionModel();
-    const QModelIndex current = currentIndex();
-    if (!selection || !current.isValid()) {
-        return;
-    }
-    QItemSelection row;
-    row.select(current.siblingAtColumn(0), current.siblingAtColumn(FileModel::ColumnCount - 1));
-    selection->select(row, selection->isSelected(current) ? QItemSelectionModel::Deselect
-                                                           : QItemSelectionModel::Select);
+    toggleCurrent();
 }
 
 void FileView::toggleCurrent()
@@ -680,30 +672,20 @@ void FileView::toggleCurrent()
     if (!selection || !current.isValid()) {
         return;
     }
-    // As in Total Commander, the cursor moves down a row after each key press,
-    // so that several rows can be marked from the keyboard. Moving the cursor
-    // (Ctrl-arrows do that too) leaves the marks alone.
-    const bool marked = selection->isSelected(current);
-    // A row that is the only marked one is just where the cursor is, since
-    // moving with the arrows marks the row it lands on. It stays marked, so
-    // that repeated presses mark one row after the other.
-    if (!marked || selection->selectedRows().size() > 1) {
-        QItemSelection row;
-        row.select(current.siblingAtColumn(0), current.siblingAtColumn(FileModel::ColumnCount - 1));
-        selection->select(row, marked ? QItemSelectionModel::Deselect : QItemSelectionModel::Select);
-    }
-    // As in Total Commander, marking a folder also tells how big it is.
+    // The mark is the selection: Space and Insert put it on the row under
+    // the cursor and take it off again, and the cursor stays where it is.
+    // The arrows walk the cursor over the marks without touching them.
+    QItemSelection row;
+    row.select(current.siblingAtColumn(0), current.siblingAtColumn(FileModel::ColumnCount - 1));
+    selection->select(row, selection->isSelected(current) ? QItemSelectionModel::Deselect
+                                                           : QItemSelectionModel::Select);
+    // Marking a folder also tells how big it is.
     const QModelIndex first = current.siblingAtColumn(0);
     if (first.data(FileModel::IsDirRole).toBool()) {
         const QString path = first.data(FileModel::PathRole).toString();
         if (!path.isEmpty()) {
             emit sizeRequested(path);
         }
-    }
-    if (const QModelIndex next = current.sibling(current.row() + 1, current.column());
-        next.isValid()) {
-        selection->setCurrentIndex(next, QItemSelectionModel::NoUpdate);
-        scrollTo(next);
     }
 }
 

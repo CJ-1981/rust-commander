@@ -169,7 +169,7 @@ private slots:
     void dragStartsOnlyFromSelectedRows();
     void rubberBandSelects();
     void doubleClickAndEnterOpen();
-    void insertAndSpaceMarkAndMoveDown();
+    void insertAndSpaceMarkInPlace();
     void typingOpensTheQuickSearchAndJumps();
     void theQuickSearchTakesWildcardsAndEscapeGoesBack();
     void arrowsSelectOneRowShiftExtends();
@@ -324,46 +324,43 @@ void TestFileView::doubleClickAndEnterOpen()
     QCOMPARE(opened.count(), 3);
 }
 
-void TestFileView::insertAndSpaceMarkAndMoveDown()
+void TestFileView::insertAndSpaceMarkInPlace()
 {
     Fixture f;
     QVERIFY(f.listed);
-    // Moving the cursor marks the row it lands on; the arrow keys do the same.
     f.view.setCurrentIndex(f.index("file00.txt"));
     QCOMPARE(f.selected(), QStringList({"file00.txt"}));
 
-    // The only marked row is where the cursor is: it stays marked.
+    // Space and Insert mark the row under the cursor, and the cursor stays.
+    // Pressed on a marked row, they take the mark away.
+    QTest::keyClick(&f.view, Qt::Key_Space);
+    QCOMPARE(f.selected(), QStringList());
+    QCOMPARE(f.currentName(), QString("file00.txt"));
+
     QTest::keyClick(&f.view, Qt::Key_Insert);
     QCOMPARE(f.selected(), QStringList({"file00.txt"}));
-    QCOMPARE(f.currentName(), QString("file01.txt"));
+    QCOMPARE(f.currentName(), QString("file00.txt"));
 
-    // The row under the cursor gets marked, and the cursor moves on.
+    // A row further down is marked beside the first one.
+    QTest::keyClick(&f.view, Qt::Key_Down);
+    QCOMPARE(f.currentName(), QString("file01.txt"));
+    QCOMPARE(f.selected(), QStringList({"file00.txt"}));
     QTest::keyClick(&f.view, Qt::Key_Space);
     QCOMPARE(f.selected(), QStringList({"file00.txt", "file01.txt"}));
-    QCOMPARE(f.currentName(), QString("file02.txt"));
-    QTest::keyClick(&f.view, Qt::Key_Space);
-    QCOMPARE(f.selected(), QStringList({"file00.txt", "file01.txt", "file02.txt"}));
-    QCOMPARE(f.currentName(), QString("file03.txt"));
-
-    // Ctrl-arrows move the cursor and leave the marks alone. Pressing again
-    // on a marked row unmarks it.
-    QTest::keyClick(&f.view, Qt::Key_Up, Qt::ControlModifier);
-    QTest::keyClick(&f.view, Qt::Key_Up, Qt::ControlModifier);
     QCOMPARE(f.currentName(), QString("file01.txt"));
-    QCOMPARE(f.selected(), QStringList({"file00.txt", "file01.txt", "file02.txt"}));
-    QTest::keyClick(&f.view, Qt::Key_Space);
-    QCOMPARE(f.selected(), QStringList({"file00.txt", "file02.txt"}));
-    QCOMPARE(f.currentName(), QString("file02.txt"));
 
-    // Ctrl-Space toggles the row under the cursor and leaves the cursor there.
-    QTest::keyClick(&f.view, Qt::Key_Space, Qt::ControlModifier);
+    // Pressed again, it goes.
+    QTest::keyClick(&f.view, Qt::Key_Space);
     QCOMPARE(f.selected(), QStringList({"file00.txt"}));
-    QCOMPARE(f.currentName(), QString("file02.txt"));
+    QCOMPARE(f.currentName(), QString("file01.txt"));
 
-    // On the last row the cursor stays.
-    f.click("file09.txt");
+    // On the last row the cursor stays, and the marking works the same.
+    for (int i = 0; i < 8; ++i) {
+        QTest::keyClick(&f.view, Qt::Key_Down);
+    }
+    QCOMPARE(f.currentName(), QString("file09.txt"));
     QTest::keyClick(&f.view, Qt::Key_Space);
-    QCOMPARE(f.selected(), QStringList({"file09.txt"}));
+    QCOMPARE(f.selected(), QStringList({"file00.txt", "file09.txt"}));
     QCOMPARE(f.currentName(), QString("file09.txt"));
 }
 
@@ -450,31 +447,31 @@ void TestFileView::arrowsSelectOneRowShiftExtends()
 
 void TestFileView::arrowsWalkTheCursorAndLeaveTheMarks()
 {
-    // The Total Commander pair: Space marks and steps down, the arrows walk
-    // the cursor over the marks without touching them.
+    // The pair that makes the keyboard work: Space marks the row under the
+    // cursor, the arrows walk the cursor over the marks without touching
+    // them.
     Fixture f;
     QVERIFY(f.listed);
 
-    QTest::keyClick(&f.view, Qt::Key_Space);  // marks the first row, cursor on
-    const QStringList marked = f.selected();  // the second
-    QTest::keyClick(&f.view, Qt::Key_Up);
-    QTest::keyClick(&f.view, Qt::Key_Up);
-    QCOMPARE(f.selected(), marked);
+    QTest::keyClick(&f.view, Qt::Key_Space);  // marks the first row
+    QCOMPARE(f.selected(), QStringList({"folder-a"}));
     QCOMPARE(f.currentName(), QString("folder-a"));
 
     QTest::keyClick(&f.view, Qt::Key_Down);
     QTest::keyClick(&f.view, Qt::Key_Down);
     QTest::keyClick(&f.view, Qt::Key_Space);  // marks here as well
-    QCOMPARE(f.selected().size(), 2);
+    QCOMPARE(f.selected(), QStringList({"folder-a", "file00.txt"}));
 
     QTest::keyClick(&f.view, Qt::Key_Home);
     QTest::keyClick(&f.view, Qt::Key_End);
-    QCOMPARE(f.selected().size(), 2);
-    // Space on the row under the cursor marks it; again, and it goes.
+    QCOMPARE(f.selected(), QStringList({"folder-a", "file00.txt"}));
+    QCOMPARE(f.currentName(), QString("file09.txt"));
+
+    // The last row is marked and unmarked in place.
     QTest::keyClick(&f.view, Qt::Key_Space);
     QCOMPARE(f.selected().size(), 3);
     QTest::keyClick(&f.view, Qt::Key_Space);
-    QCOMPARE(f.selected().size(), 2);
+    QCOMPARE(f.selected(), QStringList({"folder-a", "file00.txt"}));
 }
 
 void TestFileView::rightClickSelectsRowForMenu()

@@ -180,8 +180,11 @@ void TestPaneWidget::spaceMarksAFolderAndTellsHowBigItIs()
     QVERIFY(f.ready);
     const QModelIndex b = f.index("b");
     QVERIFY(b.isValid());
-    f.pane.files()->selectionModel()->setCurrentIndex(
-            b, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    // The cursor stands on the folder unmarked; Space marks it. (The pane
+    // marks the first row of a folder on entering, so the marks are cleared
+    // first.)
+    f.pane.files()->clearSelection();
+    f.pane.files()->selectionModel()->setCurrentIndex(b, QItemSelectionModel::NoUpdate);
     QWidget *view = f.pane.files();
     view->setFocus();
     QTest::keyClick(view, Qt::Key_Space);
