@@ -883,7 +883,12 @@ void PaneWidget::renameCursor()
 
 void PaneWidget::deleteSelected(bool permanently)
 {
-    const QStringList paths = selectedPaths();
+    // The row under the cursor stands for the selection when nothing is
+    // marked, as in Total Commander.
+    QStringList paths = selectedPaths();
+    if (paths.isEmpty() && hasCursor()) {
+        paths = {cursorPath()};
+    }
     if (paths.isEmpty()) {
         return;
     }
@@ -941,27 +946,30 @@ void PaneWidget::typePath()
     m_path->edit();
 }
 
-void PaneWidget::copyTo(const QString &targetFolder)
+void PaneWidget::copyTo(const QString &targetFolder, const QStringList &paths)
 {
-    const QStringList paths = selectedPaths();
-    if (paths.isEmpty() || targetFolder.isEmpty()) {
+    const QStringList what = paths.isEmpty() ? selectedPaths() : paths;
+    if (what.isEmpty() || targetFolder.isEmpty()) {
         return;
     }
-    m_runner.copy(paths, targetFolder);
+    m_runner.copy(what, targetFolder);
 }
 
-void PaneWidget::moveTo(const QString &targetFolder)
+void PaneWidget::moveTo(const QString &targetFolder, const QStringList &paths)
 {
-    const QStringList paths = selectedPaths();
-    if (paths.isEmpty() || targetFolder.isEmpty()) {
+    const QStringList what = paths.isEmpty() ? selectedPaths() : paths;
+    if (what.isEmpty() || targetFolder.isEmpty()) {
         return;
     }
-    m_runner.move(paths, targetFolder);
+    m_runner.move(what, targetFolder);
 }
 
 void PaneWidget::copyToOtherPane()
 {
-    const QStringList paths = selectedPaths();
+    QStringList paths = selectedPaths();
+    if (paths.isEmpty() && hasCursor()) {
+        paths = {cursorPath()};
+    }
     if (!paths.isEmpty()) {
         emit transferRequested(paths, false);
     }
@@ -969,7 +977,10 @@ void PaneWidget::copyToOtherPane()
 
 void PaneWidget::moveToOtherPane()
 {
-    const QStringList paths = selectedPaths();
+    QStringList paths = selectedPaths();
+    if (paths.isEmpty() && hasCursor()) {
+        paths = {cursorPath()};
+    }
     if (!paths.isEmpty()) {
         emit transferRequested(paths, true);
     }

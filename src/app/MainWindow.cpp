@@ -339,9 +339,9 @@ void MainWindow::createActions()
         {a.newFolder, nullptr},
         {a.newFile, nullptr},
         {a.rename, &PaneWidget::hasCursor},
-        {a.copy, &PaneWidget::hasSelection},
-        {a.move, &PaneWidget::hasSelection},
-        {a.trash, &PaneWidget::hasSelection},
+        {a.copy, &PaneWidget::hasWork},
+        {a.move, &PaneWidget::hasWork},
+        {a.trash, &PaneWidget::hasWork},
         {},
         {a.hidden, &PaneWidget::showsHidden},
         {a.folderSizes, &PaneWidget::showsFolderSizes},
@@ -605,9 +605,9 @@ void MainWindow::transfer(PaneWidget *from, const QStringList &paths, bool move)
         return;
     }
     if (move) {
-        from->moveTo(target);
+        from->moveTo(target, paths);
     } else {
-        from->copyTo(target);
+        from->copyTo(target, paths);
     }
 }
 
@@ -617,10 +617,12 @@ void MainWindow::refreshActions()
     if (!pane) {
         return;
     }
-    const bool selected = !pane->selectedPaths().isEmpty();
+    // There is work when something is marked; when nothing is, the row under
+    // the cursor stands for the selection.
+    const bool work = !pane->selectedPaths().isEmpty() || !pane->cursorPath().isEmpty();
     const bool cursor = !pane->cursorPath().isEmpty();
     for (QAction *action : {m_actions.copy, m_actions.move, m_actions.trash, m_actions.erase}) {
-        action->setEnabled(selected);
+        action->setEnabled(work);
     }
     for (QAction *action : {m_actions.open, m_actions.view, m_actions.edit, m_actions.rename}) {
         action->setEnabled(cursor);

@@ -47,6 +47,8 @@ public:
     bool canGoForward() const;
     bool hasSelection() const { return !selectedPaths().isEmpty(); }
     bool hasCursor() const { return !cursorPath().isEmpty(); }
+    // There is something to copy, move or delete: a mark, or the cursor row.
+    bool hasWork() const { return hasSelection() || hasCursor(); }
     bool showsHidden() const;
     FileView *files() const { return m_view; }
     QLineEdit *filterField() const { return m_filter; }
@@ -108,8 +110,10 @@ public:
     void showFilter();
     // The path bar as a field, with the whole path selected.
     void typePath();
-    void copyTo(const QString &targetFolder);
-    void moveTo(const QString &targetFolder);
+    // Copies or moves `paths` (or, when none are named, what is marked) to
+    // `targetFolder`.
+    void copyTo(const QString &targetFolder, const QStringList &paths = QStringList());
+    void moveTo(const QString &targetFolder, const QStringList &paths = QStringList());
     // To the other pane, which decides where that is.
     void copyToOtherPane();
     void moveToOtherPane();

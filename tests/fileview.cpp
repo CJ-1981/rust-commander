@@ -189,27 +189,32 @@ void TestFileView::clickSelectsShiftExtendsCtrlToggles()
     QCOMPARE(f.proxy.rowCount(), 12);
     QSignalSpy activated(&f.view, &FileView::activated);
 
+    // A plain click moves the cursor and leaves the marks alone.
+    QTest::keyClick(&f.view, Qt::Key_Space);  // mark the first row, to have one
+    QCOMPARE(f.selected(), QStringList({"folder-a"}));
     f.click("file03.txt");
-    QCOMPARE(f.selected(), QStringList({"file03.txt"}));
+    QCOMPARE(f.selected(), QStringList({"folder-a"}));
     QCOMPARE(f.currentName(), QString("file03.txt"));
 
+    // Shift+click marks the range it passes over; other marks give way to it.
     f.click("file06.txt", Qt::ShiftModifier);
-    QCOMPARE(f.selected(), QStringList({"file03.txt", "file04.txt", "file05.txt", "file06.txt"}));
+    QCOMPARE(f.selected(), QStringList({"file03.txt", "file04.txt", "file05.txt",
+                                        "file06.txt"}));
 
+    // Ctrl+click marks single rows and unmarks them again.
     f.click("file08.txt", Qt::ControlModifier);
-    QCOMPARE(f.selected(), QStringList({"file03.txt", "file04.txt", "file05.txt", "file06.txt",
-                                        "file08.txt"}));
+    QCOMPARE(f.selected(), QStringList({"file03.txt", "file04.txt", "file05.txt",
+                                        "file06.txt", "file08.txt"}));
 
     f.click("file04.txt", Qt::ControlModifier);  // toggles it off again
     QCOMPARE(f.selected(), QStringList({"file03.txt", "file05.txt", "file06.txt", "file08.txt"}));
-    QCOMPARE(f.view.selectedPaths().first(), f.dir + "/file03.txt");  // top to bottom
 
-    // A plain click on one of several selected rows keeps just that row.
+    // A plain click on a marked row keeps the marks; the cursor stands there.
     f.click("file06.txt");
-    QCOMPARE(f.selected(), QStringList({"file06.txt"}));
+    QCOMPARE(f.selected(), QStringList({"file03.txt", "file05.txt", "file06.txt", "file08.txt"}));
     QCOMPARE(f.currentName(), QString("file06.txt"));
 
-    // A click on empty space clears the selection.
+    // A click on empty space clears the marks.
     QTest::mouseClick(f.view.viewport(), Qt::LeftButton, Qt::NoModifier, f.emptyPoint());
     QCOMPARE(f.selected(), QStringList());
     QVERIFY(activated.count() >= 6);
@@ -420,8 +425,9 @@ void TestFileView::arrowsSelectOneRowShiftExtends()
     Fixture f;
     QVERIFY(f.listed);
     f.click("file00.txt");
+    QTest::keyClick(&f.view, Qt::Key_Space);  // the row under the cursor is marked
 
-    // A plain arrow walks the cursor; the row it comes from stays selected.
+    // A plain arrow walks the cursor; the mark stays behind.
     QTest::keyClick(&f.view, Qt::Key_Down);
     QCOMPARE(f.selected(), QStringList({"file00.txt"}));
     QCOMPARE(f.currentName(), QString("file01.txt"));

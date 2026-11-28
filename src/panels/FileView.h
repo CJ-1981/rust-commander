@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QBasicTimer>
+#include <QItemSelection>
 #include <QLabel>
 #include <QList>
 #include <QStringList>
@@ -146,6 +147,8 @@ private:
     FileProxyModel *m_model = nullptr;
     Press m_press = Press::None;
     QPoint m_pressPos;
+    QItemSelection m_pressedSelection;  // what was marked when a plain click landed
+    bool m_clickedWithoutMoving = false;  // the pointer went on to drag or sweep
     QLabel *m_quickSearch = nullptr;   // the field with the pattern, over the list
     QString m_quickPattern;
     int m_quickStart = -1;             // where the cursor was when the search began

@@ -10,6 +10,7 @@
 #include <QMenu>
 #include <QTimer>
 #include <QPointer>
+#include <QSignalSpy>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSplitter>
@@ -223,6 +224,13 @@ void TestMainWindow::f5CopiesToTheOtherPane()
     Fixture f;
     QVERIFY(f.ready);
     f.click(f.left(), "one.txt");
+    // The pane marks the first row of a folder on entering; the click moved
+    // the cursor but the marks stay, so they are cleared for this test and
+    // the copy acts on the row under the cursor.
+    f.left()->files()->clearSelection();
+    qWarning() << "PROBE cursor:" << f.left()->cursorPath() << "| selected:"
+               << f.left()->selectedPaths() << "| current:"
+               << f.left()->files()->currentIndex();
     QTest::keyClick(f.window.get(), Qt::Key_F5);
     QTRY_VERIFY(QFileInfo::exists(f.b + "/one.txt"));
     QVERIFY(QFileInfo::exists(f.a + "/one.txt"));  // a copy: the original stays
@@ -241,6 +249,7 @@ void TestMainWindow::deletingForGoodAsksFirst()
     Fixture f;
     QVERIFY(f.ready);
     f.click(f.left(), "one.txt");
+    f.left()->files()->clearSelection();  // the act is for the cursor row
     f.dialogs.answer = Dialogs::Answer::No;
     QTest::keyClick(f.window.get(), Qt::Key_F8, Qt::ShiftModifier);
     QVERIFY(QFileInfo::exists(f.a + "/one.txt"));

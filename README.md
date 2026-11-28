@@ -129,12 +129,12 @@ In the path field, `Enter` goes to the typed path and `Esc` returns to the folde
 
 | Mouse | Action |
 | --- | --- |
-| Click | Select one row |
-| `Ctrl`+click | Add a row to the selection, or remove it |
-| `Shift`+click | Select a range |
-| Press an unselected row and move the pointer | Select the rows in between |
+| Click | Move the cursor to the row; the marks stay as they are |
+| `Ctrl`+click | Mark or unmark a row |
+| `Shift`+click | Mark the range between the two rows |
+| Press an unmarked row and move the pointer | Mark the rows in between |
 | Press empty space and move the pointer | Rubber band over the rows it touches |
-| Press a selected row and move the pointer | Drag the selection |
+| Press a marked row and move the pointer | Drag the marked files |
 | `Ctrl`, or `Shift` or `Alt`, held when dropping | Copy, or move, without asking |
 | Double-click | Enter the folder, or open the file |
 

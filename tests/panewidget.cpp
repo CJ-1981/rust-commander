@@ -479,10 +479,11 @@ void TestPaneWidget::copyingToTheOtherPaneIsAskedFor()
     f.pane.moveToOtherPane();
     QCOMPARE(transfer.count(), 2);
     QCOMPARE(transfer.at(1).at(1).toBool(), true);
-    // Nothing selected: nothing asked.
+    // Nothing marked: the row under the cursor stands for the selection.
     f.pane.files()->clearSelection();
     f.pane.copyToOtherPane();
-    QCOMPARE(transfer.count(), 2);
+    QCOMPARE(transfer.count(), 3);
+    QCOMPARE(transfer.at(2).at(0).toStringList(), QStringList({f.path("a/one.txt")}));
 }
 
 void TestPaneWidget::openingACursorOnAFolderGoesIn()
@@ -565,12 +566,15 @@ void TestPaneWidget::aClickMakesThePaneTheActiveOne()
     Fixture f;
     QVERIFY(f.ready);
     QSignalSpy activated(&f.pane, &PaneWidget::activated);
+    f.pane.files()->clearSelection();
     QTest::mouseClick(f.pane.files()->viewport(), Qt::LeftButton, Qt::NoModifier,
                       f.pane.files()->visualRect(f.index("one.txt")).center());
     QVERIFY(f.pane.isActive());
     QVERIFY(activated.count() >= 1);
     QCOMPARE(activated.at(0).at(0).value<PaneWidget *>(), &f.pane);
-    QCOMPARE(f.pane.selectedPaths(), QStringList({f.path("a/one.txt")}));
+    // The click moved the cursor to the row and marked nothing.
+    QCOMPARE(f.pane.cursorPath(), f.path("a/one.txt"));
+    QCOMPARE(f.pane.selectedPaths(), QStringList());
     // The keyboard focus coming from elsewhere into the files counts as working in the pane.
     f.pane.filterField()->setFocus(Qt::OtherFocusReason);
     f.pane.setActive(false);

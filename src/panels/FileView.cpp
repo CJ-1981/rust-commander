@@ -101,12 +101,19 @@ public:
         }
         const QWidget *widget = opt.widget;
         const QStyle *style = widget ? widget->style() : QApplication::style();
+        // The row the cursor stands on gets a soft fill, so that walking
+        // with the arrows is visible even where nothing is marked.
+        const QColor line = m_cursorColor(index.row());
+        if (line.isValid() && !(opt.state & QStyle::State_Selected)) {
+            QColor fill = line;
+            fill.setAlpha(36);
+            painter->fillRect(option.rect, fill);
+        }
         style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);
 
         // An outline marks the cursor row while it isn't selected, so that it
         // can be seen where the arrow keys will act. It is drawn over the whole
         // row; each cell shows the part that falls on it.
-        const QColor line = m_cursorColor(index.row());
         if (!line.isValid() || (opt.state & QStyle::State_Selected)) {
             return;
         }
@@ -298,6 +305,7 @@ void FileView::resizeEvent(QResizeEvent *event)
 void FileView::mousePressEvent(QMouseEvent *event)
 {
     m_press = Press::None;
+    m_clickedWithoutMoving = false;
     if (event->button() == Qt::LeftButton) {
         m_pressPos = event->position().toPoint();
         m_pointer = m_pressPos;
@@ -310,14 +318,23 @@ void FileView::mousePressEvent(QMouseEvent *event)
             setAutoScroll(false);
         } else if (event->modifiers() != Qt::NoModifier) {
             m_press = Press::None;
-        } else if (selectionModel()->isSelected(index)) {
-            m_press = Press::Drag;
         } else {
-            m_press = Press::Sweep;
+            // A plain click moves the cursor and says nothing about the
+            // marks: they belong to Space and to the clicks that name them
+            // (Ctrl+click, a sweep, a band). The base class is still the one
+            // that starts a drag, so what it did to the selection on the way
+            // is undone, unless the pointer went on to really drag or sweep.
+            m_press = selectionModel()->isSelected(index) ? Press::Drag : Press::Sweep;
+            m_pressedSelection = selectionModel()->selection();
+            moveCursorTo(index.row());
         }
     }
     emit activated();
     QTableView::mousePressEvent(event);
+    if (m_press == Press::Drag || m_press == Press::Sweep) {
+        selectionModel()->select(m_pressedSelection,
+                                 QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    }
 }
 
 void FileView::mouseMoveEvent(QMouseEvent *event)
@@ -344,16 +361,23 @@ void FileView::mouseMoveEvent(QMouseEvent *event)
     if (press == Press::Sweep) {
         sweepTo(event->position().toPoint());
     }
+    if ((press == Press::Sweep || press == Press::Drag)
+        && (event->position().toPoint() - m_pressPos).manhattanLength()
+               > QApplication::startDragDistance() + 2) {
+        m_clickedWithoutMoving = true;
+    }
 }
 
 void FileView::mouseReleaseEvent(QMouseEvent *event)
 {
     const Press press = m_press;
+    const bool clicked = !m_clickedWithoutMoving;
+    const QItemSelection pressedSelection = m_pressedSelection;
     m_press = Press::None;
     m_scrollTimer.stop();
     QTableView::mouseReleaseEvent(event);
 
-    if (press == Press::Sweep) {
+    if (press == Press::Sweep && !clicked) {
         sweepTo(event->position().toPoint());
     }
     if (press == Press::Rubber) {
@@ -365,6 +389,12 @@ void FileView::mouseReleaseEvent(QMouseEvent *event)
         }
         m_rubber = QRect();
         viewport()->update();
+    }
+    // A click, as against a drag or a sweep, ends where it began: the marks
+    // are what they were before it.
+    if ((press == Press::Drag || press == Press::Sweep) && clicked) {
+        selectionModel()->select(pressedSelection,
+                                 QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
     }
 }
 
