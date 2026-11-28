@@ -418,6 +418,7 @@ void MainWindow::createMenus()
         QAction *action = m_theme->addAction(name);
         action->setCheckable(true);
         action->setData(Theme::modeName(mode));
+        theme->addAction(action);
     }
     for (QAction *action : m_theme->actions()) {
         action->setChecked(action->data().toString() == Theme::modeName(Settings::themeMode()));

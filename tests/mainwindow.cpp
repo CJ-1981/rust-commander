@@ -7,6 +7,7 @@
 #include <QLineEdit>
 #include <QLabel>
 #include <QWheelEvent>
+#include <QMenuBar>
 #include <QMenu>
 #include <QTimer>
 #include <QPointer>
@@ -120,6 +121,7 @@ private slots:
     void tabsHaveTheirKeys();
     void panesCanBeSwappedAndTheDividerReset();
     void theThemeChoiceIsRemembered();
+    void theThemeOptionsAreInTheMenu();
     void favoritesCanBeAddedAndRemoved();
     void tabsAndDividerAreSavedOnClosing();
     void f3AndF4OpenTheViewer();
@@ -307,6 +309,27 @@ void TestMainWindow::panesCanBeSwappedAndTheDividerReset()
     QCOMPARE(sizes.size(), 2);
     QVERIFY2(qAbs(sizes.at(0) - sizes.at(1)) <= 1,
              qPrintable(QStringLiteral("%1 px and %2 px").arg(sizes.at(0)).arg(sizes.at(1))));
+}
+
+void TestMainWindow::theThemeOptionsAreInTheMenu()
+{
+    // The submenu itself holds the three choices; a group alone puts
+    // nothing on the screen.
+    Fixture f;
+    QVERIFY(f.ready);
+    QMenu *viewMenu = nullptr;
+    for (QAction *menuAction : f.window->menuBar()->actions()) {
+        if (menuAction->text().contains(QStringLiteral("View"))) {
+            viewMenu = menuAction->menu();
+        }
+    }
+    QVERIFY(viewMenu);
+    QMenu *theme = viewMenu->findChild<QMenu *>();
+    QVERIFY(theme);
+    QCOMPARE(theme->title(), QStringLiteral("&Theme"));
+    QCOMPARE(theme->actions().size(), 3);
+    QCOMPARE(theme->actions().at(0)->text(), QStringLiteral("Like the system"));
+    QCOMPARE(theme->actions().at(2)->text(), QStringLiteral("Dark"));
 }
 
 void TestMainWindow::theThemeChoiceIsRemembered()
