@@ -115,6 +115,11 @@ public:
         // color that reads against the mark's fill, so the cursor can be
         // followed everywhere. It is drawn over the whole row; each cell
         // shows the part that falls on it.
+        if (qEnvironmentVariableIsSet("RC_PAINT_PROBE")
+            && line.isValid()
+            && index.column() == 0) {
+            qWarning() << "PROBE outline drawn row" << index.row() << "rect" << m_rowRect(index);
+        }
         if (!line.isValid()) {
             return;
         }
@@ -164,15 +169,11 @@ FileView::FileView(QWidget *parent)
 
     setItemDelegate(new FileDelegate(this,
                                      [this](int row) -> QColor {
-                                         if (currentIndex().row() != row) {
-                                             return QColor();
-                                         }
-                                         if (hasFocus()) {
-                                             return Theme::accent();
-                                         }
-                                         QColor muted = Theme::muted();
-                                         muted.setAlpha(150);
-                                         return muted;
+                                         // The cursor is drawn the same whether
+                                         // the list has the keyboard or not: a
+                                         // faint outline reads as no outline.
+                                         return currentIndex().row() == row ? Theme::accent()
+                                                                            : QColor();
                                      },
                                      [this](const QModelIndex &index) { return rowRect(index); }));
 }
@@ -182,17 +183,10 @@ void FileView::setFileModel(FileProxyModel *model)
     m_model = model;
     setModel(model);
 
-    // Every move of the cursor repaints the row it left and the row it is on:
-    // the outline spans all columns, and the base class repaints one cell.
+    // Every move of the cursor redraws the list: the outline spans all
+    // columns, and partial repaints leave pieces of the old one behind.
     connect(selectionModel(), &QItemSelectionModel::currentChanged, this,
-            [this](const QModelIndex &current, const QModelIndex &previous) {
-                if (previous.isValid()) {
-                    viewport()->update(rowRect(previous));
-                }
-                if (current.isValid()) {
-                    viewport()->update(rowRect(current));
-                }
-            });
+            [this](const QModelIndex &, const QModelIndex &) { viewport()->update(); });
 
     QHeaderView *header = horizontalHeader();
     header->setSectionResizeMode(FileModel::NameColumn, QHeaderView::Stretch);
@@ -266,6 +260,9 @@ QRect FileView::rowRect(const QModelIndex &index) const
 
 void FileView::paintEvent(QPaintEvent *event)
 {
+    if (qEnvironmentVariableIsSet("RC_PAINT_PROBE")) {
+        qWarning() << "PROBE paint rect" << event->rect();
+    }
     QTableView::paintEvent(event);
 
     const bool dropOnRow = m_dropRow >= 0;
@@ -698,18 +695,12 @@ void FileView::moveCursorTo(int row)
     if (!target.isValid()) {
         return;
     }
-    const QModelIndex was = currentIndex();
     selectionModel()->setCurrentIndex(target, QItemSelectionModel::NoUpdate);
     scrollTo(target);
-    // The outline spans every column, while the base class repainted only
-    // the cell of the old and the new cursor. The rest of both rows would
-    // keep pieces of the old outline on screen.
-    if (was.isValid()) {
-        viewport()->update(rowRect(was));
-    }
-    if (target.isValid()) {
-        viewport()->update(rowRect(target));
-    }
+    // The outline spans every column, while partial repaints of the base
+    // class would leave pieces of the old outline behind. The whole list is
+    // redrawn instead; it is the cheap part of the program.
+    viewport()->update();
 }
 
 int FileView::visibleRows() const
