@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan Report — SPEC-TEST-001</title>
+<style>
+  :root {
+    --bg: #FAF9F5; --paper: #FFFFFF; --ink: #141413; --clay: #D97757;
+    --muted: #87867F; --line: #D1CFC5; --ok: #788C5D; --warn: #B85C3E;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 15px; line-height: 1.6; padding: 40px 20px 80px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  header { background: var(--paper); border: 1.5px solid var(--line); border-radius: 12px; padding: 24px 28px; margin-bottom: 20px; }
+  header h1 { font-size: 20px; font-weight: 700; }
+  header .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  section { background: var(--paper); border: 1.5px solid var(--line); border-radius: 12px; padding: 20px 24px; margin-bottom: 20px; }
+  section h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 12px; }
+  .goal { border-left: 4px solid var(--clay); padding: 12px 16px; background: #FBF6F2; border-radius: 8px; font-size: 16px; }
+  .audit-score { display: inline-block; padding: 4px 12px; border-radius: 4px; font-weight: 700; font-size: 14px; }
+  .audit-score.PASS { background: #E8EEDC; color: var(--ok); }
+  .audit-score.FAIL { background: #FBE9E3; color: var(--warn); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; }
+  .placeholder { color: var(--muted); font-style: italic; }
+  ul.checklist { list-style: none; }
+  ul.checklist li { padding: 4px 0; }
+  .milestones { display: flex; flex-wrap: wrap; gap: 8px; }
+  .milestone { padding: 4px 10px; border: 1px solid var(--line); border-radius: 4px; font-size: 13px; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 24px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Restore the 25 silent test slots in test_panewidget and make the suite green</h1>
+    <div class="sub">SPEC-TEST-001 · Plan Report</div>
+  </header>
+
+  <section>
+    <h2>Goal</h2>
+    <div class="goal">it stays well inside the 120 s CI timeout</div>
+  </section>
+
+  <section>
+    <h2>Plan-Auditor Verdict</h2>
+    
+    <p><span class="audit-score PASS">PASS</span> overall score <strong>0.94</strong></p>
+    
+    <h2 style="margin-top:16px;">Must-Pass Results</h2>
+    <ul class="checklist">
+      <li>MP-1 REQ number consistency: REQ-TEST-001..010 in order, no gap, no duplicate (spec.md:L67-L76).</li><li>MP-2 EARS/GEARS format compliance (requirement layer only: REQ-TEST entries in spec.md §C; AC entries were not modality-checked): REQ-TEST-001 ubiquitous (L67); 002, 003, 004, 005, 007 event-driven (L68-L71, L73); 006 ubiquitous (L72); 008 ubiquitous (L74); 009 negative (L75); 010 ubiquitous (L76). 10/10. Text unchanged since iteration 2.</li><li>MP-3 YAML frontmatter validity: spec.md:L2-L14, 12 canonical fields with correct types, `phase: &#34;v0.3.1 target&#34;` is a release target, no rejected alias. Unchanged since iteration 2.</li><li>MP-4 Section 22 language neutrality: N/A — single-language (C&#43;&#43;/Qt) project SPEC.</li><li>MP-5 D7 cross-SPEC reconciliation: the only SPEC-ID token in the directory is `SPEC-TEST-001`; no other SPEC directory exists.</li><li>MP-6 D8 cross-platform discipline: `syscall` count is 0 in all six artifacts.</li><li>MP-7 clarification gate: no `[NEEDS CLARIFICATION` marker in `plan.md` or `research.md`.</li>
+    </ul>
+    
+    
+    <h2 style="margin-top:16px;">Defects</h2>
+    <ul class="checklist">
+      <li>D5. AC-010-JUDGEMENT — acceptance.md:L22 — Unchanged since iteration 1 (optional): &#34;it says the pane sets the cursor alone … and marks nothing&#34; is a judgement on prose; only &#34;no longer says the pane marks the first row&#34; is checkable. — Severity: minor — Class: optional — Required fix: none required; if wanted, state two observations: `grep -c &#39;marks the first row of a folder on entering&#39; tests/panewidget.cpp` prints `0`, and the rewritten comment contains fixed phrases chosen by the author.</li><li>D7. RQ-4-IMPLEMENTATION-DETAIL — spec.md:L67, L70, L75, L76 — Unchanged (optional): requirements name the class, test functions and the lookup mechanism. Acceptable because the SPEC&#39;s subject is one named test file. — Severity: minor — Class: optional — Required fix: none.</li><li>D9. UNVERIFIED-CLAIMS — research.md:L50-L52, L57-L59, L63; acceptance.md:L36-L40 — UNVERIFIED: the observed baseline (&#34;2 passed … in 1-2 ms&#34;), the GREEN duration and the Windows 26/1 expectation were not checked by this audit (no build or run). — Severity: minor — Class: optional — Required fix: none at plan time; M1 and M4 record these figures.</li><li>D11. LINE-REF-204 — acceptance.md:L31-L35; plan.md:L81-L83, L88 — Unchanged (optional): the text cites the 8000 ms waits at `tests/panewidget.cpp:199, :204, :206`, while M3 may remove the wait at line 204. — Severity: minor — Class: optional — Required fix: cite `:199` and `:206` only.</li><li>D13. AC-006-UNTRACKED-FILES — acceptance.md:L18; plan.md:L38 — New observation on the revised command (optional): `git diff --name-only 9d54c0f -- &lt;scope&gt;` covers committed, staged and unstaged changes, but not an untracked new file inside the scope (for example a new `tests/foo.cpp`). A new file would have to be added to `APP_TESTS` in `CMakeLists.txt` to take effect, and that change is inside the scope and would show, so the guard is not bypassed in practice. — Severity: minor — Class: optional — Required fix: none; if wanted, add `git status --porcelain -- tests src CMakeLists.txt .github installer scripts resources` prints nothing as a companion check.</li><li>D14. M1-BASELINE-STEP — plan.md:L38 vs plan.md:L48-L58 — New observation (optional): the instruction to confirm `git rev-parse --short HEAD` prints `9d54c0f` at the start of M1 (else stop and re-baseline) lives only in the §D constraint paragraph; the numbered M1 steps and §C Pre-flight do not carry it. — Severity: minor — Class: optional — Required fix: add it as M1 step 1 (or a Pre-flight box): &#34;`git rev-parse --short HEAD` prints `9d54c0f`&#34;.</li>
+    </ul>
+    
+    
+  </section>
+
+  <section>
+    <h2>Autonomy Contract (8 fields)</h2>
+    <table>
+      <tr><th>Field</th><th>Derived Value</th></tr>
+      
+      <tr>
+        <td><strong>goal</strong></td>
+        <td>it stays well inside the 120 s CI timeout</td>
+      </tr>
+      
+      <tr>
+        <td><strong>scope</strong></td>
+        <td>undetermined — no REQ bullets found in §B scope</td>
+      </tr>
+      
+      <tr>
+        <td><strong>non-goals</strong></td>
+        <td>production code; other test programs; regression guard for lost slots</td>
+      </tr>
+      
+      <tr>
+        <td><strong>tools-permissions</strong></td>
+        <td>undetermined — settings.json absent or unreadable</td>
+      </tr>
+      
+      <tr>
+        <td><strong>stopping-condition</strong></td>
+        <td>AC-001, AC-002, AC-003, AC-004, AC-005, AC-006, AC-007, AC-008, AC-009, AC-010, AC-011, AC-012 (MUST severity)</td>
+      </tr>
+      
+      <tr>
+        <td><strong>evidence</strong></td>
+        <td>undetermined — no evidence rows found</td>
+      </tr>
+      
+      <tr>
+        <td><strong>escalation</strong></td>
+        <td>undetermined — no open-questions / blocker cross-references in plan.md</td>
+      </tr>
+      
+      <tr>
+        <td><strong>budget</strong></td>
+        <td>tier=M; phase=v0.3.1 target; milestone_count=0</td>
+      </tr>
+      
+    </table>
+  </section>
+
+  <section>
+    <h2>Milestones</h2>
+    
+    <p class="placeholder">no milestones found in plan.md §F</p>
+    
+  </section>
+
+  <footer>Rendered by MoAI plan report · open this file in a browser to review offline</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,204 @@
+# Rust Commander — Structure
+
+Scope: the C++/Qt application (`src/`, `tests/`, `CMakeLists.txt`). Build output directories (`build/`, `build-icons/`, `out/`, `target/`) are not part of the source tree. Tooling and agent-configuration directories at the root (`.moai/`, `.claude/`, `.agents/`, `.zcode/`, `.git_hooks/`, `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.claudeignore`, `.worktreeinclude`) are left out of the tree, as are the other workflow files under `.github/workflows/` (for example `label-sync.yml`), the rest of `.github/` (`actions/`, `labels.yml`, `branch-protection.json.gtmpl`) and the untracked `aqtinstall.log`; only `ci.yml`, which builds the app, is shown.
+
+## Directory Tree
+
+```
+rust-commander/
+├── CMakeLists.txt              # single build script: app_core, rust-commander, tests, macOS bundle
+├── LICENSE                     # MIT
+├── README.md                   # user-facing readme
+├── .github/workflows/ci.yml    # build + test + package (macOS universal, Windows x64) + release on v* tags
+│                               #   (other workflow files under .github/workflows/ are omitted)
+├── installer/windows.nsi       # NSIS script for windows-setup.exe (VERSION / STAGE / SETUP defines)
+├── scripts/
+│   ├── upgrade.sh              # unattended macOS upgrade from a GitHub release
+│   ├── upgrade.ps1             # unattended Windows upgrade from a GitHub release
+│   └── gen-cert.sh             # self-signed code-signing cert for macOS (feeds CI's MACOS_CERT_P12)
+├── resources/
+│   ├── Info.plist              # macOS bundle plist (bundle id, version, LSMinimumSystemVersion 13.0)
+│   ├── icon.png                # source of AppIcon.icns (generated at configure time)
+│   ├── resources.qrc           # lists icons/ and licenses/; embedded as ":/icons/<name>.svg"
+│   ├── icons/                  # 35 Lucide SVGs + LICENSE.lucide + README.md
+│   └── licenses/               # lucide.txt, qt-lgpl-3.0.txt, qt-gpl-3.0.txt
+├── docs/screenshots/           # 6 PNGs for the README
+├── src/
+│   ├── main.cpp                # entry point
+│   ├── app/                    # application shell
+│   ├── panels/                 # file panes (model/view, tabs, navigation)
+│   ├── ops/                    # file operations and system integration (UI-free)
+│   ├── tools/                  # built-in tools and their windows
+│   └── viewer/                 # text viewer / editor
+└── tests/                      # Qt Test programs (one per CTest entry) + helpers.h
+```
+
+## Build Targets and the `app_core` Layering
+
+`CMakeLists.txt` defines three kinds of targets:
+
+| Target | Type | Contents | Why |
+|---|---|---|---|
+| `app_core` | `STATIC` library | Every `.cpp` under `src/` **except** `main.cpp` (the file list is explicit in `CMakeLists.txt`) | Tests link against it, so each test exercises the real code, not a copy. |
+| `rust-commander` | `qt_add_executable` | `src/main.cpp`, links `app_core` PRIVATE | The program. `WIN32` subsystem on Windows (no console); macOS bundle with `AppIcon.icns`. |
+| `test_<name>` | 16 executables | `tests/<name>.cpp`, link `app_core` + `Qt6::Test`, registered with CTest | One program per area (list below). |
+
+Properties of `app_core`:
+- `target_include_directories(app_core PUBLIC src)` — includes are written as `"app/MainWindow.h"`, `"ops/FileOps.h"`, etc.
+- `target_compile_definitions(app_core PUBLIC APP_VERSION="0.3.0")` — the version comes from `project(... VERSION 0.3.0)`; `Updater::currentVersion()` reads it.
+- `PUBLIC` link to `Qt6::Widgets`, `Qt6::Concurrent`, `Qt6::Svg`, `Qt6::Network`. `Qt6::Test` is linked only by tests.
+- The resource collection is added with `qt_add_resources(app_core ...)`, reading the `<file>` entries from `resources/resources.qrc` one by one (a static library keeps only what is referenced, so a bare `.qrc` would be dropped by the linker).
+- Adding a source file means adding it to the `app_core` list; adding a test means adding its name to `APP_TESTS`.
+
+Test programs (`APP_TESTS`): `filemodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer multirename duplicates checksum filesearch compare dialogs commandline` — 16, one `tests/<name>.cpp` each. `tests/helpers.h` holds shared test helpers (e.g. the scripted `Dialogs` used to answer prompts deterministically).
+
+## Module Map
+
+```
+                 ┌─────────────────────────────── app ───────────────────────────────┐
+                 │ MainWindow  Dialogs  Settings  Theme  Updater  CommandLine        │
+                 │ AboutDialog  Icons                                               │
+                 └──┬──────────────┬──────────────────┬──────────────┬───────────────┘
+                    │ owns         │ creates         │ creates      │ creates
+        ┌───────────▼───┐   ┌──────▼──────┐   ┌──────▼──────┐  ┌────▼─────┐
+        │ panels        │   │ tools       │   │ viewer      │  │ ops      │
+        │ PaneWidget    │   │ *Window     │   │ ViewerWindow│  │ Operation│
+        │ FileModel     │   │ FileSearch  │   │             │  │ Runner   │
+        │ FileProxyModel│   │ RenameRules │   │             │  │          │
+        │ FileView      │   │ Duplicate…  │   │             │  └──────────┘
+        │ PathBar       │   │ Checksums   │   │             │
+        │ SelectGroup…  │   │ LineDiff    │   │             │
+        └───────┬───────┘   └──────┬──────┘   └──────┬──────┘
+                │ uses             │ uses            │ uses
+        ┌───────▼──────────────────▼─────────────────▼───────────────────────────────┐
+        │ ops: FileOps  Shell            (namespaces, no Qt widgets)                 │
+        └────────────────────────────────────────────────────────────────────────────┘
+```
+
+### Who includes whom (verified from `#include` lines in `src/`)
+
+| From | Includes |
+|---|---|
+| `app/MainWindow.cpp` | `app/*`, `ops/OperationRunner.h`, `ops/Shell.h`, `panels/*`, `tools/*Window.h`, `viewer/ViewerWindow.h` — the top of the tree |
+| `panels/PaneWidget.cpp` | `app/Dialogs.h`, `app/Icons.h`, `app/Settings.h`, `ops/FileOps.h`, `ops/OperationRunner.h`, `ops/Shell.h`, `panels/*` (no `app/Theme.h`) |
+| `panels/FileView.cpp`, `panels/PathBar.cpp` | `app/Theme.h`; `PathBar` also `ops/Shell.h` (volumes, free space) |
+| `tools/SearchWindow.cpp`, `MultiRenameWindow.cpp`, `DuplicatesWindow.cpp`, `ChecksumWindow.cpp`, `CompareWindow.cpp` | `app/Dialogs.h`; `app/Theme.h` in Compare, MultiRename and Duplicates only; `ops/FileOps.h` (MultiRename, Duplicates) or `ops/Shell.h` (Search); `panels/FileModel.h` (Checksums, Duplicates); their own engine header, either directly or through their window header (`ChecksumWindow.h` includes `tools/Checksums.h`) |
+| `tools/PropertiesWindow.cpp` | Only `PropertiesWindow.h` and `panels/FileModel.h`; no `Dialogs`, `Theme`, `ops/` or engine header (it has no engine) |
+| `viewer/ViewerWindow.cpp` | `app/Dialogs.h`, `ops/Shell.h` |
+| `ops/OperationRunner.cpp` | `app/Dialogs.h` (the one place `ops` reaches into `app`) |
+| `ops/FileOps.*`, `ops/Shell.*` | Qt + standard library only |
+
+Rules that hold today:
+- `ops/FileOps` and `ops/Shell` are namespaces with free functions and **no widget or dialog dependency**; they are the layer everything else stands on.
+- `tools` never includes `app/MainWindow.h` or `panels/PaneWidget.h`; windows are opened by `MainWindow` and report back through `Dialogs`.
+- `panels` does not include `tools` or `viewer`; `MainWindow` wires the signals (`viewRequested`, `editRequested`, `transferRequested`) to them.
+- The abstract `Dialogs` seam (`src/app/Dialogs.h`) is included by `ops/OperationRunner.cpp`, `panels/PaneWidget.cpp`, every tool window except `PropertiesWindow.cpp`, and `viewer/ViewerWindow.cpp`; `tests/helpers.h` provides `ScriptedDialogs` so tests answer prompts from a script.
+- `app/Settings.h` includes `app/Theme.h` (for `Theme::Mode`); `Theme.cpp` includes only `app/Icons.h` besides its own header, and `Icons` includes nothing else in `src/`.
+
+## Modules in Detail
+
+### `src/main.cpp` — entry point
+- Parses `--render <png> [--theme light|dark] [--path <folder>]`: sets `QT_QPA_PLATFORM=offscreen`, redirects settings with `Settings::storeIn(<temp>/rust-commander-render)`, builds a `MainWindow` at 1180x660, pumps events, saves `window.grab()` and exits.
+- Otherwise: `QApplication`, organisation name `CJ-1981` / domain `io.github.CJ-1981` / application name `Rust Commander`, `Theme::apply(Settings::themeMode(), Settings::scheme())`, follows `QStyleHints::colorSchemeChanged`, shows `MainWindow`, `app.exec()`.
+
+### `src/app` — application shell
+| File | Role |
+|---|---|
+| `MainWindow.{h,cpp}` | `QMainWindow` owning the `QSplitter`, two `PaneWidget`s, `Dialogs`, `OperationRunner`, `Updater`, `CommandLine`; builds all `QAction`s (`MainWindow::Actions`), menus, key row, volumes and favourites menus, theme menu; tracks the active pane (`Tab` switches panes); `transfer()` copies/moves to the other pane; macOS Command-key shortcuts live in `MainWindow.cpp` ~192–285. |
+| `Dialogs.{h,cpp}` | Abstract `Dialogs` (askText / ask / tell / askOverwrite) and `GuiDialogs` implementation. Injected into `MainWindow`, `PaneWidget`, `OperationRunner` and every tool window so tests can answer from a script. |
+| `Settings.{h,cpp}` | Static wrapper over `QSettings`; see §State Persistence. |
+| `Theme.{h,cpp}` | Colour schemes (`kSchemes`: default, default-dark, solarized-light, solarized-dark, monokai, gruvbox-dark, dracula, nord, one-dark), `Mode` (System/Light/Dark), palette construction, `refreshSystem()`. |
+| `Updater.{h,cpp}` | GitHub Releases self-update; see tech.md. |
+| `CommandLine.{h,cpp}` | `QLineEdit`-based command line with completer and history. |
+| `AboutDialog.{h,cpp}` | About box. |
+| `Icons.{h,cpp}` | Loads `:/icons/<name>.svg` (Lucide), recolours them for the current theme. |
+
+### `src/panels` — file panes
+| File | Role |
+|---|---|
+| `PaneWidget.{h,cpp}` | One side of the window: tab bar (`Tab {path, title, history, position}`), `PathBar`, toolbar buttons bound to `MainWindow::Actions`, `FileView`, status line, optional folder tree (`QFileSystemModel` + `QTreeView`), `QFileSystemWatcher` + single-shot `QTimer` debounce that refreshes on outside changes. Owns a `FileModel` + `FileProxyModel`. Public API: `navigateTo/goBack/goForward/goUp/goHome/refresh`, `addTab/closeTab/nextTab/previousTab`, `copyTo/moveTo`, `copyToOtherPane/moveToOtherPane`, `deleteSelected`, `selectAll`, `showFilter`, `typePath`, `setShowsFolderSizes`, `toggleFolderTree`. Signals: `activated`, `stateChanged`, `transferRequested`, `viewRequested`, `editRequested`. |
+| `FileModel.{h,cpp}` | `QAbstractTableModel` over `FileEntry` (name, size, type, modified; roles `PathRole`, `IsDirRole`, `IsSymLinkRole`, `FolderSizeRole`, `SortRole`). Reads the folder on a worker thread (`QtConcurrent::run` on a member `QThreadPool` capped at 2 threads, result via `QFutureWatcher<Listing>`); empty until the listing arrives. `requestFolderSizes()` computes folder sizes on a second member pool (`m_sizePool`); both take the model's cancel flag. Also defines `humanSize()` and the `dragSourceFormat` MIME type. |
+| `FileProxyModel.{h,cpp}` | `QSortFilterProxyModel`: hidden-file filter, live filter with `*`/`?` wildcards (`QRegularExpression`), folders first, natural sort via `QCollator`. Contains the single `QT_VERSION >= 6.10` guard (`FileProxyModel.cpp:35`). |
+| `FileView.{h,cpp}` | `QTableView`: keyboard navigation, rubber-band and mark selection, quick search, drag and drop (accepts external drops; tags internal drags with `dragSourceFormat`), context menu, custom painting. |
+| `PathBar.{h,cpp}` | Breadcrumb / editable path with `QCompleter`, favourites and volumes. |
+| `SelectGroupDialog.{h,cpp}` | Wildcard "select group" / "unselect group" dialog. |
+
+### `src/ops` — operations and system integration (UI-free)
+| File | Role |
+|---|---|
+| `FileOps.{h,cpp}` | `namespace FileOps`: `copy`, `move` (rename on same volume or copy+delete), `remove` (permanent), `trash`, `makeFolder`, `makeFile`, `rename`, `sizeOf`, `isAllowedName` (strictest cross-platform name rules), `isProtected` (home and ancestors are never deleted). Long operations block and report through the `Progress` interface (return false to stop) and ask about overwrites through `OverwritePrompt` (`Existing` enum: Cancel / Skip / Overwrite / SkipAll / OverwriteAll). Platform code: macOS `copyfile` with xattrs; Windows wide paths and case-insensitive comparison. |
+| `OperationRunner.{h,cpp}` | The threading wrapper around `FileOps`; see §Threading Model. |
+| `Shell.{h,cpp}` | `namespace Shell`: `open`, `openTerminal` / `terminalCommand`, `volumes`, `freeBytes`, `volumeName`. Terminal choice is per OS. |
+
+### `src/tools` — built-in tools
+Each tool pairs a UI-free engine with a `QDialog` window:
+
+| Engine | Window | Purpose |
+|---|---|---|
+| `FileSearch.{h,cpp}` (`namespace FileSearch`: `Query`, `Match`, `Summary`) | `SearchWindow.{h,cpp}` | Regex search in names and content; results table; runs on a `QtConcurrent` worker, results polled by a `QTimer`. |
+| `RenameRules.{h,cpp}` (`namespace RenameRules`: `Settings`, `Source`, `Result`) | `MultiRenameWindow.{h,cpp}` | Rule-based rename with a preview model; preview rebuilt on a `QTimer` debounce. |
+| `DuplicateFinder.{h,cpp}` (`namespace DuplicateFinder`: `Options`, `Group`, `Result`) | `DuplicatesWindow.{h,cpp}` | Size → partial hash → full hash scan on a worker (`QFutureWatcher`); removal also on a worker. |
+| `Checksums.{h,cpp}` (`namespace Checksums`: `Algorithm`, `Entry`, `Item`, `Check`, `ChecksumFile`) | `ChecksumWindow.{h,cpp}` | Compute/verify MD5, SHA-1, SHA-256, SHA-512, CRC32; hashing on a dedicated `QThreadPool`. |
+| `LineDiff.{h,cpp}` (`namespace LineDiff`: `Options`, `Row`, `Result`) | `CompareWindow.{h,cpp}` | Side-by-side compare with line diff (`DiffModel`). |
+| — | `PropertiesWindow.{h,cpp}` | Size and counts of a selection, computed with `QtConcurrent::run`. |
+
+The engines are plain data-in/data-out code and are what `tests/filesearch.cpp`, `multirename.cpp`, `duplicates.cpp`, `checksum.cpp` and `compare.cpp` exercise.
+
+### `src/viewer`
+- `ViewerWindow.{h,cpp}` — `QWidget` around `QPlainTextEdit`; view or edit mode; saves through `Dialogs` for confirmation. Opened by `MainWindow::showViewer(path, edit)`.
+
+## Threading Model
+
+All widget code runs on the GUI thread. Work that can take long is moved off it in one of two ways:
+
+1. **`OperationRunner`** (`src/ops/OperationRunner.{h,cpp}`) — for copy / move / remove / trash.
+   - Jobs go into a FIFO `QList<Job>`; **one job runs at a time**; `isBusy()` is true while a `QFutureWatcher<QString>` exists.
+   - The job body is a `std::function<bool(Progress&, OverwritePrompt&, QString*)>` run with `QtConcurrent::run` on the global thread pool; the result string is the error (empty on success or user stop).
+   - A nested `Bridge` class implements both `FileOps::Progress` and `FileOps::OverwritePrompt` on the worker thread. Progress is throttled (steady-clock based) and posted to the GUI thread with `QMetaObject::invokeMethod` to update a `QProgressDialog`.
+   - An overwrite question (`askOnGuiThread`) is posted to the GUI thread and the worker **blocks** on `std::mutex` + `std::condition_variable` until `m_answered` or `m_abandoned`. When the runner is destroyed the question is abandoned and answered with `Existing::Cancel` so the worker can finish.
+   - Cancellation is a `std::atomic<bool>` set by `cancel()` or the Stop button; `FileOps` sees `tick()` return false and stops, leaving `error` empty. The destructor sets `m_closing`, waits for the watcher (`waitForFinished`), then emits nothing.
+   - Callbacks: `Done` (per job, GUI thread) and the `finished()` signal (any job).
+2. **`QtConcurrent::run` + `QFutureWatcher`** — for search, duplicate scan and removal, checksum hashing (own `QThreadPool`), folder listings and folder sizes (`FileModel`), and properties sizes. Results arrive in the watcher's `finished` signal on the GUI thread; search and duplicate scans take a stop flag (atomic / shared) so the window can cancel.
+
+Everything else — rename, make folder/file, `Shell::*`, settings — is quick enough to run on the GUI thread.
+
+## State Persistence
+
+`src/app/Settings.{h,cpp}` is the only code that touches `QSettings`. `QCoreApplication` organisation/domain/application names set in `main.cpp` locate the store (native format by default). `Settings::storeIn(folder)` switches to `IniFormat` under a given folder for tests and `--render`.
+
+| Key | Type | Accessor |
+|---|---|---|
+| `appearance/theme` | string | `themeMode()` / `setThemeMode()` |
+| `appearance/scheme` | string (`default` or a scheme name) | `scheme()` / `setScheme()` |
+| `appearance/textScale` | double (1.0) | `textScale()` / `setTextScale()` |
+| `files/showHidden` | bool | `showHidden()` / `setShowHidden()` |
+| `files/folderTree` | bool | `folderTree()` / `setFolderTree()` |
+| `cmdline/history` | string list | `commandHistory()` / `setCommandHistory()` |
+| `updates/checkOnStart` | bool (true) | `updatesAtStart()` / `setUpdatesAtStart()` (read only to set the Help-menu toggle's check mark; no startup check runs) |
+| `panes/<n>/tabs` | string list | `tabPaths(pane)` / `setTabPaths()` |
+| `bookmarks/items` | array of `name` / `path` | `bookmarks()` / `setBookmarks()` |
+| `layout/window` | byte array (geometry) | `saveLayout()` / `restoreLayout()` |
+| `layout/divider` | byte array (splitter state) | `saveLayout()` / `restoreLayout()` |
+
+In-memory state not persisted: the active pane, the current tab index, per-tab history, the live filter text, and the folder-sizes switch (per session, per `MainWindow.cpp` recent commit "Show folder sizes is a per-session switch again").
+
+## Tests Layout
+
+- `tests/<name>.cpp` — one Qt Test program per CTest entry (`QTEST_MAIN`), run with `QT_QPA_PLATFORM=offscreen`, `CTEST_TEST_TIMEOUT` 60.
+- `tests/helpers.h` — shared helpers, including a scripted `Dialogs` implementation.
+- Coverage by area: `app` (`mainwindow`, `dialogs`, `commandline`), `panels` (`filemodel`, `fileview`, `panewidget`, `pathbar`), `ops` (`fileops`, `shell`, `operationrunner`), `tools` (`filesearch`, `multirename`, `duplicates`, `checksum`, `compare`), `viewer` (`viewer`). `Settings` and `Updater` are exercised indirectly by `tests/mainwindow.cpp` (settings round-trips, `Updater::isNewer`). No dedicated tests for `Updater`'s network/install path, `Theme`, `Icons`, `AboutDialog`, `SelectGroupDialog`, `PropertiesWindow`.
+- `tests/panewidget.cpp` keeps `QTemporaryDir m_settings` in a trailing `private:` after all test slots (the pattern of `tests/mainwindow.cpp`); putting such a member before the declarations silently turns them into non-slot functions. The folder tree is a `QTreeView` over `FolderTreeModel` (a `QFileSystemModel` that always includes hidden folders) behind a `FolderTreeProxy` that hides rows unless they are on the path to the folder shown.
+- `tests/fileops.cpp:412` skips the Trash test unless `RC_TEST_TRASH=1`; 18 other `QSKIP` statements guard platform or environment conditions (links, folder permissions, firmlinks, Windows file locking).
+
+## Where to Change What
+
+| Task | Files |
+|---|---|
+| Add or change a menu action / shortcut | `src/app/MainWindow.{h,cpp}` (`Actions`, `createActions`, `createMenus`); button placement in `PaneWidget::setActions` |
+| Change listing, sorting, filtering | `src/panels/FileModel.*`, `src/panels/FileProxyModel.*` |
+| Change file-operation semantics | `src/ops/FileOps.{h,cpp}` + `tests/fileops.cpp` |
+| Add a tool | engine + window in `src/tools`, add both to `app_core` in `CMakeLists.txt`, open it from `MainWindow` |
+| Add a persisted preference | accessor pair in `src/app/Settings.{h,cpp}` |
+| Add a colour scheme | `kSchemes` in `src/app/Theme.cpp` |
+| Add an icon | SVG in `resources/icons/`, listed in `resources/resources.qrc`, loaded via `src/app/Icons.{h,cpp}` |
+| Add a test program | `tests/<name>.cpp`, name appended to `APP_TESTS` in `CMakeLists.txt` |

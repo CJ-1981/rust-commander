@@ -1,0 +1,18 @@
+# .moai/project/harness-spec.yaml — machine-readable harness generation input
+
+# --- REQUIRED base fields (collected in interview Stage A: the clarity-scored
+#     discovery rounds, capped by project.max_rounds). These four gate the Stage A
+#     early exit — Stage A does not exit early until all four are answered.
+domain: desktop-file-manager
+goal: Actively develop the C++20 / Qt 6 dual-pane file manager, with documentation reflecting its current trajectory and roadmap.
+constraints: []
+scope: "In scope: src/, tests/, the CMake build and the Qt 6.5+ dependency. Out of scope: the Rust/egui version and Linux support."
+
+# --- EXTENDED fields (collected in the mandatory interview Stage B round — Round 4 —
+#     which ALWAYS runs after Stage A terminates and is EXEMPT from project.max_rounds,
+#     from the Stage A early-exit skip, and from clarity scoring).
+verification: "RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120"
+external_systems:
+  - "GitHub Releases API (api.github.com/repos/CJ-1981/rust-commander/releases)"
+ui_surface: has-ui
+team_sharing: solo

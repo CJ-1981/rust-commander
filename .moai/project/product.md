@@ -1,0 +1,83 @@
+# Rust Commander — Product
+
+## Overview
+
+| Item | Value |
+|---|---|
+| Name | Rust Commander (executable and CMake project `rust-commander`) |
+| Version | 0.3.0 (`CMakeLists.txt`, `resources/Info.plist`) |
+| Kind | Desktop GUI application (Qt Widgets, C++20) |
+| Platforms | macOS 13.0+ (universal arm64 + x86_64), Windows x64 |
+| Licence | MIT (`LICENSE`); Qt 6 under LGPL v3; Lucide icons under ISC |
+| Maintainers | Solo maintainer (`CJ-1981`) |
+| Status | Active product under continued development |
+| Distribution | GitHub Releases: `macos.zip`, `macos.dmg`, `windows-setup.exe` (plus the Windows zip) |
+
+> Scope note: this document covers the C++/Qt application. An earlier Rust/egui implementation exists elsewhere in the project's history and is out of scope here.
+
+## Description
+
+Rust Commander is a keyboard-driven, dual-pane file manager in the spirit of Total Commander. Two file panes sit side by side behind a draggable divider; every command acts on the pane that was used last, and the common ones are bound to shortcuts so that a user can work without touching the mouse. Alongside the file management it carries a set of built-in tools — content search, multi-rename, duplicate finder, checksums, line diff — and a text viewer/editor, so that the tasks that normally mean switching to a terminal or a second program stay inside one window.
+
+## Target Audience
+
+- Power users who prefer keyboard-first file management (orthodox-file-manager users).
+- Developers who want file search, checksums, diffs and a terminal at hand while browsing folders.
+- Users on macOS or Windows who need one app for file operations plus small everyday utilities.
+
+## Core Features
+
+### File management
+- Dual panes with tabs per pane, per-tab Back/Forward history, a draggable divider, and pane swap (Ctrl+U).
+- Folder tree beside the file list (optional), favourites (hotlist), volumes menu, home, and path bar with completion.
+- Copy and move between panes or to any folder, with overwrite prompts (Skip / Overwrite, with "all" variants) and progress that can be stopped.
+- Rename, multi-rename, create folder, create file, move to Trash, permanent delete (with protection of the home folder and everything above it).
+- Marking: rubber-band selection, mark/unmark, select / unselect group by wildcard, select all.
+- Quick search, live filter, optional hidden-file display, optional folder sizes, folder listings refreshed automatically when another program changes the folder.
+
+### Viewer and editor
+- A text viewer and editor (`src/viewer/ViewerWindow.{h,cpp}`) opened from a pane.
+
+### Tools (`src/tools`)
+- **Content search** — regex search in file names and contents, results shown in a table (`SearchWindow`, `FileSearch`).
+- **Multi-rename** — rule-based renaming with a live preview (`MultiRenameWindow`, `RenameRules`).
+- **Duplicate finder** — scan by size, then partial hash, then full hash (`DuplicatesWindow`, `DuplicateFinder`).
+- **Checksums** — MD5, SHA-1, SHA-256, SHA-512 and CRC32; compute and verify against checksum files (`ChecksumWindow`, `Checksums`).
+- **Compare and line diff** — side-by-side comparison of two files with a line diff (`CompareWindow`, `LineDiff`).
+- **Properties** — size and item counts for the selection (`PropertiesWindow`).
+
+### Shell integration
+- Open files with their default application, open the current folder in a terminal (`src/ops/Shell`), per-OS terminal selection.
+
+### Appearance and command line
+- Nine colour schemes in `src/app/Theme.cpp`: `default`, `default-dark`, `solarized-light`, `solarized-dark`, `monokai`, `gruvbox-dark`, `dracula`, `nord`, `one-dark`; light / dark / follow-system mode; text scaling.
+- A command line inside the window (`src/app/CommandLine`) with history.
+
+### Update and packaging
+- Self-updater (`src/app/Updater`): checks the GitHub Releases API, picks the platform archive, verifies its SHA-256 digest against the release's digest, and swaps the app in after it quits. The Help menu has a "Check for updates at startup" toggle, but no check runs at startup today (`Updater::checkQuietly()` has no caller).
+- Off-screen rendering mode (`--render <png>`) for checking the look from scripts and tests.
+
+## Use Cases
+
+1. **Reorganise a folder tree** — open two tabs, mark files with the keyboard, copy or move them to the other pane with one shortcut; stop or skip on conflicts.
+2. **Clean up downloads** — find duplicates by content hash, check sizes in Properties, send groups to the Trash.
+3. **Bulk rename photos or logs** — define a rename rule, preview the new names, apply.
+4. **Verify a download** — compute a checksum and compare against a published `.sha256` / `.md5` file.
+5. **Find where a string occurs** — search file contents by regex across a folder tree, open a hit in the editor.
+6. **Compare two config files** — open them in Compare and read the line diff.
+7. **Headless look check** — `rust-commander --render shot.png --theme dark --path <folder>` to render the main window to a PNG without showing it.
+
+## Roadmap
+
+The following are **candidate** follow-up ideas collected during project documentation. They are not planned work, have no SPEC, and are listed here so a later `/moai plan` can pick from them.
+
+1. **Updater hardening** — make the release digest mandatory, use a unique temp directory, quote paths in the generated helper scripts, and stream the download; the network and install parts of `Updater` have no tests (only `Updater::isNewer` is covered, by `tests/mainwindow.cpp`).
+2. **Restore the `panewidget` test slots** — done (uncommitted at the time of writing): the 25 tests are slots again and 24 run; the 25th, the folder-tree test, is skipped until item 3 is fixed.
+3. **Folder tree cannot follow hidden-flag folders** — done (uncommitted at the time of writing, SPEC-UI-001): the tree model keeps hidden folders and a proxy hides them unless they are on the path to the folder shown.
+3. **Wire up the startup update check** — call `Updater::checkQuietly()` when `Settings::updatesAtStart()` is set, or remove the toggle and the unused method.
+4. **Remove the unconditional `qWarning() << "PROBE selectGroup"`** in `src/app/MainWindow.cpp` (`selectGroup`), which prints on every Select group.
+5. **Pinned, reproducible toolchain** — CMake presets with the Qt version pinned (as CI does with `RC_QT_VERSION`); add `clang-format` and `clang-tidy` configuration.
+6. **Linux** — either a Linux build and CI job, or an explicit "not supported" statement in the README.
+7. **Version bump procedure** — the version is written in three places (`CMakeLists.txt`, `CFBundleVersion` and `CFBundleShortVersionString` in `resources/Info.plist`); derive the plist values from CMake or document the procedure.
+8. **Windows hard-link identity in DuplicateFinder** — the duplicate scan uses Unix `stat` identity to tell hard links apart; review the Windows behaviour.
+9. **README refresh** — done in the working tree (uncommitted at the time of writing): the branch description, the test count (sixteen programs) and the CI artifacts (DMG and NSIS installer alongside the two zips) now match the code, and the untrue "checks at startup" sentence is gone.
