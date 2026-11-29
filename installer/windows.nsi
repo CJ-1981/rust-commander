@@ -12,9 +12,12 @@ ManifestDPIAware true
 !if "${VERSION}" == ""
   !define VERSION "0.0.0"
 !endif
+!if "${SETUP}" == ""
+  !define SETUP "rust-commander-${VERSION}-windows-setup.exe"
+!endif
 
 Name "${APPNAME} ${VERSION}"
-OutFile "..\dist\rust-commander-${VERSION}-windows-setup.exe"
+OutFile "${SETUP}"
 InstallDir "$LOCALAPPDATA\Programs\${APPNAME}"
 InstallDirRegKey HKCU "Software\${APPNAME}" "InstallDir"
 RequestExecutionLevel user
@@ -27,7 +30,7 @@ UninstPage instfiles
 
 Section "Install"
   SetOutPath "$INSTDIR"
-  File /r "${STAGE}\*.*"
+  File /r "${STAGE}/*.*"
 
   WriteRegStr HKCU "Software\${APPNAME}" "InstallDir" $INSTDIR
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}" \

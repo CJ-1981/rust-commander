@@ -354,7 +354,7 @@ jobs:
           Compress-Archive -Path $stage -DestinationPath "dist/rust-commander-$env:VERSION-windows.zip" -Force
 
           # The installer, from the same staged files.
-          makensis /DVERSION=$env:VERSION /DSTAGE=$stage installer\windows.nsi
+          makensis /DVERSION=$env:VERSION /DSTAGE=$stage /DSETUP=dist/rust-commander-$env:VERSION-windows-setup.exe installer/windows.nsi
           if ($LASTEXITCODE -ne 0) {
             throw "makensis failed with exit code $LASTEXITCODE."
           }
