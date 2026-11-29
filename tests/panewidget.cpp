@@ -273,9 +273,15 @@ void TestPaneWidget::hiddenFoldersHaveNoRowWhileHiddenFilesAreOff()
 {
     Fixture f;
     QVERIFY(f.ready);
+    // Hidden by its name on Unix, by the attribute on Windows.
     makeFolder(f.path("a/.dotc/y"));
+    setHiddenAttribute(f.path("a/.dotc"));
     auto *tree = f.pane.findChild<QTreeView *>();
     QVERIFY(tree);
+    // A test that failed earlier may have left the tree on.
+    if (f.pane.showsFolderTree()) {
+        f.pane.toggleFolderTree();
+    }
     f.pane.toggleFolderTree();
     QVERIFY(tree->isVisible());
 
@@ -304,9 +310,15 @@ void TestPaneWidget::theTreeShowsAHiddenFolderOnlyWhileItIsShown()
 {
     Fixture f;
     QVERIFY(f.ready);
+    // Hidden by its name on Unix, by the attribute on Windows.
     makeFolder(f.path("a/.dotc/y"));
+    setHiddenAttribute(f.path("a/.dotc"));
     auto *tree = f.pane.findChild<QTreeView *>();
     QVERIFY(tree);
+    // A test that failed earlier may have left the tree on.
+    if (f.pane.showsFolderTree()) {
+        f.pane.toggleFolderTree();
+    }
     f.pane.toggleFolderTree();
     QVERIFY(tree->isVisible());
 
@@ -330,11 +342,17 @@ void TestPaneWidget::showingHiddenFilesAddsTheirFoldersToTheTree()
 {
     Fixture f;
     QVERIFY(f.ready);
+    // Hidden by its name on Unix, by the attribute on Windows.
     makeFolder(f.path("a/.dotc/y"));
+    setHiddenAttribute(f.path("a/.dotc"));
     writeFile(f.path("a/b/.secret"), "s");
     setHiddenAttribute(f.path("a/b/.secret"));
     auto *tree = f.pane.findChild<QTreeView *>();
     QVERIFY(tree);
+    // A test that failed earlier may have left the tree on.
+    if (f.pane.showsFolderTree()) {
+        f.pane.toggleFolderTree();
+    }
     f.pane.toggleFolderTree();
     QVERIFY(tree->isVisible());
 
