@@ -13,6 +13,7 @@ class FileModel;
 class FileProxyModel;
 class QFileSystemModel;
 class QMenu;
+class QSortFilterProxyModel;
 class QSplitter;
 class QTreeView;
 class FileView;
@@ -201,6 +202,7 @@ private:
     QSplitter *m_split = nullptr;
     QTreeView *m_tree = nullptr;
     QFileSystemModel *m_treeModel = nullptr;
+    QSortFilterProxyModel *m_treeProxy = nullptr;
     QMenu *m_themeMenu = nullptr;  // shown under the toolbar's theme button
     bool m_folderTree = false;
     QString m_treeSyncPath;  // the folder the tree is being walked towards

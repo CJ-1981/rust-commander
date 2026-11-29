@@ -1,3 +1,4 @@
+#include <QAbstractProxyModel>
 #include <QApplication>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -136,6 +137,29 @@ bool dropFromOutside(Fixture &f, const QStringList &paths, const QString &onto)
     return f.drop(mime, onto);
 }
 
+// The folders as the tree's model holds them (behind the tree's proxy).
+QFileSystemModel *treeFiles(QTreeView *tree)
+{
+    auto *proxy = qobject_cast<QAbstractProxyModel *>(tree->model());
+    return proxy ? qobject_cast<QFileSystemModel *>(proxy->sourceModel()) : nullptr;
+}
+
+// The tree's row of a folder, found by its path. Not kept: a row may go
+// stale across a wait, so ask again each time.
+QModelIndex treeRow(QTreeView *tree, const QString &path)
+{
+    auto *proxy = qobject_cast<QAbstractProxyModel *>(tree->model());
+    QFileSystemModel *files = treeFiles(tree);
+    return (proxy && files) ? proxy->mapFromSource(files->index(path)) : QModelIndex();
+}
+
+// The whole row of a folder lies in what the tree shows.
+bool treeRowIsInView(QTreeView *tree, const QString &path)
+{
+    const QRect visible = tree->viewport()->rect();
+    return visible.contains(tree->visualRect(treeRow(tree, path)));
+}
+
 }  // namespace
 
 class TestPaneWidget : public QObject {
@@ -170,6 +194,11 @@ private slots:
     // ---- added by the reviewer ----
     void reviewNothingIsDoneToTheFolderLeftBehind();
     void reviewTheFolderShownIsRemovedByAnotherProgram();
+    // ---- hidden folders in the tree ----
+    void theTreeBringsTheFolderShownIntoView();
+    void hiddenFoldersHaveNoRowWhileHiddenFilesAreOff();
+    void theTreeShowsAHiddenFolderOnlyWhileItIsShown();
+    void showingHiddenFilesAddsTheirFoldersToTheTree();
 
 private:
     QTemporaryDir m_settings;
@@ -184,13 +213,6 @@ void TestPaneWidget::initTestCase()
 
 void TestPaneWidget::theFolderTreeFollowsAndClicksNavigate()
 {
-    // Product defect: with hidden files off, the folder tree's model filters
-    // out the hidden-flag ancestors of the fixture (/var and the like;
-    // src/panels/PaneWidget.cpp:234-235), so the tree cannot follow a folder
-    // below them. To be removed by the follow-up SPEC that fixes the filter.
-    QSKIP("the folder tree cannot follow a folder under a hidden-flag ancestor "
-          "such as /var while hidden files are off (PaneWidget.cpp:234-235); "
-          "removed again by the follow-up SPEC");
     Fixture f;
     QVERIFY(f.ready);
     QVERIFY(!f.pane.showsFolderTree());
@@ -209,12 +231,126 @@ void TestPaneWidget::theFolderTreeFollowsAndClicksNavigate()
     // A click on a folder of the tree goes there.
     const QString other = f.path("a");
     // The folder to go to, found by its path once its level of the tree is in.
+    auto *proxy = qobject_cast<QAbstractProxyModel *>(tree->model());
+    QVERIFY(proxy);
     QModelIndex folder;
     QTRY_VERIFY_WITH_TIMEOUT(
-            (folder = qobject_cast<QFileSystemModel *>(tree->model())->index(other)).isValid(), 8000);
+            (folder = proxy->mapFromSource(
+                     qobject_cast<QFileSystemModel *>(proxy->sourceModel())->index(other))).isValid(),
+            8000);
     QVERIFY(folder.isValid());
     emit tree->clicked(folder);
     QTRY_COMPARE_WITH_TIMEOUT(f.pane.directory(), other, 8000);
+    f.pane.toggleFolderTree();
+    QVERIFY(!tree->isVisible());
+}
+
+// The fixture lies below hidden-flag folders (/var on macOS), so the tree has
+// to follow through them: the folder shown is outlined and in view.
+void TestPaneWidget::theTreeBringsTheFolderShownIntoView()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    QVERIFY(!f.pane.showsFolderTree());
+    auto *tree = f.pane.findChild<QTreeView *>();
+    QVERIFY(tree);
+    f.pane.toggleFolderTree();
+    QVERIFY(tree->isVisible());
+
+    f.pane.navigateTo(f.path("a/b"));
+    QVERIFY(f.settle());
+    QTRY_COMPARE_WITH_TIMEOUT(tree->currentIndex().data().toString(), QStringLiteral("b"), 8000);
+    // Looked up by path again: the row may have moved since the wait began.
+    QTRY_VERIFY_WITH_TIMEOUT(treeRowIsInView(tree, f.path("a/b")), 8000);
+
+    f.pane.toggleFolderTree();
+    QVERIFY(!tree->isVisible());
+}
+
+// With hidden files off, the model holds the hidden folders and the tree
+// shows only those on the way to the folder shown.
+void TestPaneWidget::hiddenFoldersHaveNoRowWhileHiddenFilesAreOff()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    makeFolder(f.path("a/.dotc/y"));
+    auto *tree = f.pane.findChild<QTreeView *>();
+    QVERIFY(tree);
+    f.pane.toggleFolderTree();
+    QVERIFY(tree->isVisible());
+
+    f.pane.navigateTo(f.path("a/b"));
+    QVERIFY(f.settle());
+    QTRY_COMPARE_WITH_TIMEOUT(tree->currentIndex().data().toString(), QStringLiteral("b"), 8000);
+
+    // A dot-named folder next to the one shown: in the model, not in the tree.
+    QTRY_VERIFY_WITH_TIMEOUT(treeFiles(tree)->index(f.path("a/.dotc")).isValid(), 8000);
+    QVERIFY(!treeRow(tree, f.path("a/.dotc")).isValid());
+#ifdef Q_OS_MACOS
+    // /var has the hidden flag and leads to the fixture: it has a row. /usr
+    // has the flag and does not: no row.
+    QVERIFY(treeFiles(tree)->index("/var").isValid());
+    QVERIFY(treeFiles(tree)->index("/usr").isValid());
+    QVERIFY(treeRow(tree, "/var").isValid());
+    QVERIFY(!treeRow(tree, "/usr").isValid());
+#endif
+    f.pane.toggleFolderTree();
+    QVERIFY(!tree->isVisible());
+}
+
+// A hidden folder has a row while the pane shows something below it, and
+// loses it when the pane leaves.
+void TestPaneWidget::theTreeShowsAHiddenFolderOnlyWhileItIsShown()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    makeFolder(f.path("a/.dotc/y"));
+    auto *tree = f.pane.findChild<QTreeView *>();
+    QVERIFY(tree);
+    f.pane.toggleFolderTree();
+    QVERIFY(tree->isVisible());
+
+    f.pane.navigateTo(f.path("a/.dotc/y"));
+    QVERIFY(f.settle());
+    QTRY_VERIFY_WITH_TIMEOUT(treeRow(tree, f.path("a/.dotc")).isValid(), 8000);
+    QTRY_COMPARE_WITH_TIMEOUT(tree->currentIndex().data().toString(), QStringLiteral("y"), 8000);
+
+    f.pane.navigateTo(f.path("a/b"));
+    QVERIFY(f.settle());
+    QTRY_VERIFY_WITH_TIMEOUT(!treeRow(tree, f.path("a/.dotc")).isValid(), 8000);
+    QCOMPARE(tree->currentIndex().data().toString(), QStringLiteral("b"));
+
+    f.pane.toggleFolderTree();
+    QVERIFY(!tree->isVisible());
+}
+
+// Switching hidden files on shows their folders in the tree and their files
+// in the list; switching off takes both away and the tree stays on its folder.
+void TestPaneWidget::showingHiddenFilesAddsTheirFoldersToTheTree()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    makeFolder(f.path("a/.dotc/y"));
+    writeFile(f.path("a/b/.secret"), "s");
+    setHiddenAttribute(f.path("a/b/.secret"));
+    auto *tree = f.pane.findChild<QTreeView *>();
+    QVERIFY(tree);
+    f.pane.toggleFolderTree();
+    QVERIFY(tree->isVisible());
+
+    f.pane.navigateTo(f.path("a/b"));
+    QVERIFY(f.settle());
+    QTRY_COMPARE_WITH_TIMEOUT(tree->currentIndex().data().toString(), QStringLiteral("b"), 8000);
+    f.pane.toggleHidden();
+    QTRY_VERIFY_WITH_TIMEOUT(treeRow(tree, f.path("a/.dotc")).isValid(), 8000);
+    QTRY_VERIFY_WITH_TIMEOUT(f.names().contains(".secret"), 8000);
+
+    f.pane.toggleHidden();
+    QTRY_VERIFY_WITH_TIMEOUT(!treeRow(tree, f.path("a/.dotc")).isValid(), 8000);
+    QCOMPARE(tree->currentIndex().data().toString(), QStringLiteral("b"));
+    QTRY_VERIFY_WITH_TIMEOUT(treeRowIsInView(tree, f.path("a/b")), 8000);
+    QTRY_VERIFY_WITH_TIMEOUT(!f.names().contains(".secret"), 8000);
+
     f.pane.toggleFolderTree();
     QVERIFY(!tree->isVisible());
 }

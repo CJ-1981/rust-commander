@@ -26,6 +26,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
+#include <QSortFilterProxyModel>
 #include <QStyle>
 #include <QTabBar>
 #include <QTimer>
@@ -49,6 +50,72 @@ public:
         Q_UNUSED(parent)
         return 1;
     }
+};
+
+// What the tree shows of the folders: the model holds every folder, hidden
+// or not, and this one keeps the rows the user did not ask to see. While
+// hidden files are off, a hidden folder has a row only when it is the folder
+// shown or leads to it, so that the tree can follow and outline that folder.
+class FolderTreeProxy : public QSortFilterProxyModel {
+public:
+    using QSortFilterProxyModel::QSortFilterProxyModel;
+
+    // The folder shown; its hidden ancestors get their rows.
+    void setCurrentFolder(const QString &folder)
+    {
+        if (m_current == folder) {
+            return;
+        }
+        m_current = folder;
+        refilter();
+    }
+
+    void setShowHidden(bool show)
+    {
+        if (m_showHidden == show) {
+            return;
+        }
+        m_showHidden = show;
+        refilter();
+    }
+
+protected:
+    // Decided per row on the GUI thread, from what the model already holds;
+    // the folder's contents are not looked at.
+    // @MX:WARN: [AUTO] filterAcceptsRow runs on the GUI thread for every row of every refilter
+    // @MX:REASON: a disk scan of children here froze the GUI thread (/home is an autofs trigger)
+    bool filterAcceptsRow(int row, const QModelIndex &parent) const override
+    {
+        if (m_showHidden) {
+            return true;
+        }
+        auto *files = qobject_cast<QFileSystemModel *>(sourceModel());
+        if (!files) {
+            return true;
+        }
+        const QModelIndex index = files->index(row, 0, parent);
+        if (!files->fileInfo(index).isHidden()) {
+            return true;
+        }
+        const QString folder = files->filePath(index);
+        return m_current == folder || m_current.startsWith(folder + QLatin1Char('/'));
+    }
+
+private:
+    // @MX:NOTE: [AUTO] beginFilterChange/endFilterChange exist from Qt 6.10 only
+    // @MX:REASON: the project minimum is Qt 6.5; same guard as FileProxyModel.cpp
+    void refilter()
+    {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+        beginFilterChange();
+        endFilterChange();
+#else
+        invalidateFilter();
+#endif
+    }
+
+    bool m_showHidden = false;
+    QString m_current;
 };
 
 constexpr int kChangeDelay = 150;  // ms to wait for the rest of a burst of changes
@@ -120,7 +187,7 @@ PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *paren
             qOverload<>(&QTimer::start));
 
     connect(m_tree, &QTreeView::clicked, this, [this](const QModelIndex &index) {
-        navigateTo(m_treeModel->filePath(index));
+        navigateTo(m_treeModel->filePath(m_treeProxy->mapToSource(index)));
     });
     // A level of the tree arrives after its expansion was asked for; the
     // walk towards the folder shown is finished then.
@@ -129,6 +196,13 @@ PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *paren
             syncTree(m_treeSyncPath);
         }
     });
+    // @MX:NOTE: [AUTO] the re-sync on layoutChanged is queued: a direct call would touch a model that is signalling
+    // @MX:REASON: the proxy relays layoutChanged after the last directoryLoaded and that undoes the scroll to the folder shown
+    connect(m_treeProxy, &QSortFilterProxyModel::layoutChanged, this, [this] {
+        if (m_folderTree && !m_treeSyncPath.isEmpty()) {
+            syncTree(m_treeSyncPath);
+        }
+    }, Qt::QueuedConnection);
     connect(m_model, &FileModel::listingFinished, this, [this](const QString &folder) {
         syncTree(folder);
         restoreSelection(folder);
@@ -228,16 +302,20 @@ void PaneWidget::buildUi()
     m_tree->setHeaderHidden(true);
     m_tree->setFocusPolicy(Qt::NoFocus);  // the keys belong to the file list
     // Names only, at the model level: a one-column QFileSystemModel, so no
-    // size, type or date column exists to come back on any platform.
+    // size, type or date column exists to come back on any platform. Hidden
+    // folders are in it always: the tree could not follow a folder below
+    // one of them otherwise. The proxy in front decides which rows show.
     m_treeModel = new FolderTreeModel(m_tree);
     m_treeModel->setRootPath(QDir::rootPath());
-    m_treeModel->setFilter(QDir::AllDirs | QDir::NoDotAndDotDot
-                           | (Settings::showHidden() ? QDir::Hidden : QDir::Filters()));
-    m_tree->setModel(m_treeModel);
+    m_treeModel->setFilter(QDir::AllDirs | QDir::NoDotAndDotDot | QDir::Hidden);
+    m_treeProxy = new FolderTreeProxy(m_tree);
+    m_treeProxy->setSourceModel(m_treeModel);
+    static_cast<FolderTreeProxy *>(m_treeProxy)->setShowHidden(Settings::showHidden());
+    m_tree->setModel(m_treeProxy);
     m_tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     // Without a root index the tree shows the model's pseudo-root and the
     // drives instead of the contents of the disk.
-    m_tree->setRootIndex(m_treeModel->index(QDir::rootPath()));
+    m_tree->setRootIndex(m_treeProxy->mapFromSource(m_treeModel->index(QDir::rootPath())));
     m_split->addWidget(m_tree);
     m_view = new FileView;
     m_view->setFileModel(m_proxy);
@@ -993,8 +1071,10 @@ void PaneWidget::selectAll()
 void PaneWidget::toggleHidden()
 {
     m_proxy->setShowHidden(!m_proxy->showHidden());
-    m_treeModel->setFilter(QDir::AllDirs | QDir::NoDotAndDotDot
-                           | (m_proxy->showHidden() ? QDir::Hidden : QDir::Filters()));
+    static_cast<FolderTreeProxy *>(m_treeProxy)->setShowHidden(m_proxy->showHidden());
+    if (m_folderTree) {
+        syncTree(m_treeSyncPath);
+    }
     // A folder without hidden files lists the same as before, so nothing else would say.
     updateActions();
 }
@@ -1027,13 +1107,17 @@ void PaneWidget::setShowsFolderTree(bool show)
 // opened. A level of the tree is loaded only after it is expanded, and the
 // loading takes a moment — so the walk is redone every time a folder of the
 // chain lands, until the folder shown is in view.
+// @MX:WARN: [AUTO] syncTree must not keep a proxy index across an event-loop turn or a refilter
+// @MX:REASON: a stale proxy index crashed 3 of 12 probe runs; every sync derives the index from m_treeSyncPath, and the current folder is set before mapFromSource or newly accepted hidden ancestors have no row yet
+// @MX:TODO: m_treeSyncPath is not cleared after a successful sync, so every directoryLoaded scrolls back to the folder shown
 void PaneWidget::syncTree(const QString &folder)
 {
     if (!m_folderTree) {
         return;
     }
     m_treeSyncPath = folder;
-    const QModelIndex index = m_treeModel->index(folder);
+    static_cast<FolderTreeProxy *>(m_treeProxy)->setCurrentFolder(folder);
+    const QModelIndex index = m_treeProxy->mapFromSource(m_treeModel->index(folder));
     if (!index.isValid()) {
         return;
     }
