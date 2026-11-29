@@ -6,7 +6,7 @@ CMakeCache.txt
 CMakeFiles/
 compile_commands.json
 
-# Build output of the egui version (on main)
+# Build output of the former Rust/egui version
 /target
 
 # OS junk
@@ -22,3 +22,21 @@ Thumbs.db
 
 # ZCode local state
 .zcode/
+
+# ---------------------------------------------
+# ZCode (ported MoAI-ADK skills are tracked; local state ignored)
+# ---------------------------------------------
+.zcode/settings.local*
+.zcode/*.local.*
+
+# Ported skills secrets (mirror moai-adk's .claude/skills rules)
+.zcode/skills/*/.env*
+.zcode/skills/*/secrets/
+.zcode/skills/*/*/*secret*
+.zcode/skills/*/*/*key*
+.zcode/skills/*/*/*token*
+.agents/skills/*/.env*
+.agents/skills/*/secrets/
+.agents/skills/*/*/*secret*
+.agents/skills/*/*/*key*
+.agents/skills/*/*/*token*

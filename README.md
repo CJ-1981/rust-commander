@@ -2,7 +2,7 @@
 
 A dual-pane file manager for macOS and Windows, in the spirit of Total Commander: two file lists side by side, driven by the keyboard, with a viewer, an editor and a set of tools — search, multi-rename, duplicate finder, checksums, file comparison — built in.
 
-The name has stayed, although this version is no longer written in Rust: it is C++20 with Qt 6. The earlier Rust/egui version is on the `main` branch, and the releases up to and including v0.1.9 are that version.
+The name has stayed, although this version is not written in Rust: it is C++20 with Qt 6. The earlier Rust/egui version — the releases up to and including v0.1.9 — is in the repository's history; nothing on `main` uses Rust.
 
 ## Install and update
 
@@ -15,8 +15,7 @@ plain zip archives for both platforms. Releases are published when a `v*` tag is
 The app **updates itself**: Help → *Check for updates…* asks GitHub's
 releases for the newest version, and — after you press *Install now* —
 downloads it, checks it against the release's own SHA-256 digest, swaps it
-in and relaunches. It also checks at startup (Help → *Check for updates at
-startup* turns that off). For an unattended update from the command line:
+in and relaunches. For an unattended update from the command line:
 `scripts/upgrade.sh` on macOS, `scripts/upgrade.ps1` on Windows.
 
 ### Signing
@@ -242,7 +241,7 @@ To give a build to someone else, let Qt's tools put the libraries next to it: `m
 ctest --test-dir build --output-on-failure --timeout 120
 ```
 
-The tests run on Qt's offscreen platform, which CMake sets for them, so no window appears. There are nine test programs, for the file model, the file view, the file operations, the system hooks, the operation runner, the path bar, the pane, the main window and the viewer.
+The tests run on Qt's offscreen platform, which CMake sets for them, so no window appears. There are sixteen test programs, for the file model, the file view, the file operations, the system hooks, the operation runner, the path bar, the pane, the main window, the viewer, the file search, multi-rename, the duplicate finder, checksums, file comparison, the dialogs and the command line.
 
 One test, `TestFileOps::trash`, is left out unless `RC_TEST_TRASH=1` is set, because it puts files into the real Trash (the Recycle Bin on Windows). CI sets it:
 
@@ -254,9 +253,9 @@ RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120
 
 ## Continuous integration
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds, tests and packages on every push and pull request: a macOS app bundle for Apple Silicon and Intel, and a Windows folder with its Qt libraries, both as zip archives attached to the run. On macOS the packaged program is also started from its archive, without a window, to check that it runs with only what the package holds.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) builds, tests and packages on every push to `main` or `qt` and on every pull request: a macOS app bundle for Apple Silicon and Intel, and a Windows folder with its Qt libraries, both as zip archives attached to the run — along with a DMG for macOS and an NSIS installer for Windows. On macOS the packaged program is also started from its archive, without a window, to check that it runs with only what the package holds.
 
-A GitHub Release with the two archives is created only when a tag of the form `v<number>` is pushed. Pushing a branch publishes nothing.
+A GitHub Release with those four packages is created only when a tag of the form `v<number>` is pushed. Pushing a branch publishes nothing.
 
 ## License
 
