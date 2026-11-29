@@ -37,6 +37,20 @@
 
 namespace {
 
+// The filesystem model as the tree reads it: one column, the name. Hiding
+// the other columns of a QFileSystemModel proved platform-dependent; a
+// model that has only the name cannot bring them back anywhere.
+class FolderTreeModel : public QFileSystemModel {
+public:
+    using QFileSystemModel::QFileSystemModel;
+
+    int columnCount(const QModelIndex &parent = QModelIndex()) const override
+    {
+        Q_UNUSED(parent)
+        return 1;
+    }
+};
+
 constexpr int kChangeDelay = 150;  // ms to wait for the rest of a burst of changes
 constexpr int kIconSize = 16;      // the buttons in the row, in logical pixels
 
@@ -214,18 +228,13 @@ void PaneWidget::buildUi()
     m_tree->setObjectName("folderTree");
     m_tree->setHeaderHidden(true);
     m_tree->setFocusPolicy(Qt::NoFocus);  // the keys belong to the file list
-    m_treeModel = new QFileSystemModel(m_tree);
+    // Names only, at the model level: a one-column QFileSystemModel, so no
+    // size, type or date column exists to come back on any platform.
+    m_treeModel = new FolderTreeModel(m_tree);
     m_treeModel->setRootPath(QDir::rootPath());
     m_treeModel->setFilter(QDir::AllDirs | QDir::NoDotAndDotDot
                            | (Settings::showHidden() ? QDir::Hidden : QDir::Filters()));
     m_tree->setModel(m_treeModel);
-    // Names only: the size, type and date columns are of no use in a tree
-    // this narrow, and the name takes the whole width. Hidden after the
-    // model is set — before it, the columns come back.
-    for (int column = 1; column < m_treeModel->columnCount(); ++column) {
-        m_tree->hideColumn(column);
-    }
-    m_tree->header()->setStretchLastSection(false);
     m_tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     // Without a root index the tree shows the model's pseudo-root and the
     // drives instead of the contents of the disk.

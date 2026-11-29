@@ -4,6 +4,38 @@ A dual-pane file manager for macOS and Windows, in the spirit of Total Commander
 
 The name has stayed, although this version is no longer written in Rust: it is C++20 with Qt 6. The earlier Rust/egui version is on the `main` branch, and the releases up to and including v0.1.9 are that version.
 
+## Install and update
+
+Installers are on the [releases page](https://github.com/CJ-1981/rust-commander/releases):
+a DMG for macOS (drag the app to where you keep your apps) and archives for
+Windows. Releases are published when a `v*` tag is pushed; every push to
+`main` also produces per-commit artifacts on the workflow run.
+
+The app **updates itself**: Help → *Check for updates…* asks GitHub's
+releases for the newest version, and — after you press *Install now* —
+downloads it, checks it against the release's own SHA-256 digest, swaps it
+in and relaunches. It also checks at startup (Help → *Check for updates at
+startup* turns that off). For an unattended update from the command line:
+`scripts/upgrade.sh` on macOS, `scripts/upgrade.ps1` on Windows.
+
+### Signing
+
+The macOS builds are signed with a **self-signed certificate** ("Rust
+Commander"), so the signature — and macOS's permission grants — survive
+updates. Make one on your machine and hand it to CI:
+
+```bash
+scripts/gen-cert.sh        # creates and trusts the identity, prints the base64 P12
+```
+
+Put the printed base64 in the repository secrets `MACOS_CERT_P12`,
+`MACOS_CERT_PASSWORD` and `MACOS_SIGNING_IDENTITY` (= the identity name the
+script printed). CI signs every build with it. Without the secrets, builds
+are ad-hoc signed: macOS then calls the app *"unidentified developer"* the
+first time (right-click → **Open**, or allow it under Privacy & Security),
+and asks again after each update. If it ever says *"damaged"*:
+`xattr -rd com.apple.quarantine /Applications/rust-commander.app`.
+
 ## Screenshots
 
 The main window, in the dark and the light theme:

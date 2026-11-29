@@ -22,6 +22,7 @@
 #include <memory>
 
 #include "app/CommandLine.h"
+#include "app/Updater.h"
 #include "panels/SelectGroupDialog.h"
 #include "tools/PropertiesWindow.h"
 #include "app/MainWindow.h"
@@ -128,6 +129,7 @@ private slots:
     void compareWaitsForItsKey();
     void aNamedSchemePaintsAndIsRemembered();
     void thePaneToolbarHoldsTheNewButtons();
+    void theUpdaterKnowsNewerVersions();
     void favoritesCanBeAddedAndRemoved();
     void tabsAndDividerAreSavedOnClosing();
     void f3AndF4OpenTheViewer();
@@ -395,6 +397,15 @@ void TestMainWindow::aNamedSchemePaintsAndIsRemembered()
     QTest::qWait(100);
     QCOMPARE(Theme::scheme(), QStringLiteral("default"));
     QCOMPARE(Settings::scheme(), QStringLiteral("default"));
+}
+
+void TestMainWindow::theUpdaterKnowsNewerVersions()
+{
+    QVERIFY(Updater::isNewer(QStringLiteral("0.4.0"), QStringLiteral("0.2.13")));
+    QVERIFY(Updater::isNewer(QStringLiteral("1.0"), QStringLiteral("0.99")));
+    QVERIFY(!Updater::isNewer(QStringLiteral("0.2.13"), QStringLiteral("0.2.13")));
+    QVERIFY(!Updater::isNewer(QStringLiteral("0.2.12"), QStringLiteral("0.2.13")));
+    QVERIFY(!Updater::isNewer(QStringLiteral("v0.2.13"), QStringLiteral("0.2.13")));
 }
 
 void TestMainWindow::thePaneToolbarHoldsTheNewButtons()

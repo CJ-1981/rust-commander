@@ -6,6 +6,7 @@
 #include "Icons.h"
 #include "Settings.h"
 #include "Theme.h"
+#include "Updater.h"
 #include "ops/OperationRunner.h"
 #include "ops/Shell.h"
 #include "panels/FileModel.h"
@@ -331,6 +332,16 @@ void MainWindow::createActions()
     m_normalText = new QAction(tr("&Normal size"), this);
     connect(m_normalText, &QAction::triggered, this, [this] { zoomText(-1); });
 
+    m_updater = new Updater(this);
+    m_updaterCheck = new QAction(tr("Check for &updates…"), this);
+    connect(m_updaterCheck, &QAction::triggered, this, [this] { m_updater->check(this); });
+    m_updaterAtStart = new QAction(tr("Check for updates at &startup"), this);
+    m_updaterAtStart->setCheckable(true);
+    m_updaterAtStart->setChecked(Settings::updatesAtStart());
+    connect(m_updaterAtStart, &QAction::toggled, this, [this](bool on) {
+        Settings::setUpdatesAtStart(on);
+    });
+
     make(&a.about, "info", tr("About Rust Commander"), {}, [this] { AboutDialog(this).exec(); });
 
     m_theme = new QActionGroup(this);
@@ -486,6 +497,9 @@ void MainWindow::createMenus()
     view->addAction(m_normalText);
 
     QMenu *help = menuBar()->addMenu(tr("&Help"));
+    help->addAction(m_updaterCheck);
+    help->addAction(m_updaterAtStart);
+    help->addSeparator();
     help->addAction(a.about);
 
     // (The remembered text size is applied at the end of the constructor,

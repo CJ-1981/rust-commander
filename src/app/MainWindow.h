@@ -8,6 +8,7 @@ class CommandLine;
 class QActionGroup;
 class QLabel;
 class QMenu;
+class Updater;
 class QSplitter;
 class Dialogs;
 class OperationRunner;
@@ -119,10 +120,13 @@ private:
     QMenu *m_favorites = nullptr;
     QActionGroup *m_theme = nullptr;
     QMenu *m_themeMenu = nullptr;
+    Updater *m_updater = nullptr;
     CommandLine *m_commandLine = nullptr;
     QAction *m_biggerText = nullptr;
     QAction *m_smallerText = nullptr;
     QAction *m_normalText = nullptr;
+    QAction *m_updaterCheck = nullptr;
+    QAction *m_updaterAtStart = nullptr;
     void runCommandLine();
     QWidget *m_keyRow = nullptr;
     bool m_dividerJustReset = false;  // the release after a double-click on the divider is swallowed

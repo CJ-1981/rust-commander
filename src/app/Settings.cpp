@@ -88,6 +88,16 @@ void Settings::setScheme(const QString &scheme)
     values().setValue("appearance/scheme", scheme);
 }
 
+bool Settings::updatesAtStart()
+{
+    return values().value("updates/checkOnStart", true).toBool();
+}
+
+void Settings::setUpdatesAtStart(bool check)
+{
+    values().setValue("updates/checkOnStart", check);
+}
+
 QStringList Settings::tabPaths(int pane)
 {
     return values().value(QString("panes/%1/tabs").arg(pane)).toStringList();

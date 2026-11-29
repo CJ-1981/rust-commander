@@ -46,6 +46,9 @@ public:
     // The named color scheme: "default", or one of the famous ones.
     static QString scheme();
     static void setScheme(const QString &scheme);
+    // Whether the app asks GitHub for a newer version at startup.
+    static bool updatesAtStart();
+    static void setUpdatesAtStart(bool check);
 
     // The folders open in each pane's tabs, left to right.
     static QStringList tabPaths(int pane);

@@ -14,7 +14,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Concurrent Svg)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Concurrent Svg Network)
 qt_standard_project_setup()
 
 # Everything except main() goes into a library, so the tests can use it too.
@@ -33,6 +33,8 @@ add_library(app_core STATIC
     src/app/Settings.h
     src/app/Theme.cpp
     src/app/Theme.h
+    src/app/Updater.cpp
+    src/app/Updater.h
     src/panels/FileModel.cpp
     src/panels/FileModel.h
     src/panels/FileProxyModel.cpp
@@ -76,7 +78,7 @@ add_library(app_core STATIC
     src/tools/RenameRules.cpp
     src/tools/RenameRules.h
 )
-target_link_libraries(app_core PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::Svg)
+target_link_libraries(app_core PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::Network)
 target_include_directories(app_core PUBLIC src)
 target_compile_definitions(app_core PUBLIC APP_VERSION="${PROJECT_VERSION}")
 

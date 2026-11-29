@@ -80,6 +80,9 @@ jobs:
       - name: Package
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
         run: |
           app="build/bin/rust-commander.app"
           exe="$app/Contents/MacOS/rust-commander"
@@ -91,10 +94,26 @@ jobs:
           cp "$QT_ROOT_DIR/plugins/platforms/libqoffscreen.dylib" \
              "$app/Contents/PlugIns/platforms/"
 
-          # Signed ad hoc, as there is no Apple Developer ID. Gatekeeper then
-          # calls the app "unidentified developer", which can be opened anyway,
+          # Signed with the self-signed "Rust Commander" certificate when
+          # the secrets carry it (scripts/gen-cert.sh makes one): a stable
+          # identity keeps the signature — and macOS's permission grants —
+          # the same across updates. Ad hoc otherwise: Gatekeeper then calls
+          # the app "unidentified developer", which can be opened anyway,
           # rather than "damaged", which can't.
-          codesign --force --deep --sign - "$app"
+          if [ -n "$MACOS_CERT_P12" ]; then
+            p12="$RUNNER_TEMP/rc.p12"
+            echo "$MACOS_CERT_P12" | base64 --decode > "$p12"
+            security import "$p12" -k "$HOME/Library/Keychains/login.keychain-db" \
+              -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+            pem="$RUNNER_TEMP/rc.pem"
+            openssl pkcs12 -in "$p12" -clcerts -nokeys -out "$pem" \
+              -passin "pass:$MACOS_CERT_PASSWORD"
+            sudo security add-trusted-cert -d -r trustRoot -p codeSign "$pem"
+            rm -f "$p12"
+            codesign --force --deep --sign "$MACOS_SIGNING_IDENTITY" "$app"
+          else
+            codesign --force --deep --sign - "$app"
+          fi
           codesign --verify --deep --strict --verbose=2 "$app"
 
           # Everything the app loads from Qt has to be in the bundle, not in
@@ -196,11 +215,21 @@ jobs:
           test -s "$RUNNER_TEMP/packaged.png"
           ls -la "$RUNNER_TEMP/packaged.png"
 
+      - name: Make the DMG installer
+        run: |
+          stage="dist/dmg-stage/rust-commander-$VERSION"
+          mkdir -p "$stage"
+          cp -R "build/bin/rust-commander.app" "$stage/"
+          hdiutil create -volname "Rust Commander $VERSION" -srcfolder "dist/dmg-stage" \
+            -ov -format UDZO "dist/rust-commander-$VERSION-macos.dmg"
+
       - name: Upload the package
         uses: actions/upload-artifact@v4
         with:
           name: rust-commander-${{ steps.version.outputs.version }}-macos
-          path: dist/rust-commander-${{ steps.version.outputs.version }}-macos.zip
+          path: |
+            dist/rust-commander-${{ steps.version.outputs.version }}-macos.zip
+            dist/rust-commander-${{ steps.version.outputs.version }}-macos.dmg
           if-no-files-found: error
 
   windows:
@@ -376,7 +405,7 @@ jobs:
                  --title "$TAG" --generate-notes
           uploaded=false
           for attempt in 1 2 3 4 5; do
-            if gh release upload "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --clobber; then
+            if gh release upload "$TAG" dist/*.zip dist/*.dmg --repo "$GITHUB_REPOSITORY" --clobber; then
               uploaded=true
               break
             fi
