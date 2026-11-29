@@ -261,6 +261,22 @@ jobs:
       # and with it every clue. So each one is run again, writing its log to
       # a file as it goes, which does survive; the last lines and the exit
       # code say which test it died in.
+      - name: Why did a test fail? (macOS, bash)
+        if: failure() && runner.os == 'macOS' && steps.test.outcome == 'failure'
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set +e
+          for bin in build/bin/test_*; do
+            name="$(basename "$bin")"
+            log="build/$name-darwin.log"
+            "$bin" -o "$log" > /dev/null 2>&1
+            echo "--- $name"
+            grep -E "FAIL!|QFATAL|Actual|Expected" "$log" | head -6
+            tail -3 "$log"
+          done
+
       - name: Why did a test fail?
         if: failure() && steps.test.outcome == 'failure'
         env:
