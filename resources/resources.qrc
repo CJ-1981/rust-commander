@@ -19,6 +19,8 @@
         <file>icons/folder-input.svg</file>
         <file>icons/folder-open.svg</file>
         <file>icons/folder-plus.svg</file>
+        <file>icons/a-arrow-down.svg</file>
+        <file>icons/a-arrow-up.svg</file>
         <file>icons/folder-tree.svg</file>
         <file>icons/git-compare.svg</file>
         <file>icons/hard-drive.svg</file>
@@ -31,6 +33,7 @@
         <file>icons/refresh-cw.svg</file>
         <file>icons/search.svg</file>
         <file>icons/square-pen.svg</file>
+        <file>icons/sun-moon.svg</file>
         <file>icons/star.svg</file>
         <file>icons/terminal.svg</file>
         <file>icons/text-cursor-input.svg</file>

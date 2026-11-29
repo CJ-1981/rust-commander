@@ -12,6 +12,7 @@ class Dialogs;
 class FileModel;
 class FileProxyModel;
 class QFileSystemModel;
+class QMenu;
 class QSplitter;
 class QTreeView;
 class FileView;
@@ -35,7 +36,8 @@ class PaneWidget : public QWidget {
     Q_PROPERTY(bool active READ isActive WRITE setActive)
 
 public:
-    PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *parent = nullptr);
+    PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *parent = nullptr,
+               QMenu *themeMenu = nullptr);
 
     // The folder shown in the current tab.
     QString directory() const;
@@ -82,6 +84,8 @@ public:
     bool showsFolderTree() const { return m_folderTree; }
     // Shows or hides the tree of folders beside the list.
     void toggleFolderTree();
+    // The theme menu under a button of the tool bar.
+    void addThemeButton();
     void setShowsFolderTree(bool show);
     // The tree outlines the folder shown.
     void syncTree(const QString &folder);
@@ -197,6 +201,7 @@ private:
     QSplitter *m_split = nullptr;
     QTreeView *m_tree = nullptr;
     QFileSystemModel *m_treeModel = nullptr;
+    QMenu *m_themeMenu = nullptr;  // shown under the toolbar's theme button
     bool m_folderTree = false;
     QString m_treeSyncPath;  // the folder the tree is being walked towards
     QTabBar *m_tabs;

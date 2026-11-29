@@ -43,6 +43,9 @@ public:
     // Whether the tree of folders stands beside the file list.
     static bool folderTree();
     static void setFolderTree(bool show);
+    // The named color scheme: "default", or one of the famous ones.
+    static QString scheme();
+    static void setScheme(const QString &scheme);
 
     // The folders open in each pane's tabs, left to right.
     static QStringList tabPaths(int pane);

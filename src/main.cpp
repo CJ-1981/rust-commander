@@ -72,7 +72,7 @@ int main(int argc, char *argv[])
                         startPath);
     }
 
-    Theme::apply(Settings::themeMode());
+    Theme::apply(Settings::themeMode(), Settings::scheme());
     QObject::connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged,
                      &app, [](Qt::ColorScheme) { Theme::refreshSystem(); });
 

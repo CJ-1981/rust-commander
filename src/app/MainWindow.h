@@ -118,6 +118,7 @@ private:
     QMenu *m_volumes = nullptr;
     QMenu *m_favorites = nullptr;
     QActionGroup *m_theme = nullptr;
+    QMenu *m_themeMenu = nullptr;
     CommandLine *m_commandLine = nullptr;
     QAction *m_biggerText = nullptr;
     QAction *m_smallerText = nullptr;

@@ -87,6 +87,9 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     m_splitter = new QSplitter(Qt::Horizontal, this);
     m_splitter->setChildrenCollapsible(false);
     m_splitter->setHandleWidth(7);
+    // The shell of the theme menu: the panes put it under their theme
+    // button as they are built, and createActions fills it.
+    m_themeMenu = new QMenu(tr("&Theme"), this);
     m_left = addPane();
     m_right = addPane();
 
@@ -137,7 +140,7 @@ MainWindow::~MainWindow() = default;
 
 PaneWidget *MainWindow::addPane()
 {
-    auto *pane = new PaneWidget(*m_dialogs, *m_runner, m_splitter);
+    auto *pane = new PaneWidget(*m_dialogs, *m_runner, m_splitter, m_themeMenu);
     m_splitter->addWidget(pane);
     connect(pane, &PaneWidget::activated, this, &MainWindow::setActivePane);
     connect(pane, &PaneWidget::stateChanged, this, &MainWindow::refreshActions);
@@ -318,15 +321,60 @@ void MainWindow::createActions()
         Settings::setBookmarks(updated);
     });
     m_biggerText = new QAction(tr("&Bigger text"), this);
+    Icons::setIcon(m_biggerText, "a-arrow-up");
     m_biggerText->setShortcut(key("Ctrl+Alt+="));
     connect(m_biggerText, &QAction::triggered, this, [this] { zoomText(1.1); });
     m_smallerText = new QAction(tr("&Smaller text"), this);
+    Icons::setIcon(m_smallerText, "a-arrow-down");
     m_smallerText->setShortcut(key("Ctrl+Alt+-"));
     connect(m_smallerText, &QAction::triggered, this, [this] { zoomText(1.0 / 1.1); });
     m_normalText = new QAction(tr("&Normal size"), this);
     connect(m_normalText, &QAction::triggered, this, [this] { zoomText(-1); });
 
     make(&a.about, "info", tr("About Rust Commander"), {}, [this] { AboutDialog(this).exec(); });
+
+    m_theme = new QActionGroup(this);
+    for (Theme::Mode mode : {Theme::Mode::System, Theme::Mode::Light, Theme::Mode::Dark}) {
+        const QString name = mode == Theme::Mode::System  ? tr("Like the system")
+                             : mode == Theme::Mode::Light ? tr("Light")
+                                                          : tr("Dark");
+        QAction *action = m_theme->addAction(name);
+        action->setCheckable(true);
+        action->setData(Theme::modeName(mode));
+        m_themeMenu->addAction(action);
+    }
+    m_themeMenu->addSeparator();
+    // The famous schemes, each its own palette.
+    const QList<QPair<const char *, const char *>> schemes = {
+        {"solarized-light", "Solarized Light"}, {"solarized-dark", "Solarized Dark"},
+        {"monokai", "Monokai"},                 {"gruvbox-dark", "Gruvbox Dark"},
+        {"dracula", "Dracula"},                 {"nord", "Nord"},
+        {"one-dark", "One Dark"}};
+    for (const auto &scheme : schemes) {
+        QAction *action = m_theme->addAction(QCoreApplication::translate("Theme", scheme.second));
+        action->setCheckable(true);
+        action->setData(QLatin1String(scheme.first));
+        m_themeMenu->addAction(action);
+    }
+    const QString currentScheme = Settings::scheme();
+    for (QAction *action : m_theme->actions()) {
+        const QString data = action->data().toString();
+        action->setChecked(data == Theme::modeName(Settings::themeMode())
+                           || data == currentScheme);
+    }
+    connect(m_theme, &QActionGroup::triggered, this, [this](QAction *action) {
+        const QString name = action->data().toString();
+        if (name == QStringLiteral("system") || name == QStringLiteral("light")
+            || name == QStringLiteral("dark")) {
+            const Theme::Mode mode = Theme::modeFromName(name, Theme::Mode::System);
+            Settings::setThemeMode(mode);
+            Settings::setScheme(QStringLiteral("default"));
+            Theme::apply(mode, QStringLiteral("default"));
+        } else {
+            Settings::setScheme(name);
+            Theme::apply(Settings::themeMode(), name);
+        }
+    });
 
     m_quit = new QAction(tr("Quit"), this);
     Icons::setIcon(m_quit, "log-out");
@@ -344,6 +392,12 @@ void MainWindow::createActions()
     // What each pane's row of buttons holds, with what of that pane says
     // whether there is something for the button to do.
     const QList<PaneWidget::Button> row = {
+        {a.folderTree, &PaneWidget::showsFolderTree},
+        {a.hotlist, nullptr},
+        {a.compare, nullptr},
+        {m_biggerText, nullptr},
+        {m_smallerText, nullptr},
+        {},  // a gap between the tools and the navigation
         {a.back, &PaneWidget::canGoBack},
         {a.forward, &PaneWidget::canGoForward},
         {a.up, nullptr},
@@ -423,26 +477,8 @@ void MainWindow::createMenus()
     view->addAction(a.nextTab);
     view->addAction(a.previousTab);
     view->addAction(a.swapPanes);
+    view->addMenu(m_themeMenu);
 
-    QMenu *theme = view->addMenu(tr("&Theme"));
-    m_theme = new QActionGroup(this);
-    for (Theme::Mode mode : {Theme::Mode::System, Theme::Mode::Light, Theme::Mode::Dark}) {
-        const QString name = mode == Theme::Mode::System  ? tr("Like the system")
-                             : mode == Theme::Mode::Light ? tr("Light")
-                                                          : tr("Dark");
-        QAction *action = m_theme->addAction(name);
-        action->setCheckable(true);
-        action->setData(Theme::modeName(mode));
-        theme->addAction(action);
-    }
-    for (QAction *action : m_theme->actions()) {
-        action->setChecked(action->data().toString() == Theme::modeName(Settings::themeMode()));
-    }
-    connect(m_theme, &QActionGroup::triggered, this, [this](QAction *action) {
-        const Theme::Mode mode = Theme::modeFromName(action->data().toString(), Theme::Mode::System);
-        Settings::setThemeMode(mode);
-        Theme::apply(mode);
-    });
 
     view->addSeparator();
     view->addAction(m_biggerText);

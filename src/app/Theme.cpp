@@ -179,6 +179,68 @@ QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
 QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }
 )";
 
+// The named schemes: the colors they draw with, and whether they are dark.
+// "default" stands for the light and dark pair above, chosen by the mode.
+struct NamedScheme {
+    const char *name;
+    bool dark;
+    Colors colors;
+};
+
+Colors defaultColors(bool dark) { return colorsFor(dark); }
+
+const NamedScheme kSchemes[] = {
+    {"default", false, defaultColors(false)},
+    {"default-dark", true, defaultColors(true)},
+    {"solarized-light",
+     false,
+     {QColor(0xeee8d5), QColor(0xfdf6e3), QColor(0xeee8d5), QColor(0x657b83),
+      QColor(0x93a1a1), QColor(0xd8d2bd), QColor(0x268bd2), QColor(0, 0, 0, 16),
+      QColor(0, 0, 0, 26), QColor(0xf7f0e0)}},
+    {"solarized-dark",
+     true,
+     {QColor(0x073642), QColor(0x002b36), QColor(0x0a3c48), QColor(0x839496),
+      QColor(0x586e75), QColor(0x0e4653), QColor(0x268bd2), QColor(255, 255, 255, 14),
+      QColor(255, 255, 255, 28), QColor(0x04303a)}},
+    {"monokai",
+     true,
+     {QColor(0x1e1f1c), QColor(0x272822), QColor(0x2d2e28), QColor(0xf8f8f2),
+      QColor(0x90918b), QColor(0x3b3a35), QColor(0xfd971f), QColor(255, 255, 255, 18),
+      QColor(255, 255, 255, 31), QColor(0x1e1f1c)}},
+    {"gruvbox-dark",
+     true,
+     {QColor(0x32302f), QColor(0x282828), QColor(0x2e2e2b), QColor(0xebdbb2),
+      QColor(0xa89984), QColor(0x3c3836), QColor(0xfabd2f), QColor(255, 255, 255, 16),
+      QColor(255, 255, 255, 28), QColor(0x242422)}},
+    {"dracula",
+     true,
+     {QColor(0x21222c), QColor(0x282a36), QColor(0x2d2f3d), QColor(0xf8f8f2),
+      QColor(0x6272a4), QColor(0x3b3d51), QColor(0xbd93f9), QColor(255, 255, 255, 16),
+      QColor(255, 255, 255, 30), QColor(0x22242e)}},
+    {"nord",
+     true,
+     {QColor(0x2e3440), QColor(0x292e39), QColor(0x313845), QColor(0xd8dee9),
+      QColor(0x7b88a1), QColor(0x3b4252), QColor(0x88c0d0), QColor(255, 255, 255, 16),
+      QColor(255, 255, 255, 30), QColor(0x272c37)}},
+    {"one-dark",
+     true,
+     {QColor(0x21252b), QColor(0x282c34), QColor(0x2d323a), QColor(0xabb2bf),
+      QColor(0x7f848e), QColor(0x3a3f4b), QColor(0x61afef), QColor(255, 255, 255, 16),
+      QColor(255, 255, 255, 30), QColor(0x21252b)}},
+};
+
+QString g_scheme = "default";
+
+bool schemeIsDark(const QString &scheme, bool fallbackDark)
+{
+    for (const NamedScheme &named : kSchemes) {
+        if (scheme == named.name) {
+            return named.dark;
+        }
+    }
+    return fallbackDark;
+}
+
 Theme::Mode g_mode = Theme::Mode::System;
 bool g_dark = false;
 Colors g_colors = colorsFor(false);
@@ -220,9 +282,27 @@ bool systemIsDark()
 
 void apply(Mode mode)
 {
+    apply(mode, g_scheme);
+}
+
+QString scheme()
+{
+    return g_scheme;
+}
+
+void apply(Mode mode, const QString &scheme)
+{
     g_mode = mode;
-    g_dark = mode == Mode::Dark || (mode == Mode::System && systemIsDark());
+    g_scheme = scheme.isEmpty() ? QStringLiteral("default") : scheme;
+    g_dark = schemeIsDark(g_scheme, mode == Mode::Dark || (mode == Mode::System && systemIsDark()));
     g_colors = colorsFor(g_dark);
+    for (const NamedScheme &named : kSchemes) {
+        if (g_scheme == named.name && !(named.name == QStringLiteral("default")
+                                        || named.name == QStringLiteral("default-dark"))) {
+            g_colors = named.colors;
+            break;
+        }
+    }
 
     // Fusion takes the palette everywhere the same way, on every platform.
     if (auto *style = QStyleFactory::create("Fusion")) {
@@ -233,7 +313,7 @@ void apply(Mode mode)
     // The parts of the window the system draws, above all the title bar, keep
     // following the system appearance unless the app says which one it wants.
     // An explicit choice pins them to it; "like the system" hands them back.
-    if (mode == Mode::System) {
+    if (mode == Mode::System && g_scheme == QStringLiteral("default")) {
         QGuiApplication::styleHints()->unsetColorScheme();
     } else {
         QGuiApplication::styleHints()->setColorScheme(g_dark ? Qt::ColorScheme::Dark
@@ -259,7 +339,7 @@ void applyTextScale(double factor)
 
 bool refreshSystem()
 {
-    if (g_mode != Mode::System) {
+    if (g_mode != Mode::System || g_scheme != QStringLiteral("default")) {
         return false;
     }
     const bool dark = systemIsDark();

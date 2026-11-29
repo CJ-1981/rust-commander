@@ -14,6 +14,8 @@
 #include <QSignalSpy>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QToolBar>
+#include <QToolButton>
 #include <QSplitter>
 #include <QTest>
 
@@ -124,6 +126,8 @@ private slots:
     void theThemeOptionsAreInTheMenu();
     void theTextSizeStepsAndIsRemembered();
     void compareWaitsForItsKey();
+    void aNamedSchemePaintsAndIsRemembered();
+    void thePaneToolbarHoldsTheNewButtons();
     void favoritesCanBeAddedAndRemoved();
     void tabsAndDividerAreSavedOnClosing();
     void f3AndF4OpenTheViewer();
@@ -358,6 +362,80 @@ void TestMainWindow::compareWaitsForItsKey()
     QCOMPARE(keys.first(), QKeySequence(QLatin1String("Ctrl+Shift+C")));
 }
 
+void TestMainWindow::aNamedSchemePaintsAndIsRemembered()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const QColor windowBefore = f.window->palette().window().color();
+
+    QAction *monokai = nullptr;
+    for (QAction *action : f.window->themeActions()->actions()) {
+        if (action->data().toString() == QStringLiteral("monokai")) {
+            monokai = action;
+        }
+    }
+    QVERIFY(monokai);
+    monokai->trigger();
+    QTest::qWait(100);
+    QCOMPARE(Theme::scheme(), QStringLiteral("monokai"));
+    QCOMPARE(Settings::scheme(), QStringLiteral("monokai"));
+    const QColor windowAfter = f.window->palette().window().color();
+    QVERIFY(windowAfter != windowBefore);
+    QVERIFY(windowAfter.lightness() < 128);  // Monokai is a dark scheme
+
+    // Back to the plain light choice: the scheme returns to the default.
+    QAction *light = nullptr;
+    for (QAction *action : f.window->themeActions()->actions()) {
+        if (action->data().toString() == QStringLiteral("light")) {
+            light = action;
+        }
+    }
+    QVERIFY(light);
+    light->trigger();
+    QTest::qWait(100);
+    QCOMPARE(Theme::scheme(), QStringLiteral("default"));
+    QCOMPARE(Settings::scheme(), QStringLiteral("default"));
+}
+
+void TestMainWindow::thePaneToolbarHoldsTheNewButtons()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    // The themes live in a menu under a button of the pane's tool bar.
+    QMenu *themeMenu = nullptr;
+    for (QMenu *menu : f.window->findChildren<QMenu *>()) {
+        qWarning() << "PROBE menu:" << menu->title() << "| actions:" << menu->actions().size();
+        if (menu->title() == QStringLiteral("&Theme")) {
+            themeMenu = menu;
+        }
+    }
+    QVERIFY(themeMenu);
+    QToolBar *toolbar = f.left()->findChild<QToolBar *>();
+    QVERIFY(toolbar);
+    QToolButton *themeButton = nullptr;
+    for (QToolButton *button : toolbar->findChildren<QToolButton *>()) {
+        if (button->menu() == themeMenu) {
+            themeButton = button;
+        }
+    }
+    QVERIFY(themeButton);
+    QVERIFY(themeButton->menu()->actions().size() >= 10);
+    QCOMPARE(themeButton->menu()->actions().at(4)->text(), QStringLiteral("Solarized Light"));
+
+    // The folder tree, the hotlist, Compare and the two text sizes stand in
+    // the tool bar as well.
+    QStringList tooltips;
+    for (QToolButton *button : toolbar->findChildren<QToolButton *>()) {
+        tooltips << button->toolTip();
+    }
+    const QString joined = tooltips.join(QChar(' | '));
+    QVERIFY(joined.contains(QStringLiteral("Folder tree")));
+    QVERIFY(joined.contains(QStringLiteral("Directory hotlist")));
+    QVERIFY(joined.contains(QStringLiteral("Compare files")));
+    QVERIFY(joined.contains(QStringLiteral("Bigger text")));
+    QVERIFY(joined.contains(QStringLiteral("Smaller text")));
+}
+
 void TestMainWindow::theThemeOptionsAreInTheMenu()
 {
     // The submenu itself holds the three choices; a group alone puts
@@ -371,12 +449,21 @@ void TestMainWindow::theThemeOptionsAreInTheMenu()
         }
     }
     QVERIFY(viewMenu);
-    QMenu *theme = viewMenu->findChild<QMenu *>();
+    QMenu *theme = nullptr;
+    for (QAction *menuAction : viewMenu->actions()) {
+        if (menuAction->menu() && menuAction->menu()->title() == QStringLiteral("&Theme")) {
+            theme = menuAction->menu();
+        }
+    }
     QVERIFY(theme);
     QCOMPARE(theme->title(), QStringLiteral("&Theme"));
-    QCOMPARE(theme->actions().size(), 3);
+    // Three modes, a separator, seven named schemes.
+    QCOMPARE(theme->actions().size(), 11);
     QCOMPARE(theme->actions().at(0)->text(), QStringLiteral("Like the system"));
     QCOMPARE(theme->actions().at(2)->text(), QStringLiteral("Dark"));
+    QCOMPARE(theme->actions().at(4)->text(), QStringLiteral("Solarized Light"));
+    QVERIFY(theme->actions().at(3)->isSeparator());
+    QVERIFY(theme->actions().at(10)->text().contains(QStringLiteral("One Dark")));
 }
 
 void TestMainWindow::theThemeChoiceIsRemembered()

@@ -56,6 +56,7 @@ The tools — Compare files, Multi-rename with its preview, Checksums:
 - A live filter (`Ctrl+F`): only the names containing all the typed words are listed.
 - Quick search: typing letters while the list has the keyboard opens a small field over the list, and the cursor jumps to what answers — plain text or `*`/`?` wildcards. `Enter` keeps what it found, `Esc` puts the cursor back where the search began.
 - The path bar shows the folder as buttons to click through. Clicking empty space in it, or typing, turns it into a field: `~` and paths relative to the folder shown are understood, folder names are completed while typing, `Enter` goes there and `Esc` gives up.
+- Each pane's tool bar carries the tools at hand: the theme menu, bigger and smaller text, the tree of folders, the directory hotlist, Compare files, and the navigation and file buttons.
 - A folder refreshes by itself when other programs change it.
 
 ### The tools

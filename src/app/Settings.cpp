@@ -78,6 +78,16 @@ void Settings::setFolderTree(bool show)
     values().setValue("files/folderTree", show);
 }
 
+QString Settings::scheme()
+{
+    return values().value("appearance/scheme", "default").toString();
+}
+
+void Settings::setScheme(const QString &scheme)
+{
+    values().setValue("appearance/scheme", scheme);
+}
+
 QStringList Settings::tabPaths(int pane)
 {
     return values().value(QString("panes/%1/tabs").arg(pane)).toStringList();

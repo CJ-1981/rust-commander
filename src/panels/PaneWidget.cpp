@@ -81,7 +81,8 @@ bool isPackage(const QString &path)
 
 }  // namespace
 
-PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *parent)
+PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *parent,
+                       QMenu *themeMenu)
     : QWidget(parent)
     , m_dialogs(dialogs)
     , m_runner(runner)
@@ -92,6 +93,7 @@ PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *paren
     , m_changeTimer(new QTimer(this))
     , m_folderSizes(Settings::folderSizes())
     , m_folderTree(Settings::folderTree())
+    , m_themeMenu(themeMenu)
 {
     m_proxy->setSourceModel(m_model);
     buildUi();
@@ -188,6 +190,7 @@ void PaneWidget::buildUi()
     Icons::setIcon(m_terminalAction, "terminal");
     addButton(m_openAction, nullptr, &PaneWidget::hasCursor);
     addButton(m_terminalAction, nullptr, nullptr);
+
 
     auto *row = new QHBoxLayout;
     row->setContentsMargins(4, 2, 4, 2);
@@ -341,6 +344,24 @@ bool PaneWidget::showsHidden() const
     return m_proxy->showHidden();
 }
 
+// The theme menu under one button: pick, and the whole app follows. The
+// tool bar is cleared and rebuilt by setActions, so the button is made
+// again with it.
+void PaneWidget::addThemeButton()
+{
+    if (!m_themeMenu) {
+        return;
+    }
+    auto *themeButton = new QToolButton;
+    themeButton->setToolTip(tr("Theme"));
+    themeButton->setFocusPolicy(Qt::NoFocus);
+    themeButton->setPopupMode(QToolButton::InstantPopup);
+    themeButton->setMenu(m_themeMenu);
+    Icons::setIcon(themeButton, "sun-moon");
+    m_toolbar->addWidget(themeButton);
+    m_toolbar->addSeparator();
+}
+
 void PaneWidget::setActions(const QList<Button> &buttons)
 {
     // The row is made anew; this pane's versions of the window's actions go with it.
@@ -353,6 +374,7 @@ void PaneWidget::setActions(const QList<Button> &buttons)
     m_buttons.clear();
     addButton(m_openAction, nullptr, &PaneWidget::hasCursor);
     addButton(m_terminalAction, nullptr, nullptr);
+    addThemeButton();
     if (!buttons.isEmpty()) {
         m_toolbar->addSeparator();
     }

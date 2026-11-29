@@ -23,6 +23,10 @@ bool systemIsDark();
 // Installs the style, palette and stylesheet for `mode` ("System" resolves to
 // the operating system's current color scheme).
 void apply(Mode mode);
+// The named color scheme in use: "default", or one of the famous ones.
+// An empty `scheme` means "default".
+void apply(Mode mode, const QString &scheme);
+QString scheme();
 // Sizes the application's text by `factor` against the system's own size.
 // 1.0 is as the system set it.
 void applyTextScale(double factor);
