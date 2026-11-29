@@ -7,8 +7,9 @@ The name has stayed, although this version is no longer written in Rust: it is C
 ## Install and update
 
 Installers are on the [releases page](https://github.com/CJ-1981/rust-commander/releases):
-a DMG for macOS (drag the app to where you keep your apps), an NSIS
-installer for Windows, and plain archives for both platforms. Releases are published when a `v*` tag is pushed; every push to
+a DMG for macOS (drag the app to where you keep your apps) and an NSIS
+installer for Windows (`rust-commander-<version>-windows-setup.exe`), plus
+plain zip archives for both platforms. Releases are published when a `v*` tag is pushed; every push to
 `main` also produces per-commit artifacts on the workflow run.
 
 The app **updates itself**: Help → *Check for updates…* asks GitHub's

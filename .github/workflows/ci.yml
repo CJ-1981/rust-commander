@@ -216,6 +216,8 @@ jobs:
           ls -la "$RUNNER_TEMP/packaged.png"
 
       - name: Make the DMG installer
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           stage="dist/dmg-stage/rust-commander-$VERSION"
           mkdir -p "$stage"
@@ -396,8 +398,9 @@ jobs:
         run: |
           mkdir -p dist
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir dist --pattern 'rust-commander-*'
-          # Each artifact lands in a folder of its own; keep the archives.
-          find dist -mindepth 2 -name '*.zip' -exec mv {} dist/ \;
+          # Each artifact lands in a folder of its own; keep the packages.
+          find dist -mindepth 2 \( -name '*.zip' -o -name '*.dmg' -o -name '*-setup.exe' \) \
+            -exec mv {} dist/ \;
           find dist -mindepth 1 -type d -empty -delete
           ls -la dist
           test "$(find dist -name '*.zip' | wc -l)" -eq 2
@@ -405,14 +408,14 @@ jobs:
           # for 0.2.0. A tag that doesn't match would publish a release whose
           # name says something else than what is in it.
           version="${TAG#v}"
-          for platform in macos windows; do
-            if [ ! -f "dist/rust-commander-$version-$platform.zip" ]; then
+          for package in macos.zip windows.zip macos.dmg windows-setup.exe; do
+            if [ ! -f "dist/rust-commander-$version-$package" ]; then
               echo "::error::Tag $TAG does not match the version the packages were built from."
               exit 1
             fi
           done
 
-      - name: Attach the packages to the release, then check both are there
+      - name: Attach the packages to the release, then check all four are there
         run: |
           # Uploading once stopped half-way (v0.1.4 was published with two of
           # its three files), so it is retried and the result is checked.
@@ -421,7 +424,8 @@ jobs:
                  --title "$TAG" --generate-notes
           uploaded=false
           for attempt in 1 2 3 4 5; do
-            if gh release upload "$TAG" dist/*.zip dist/*.dmg --repo "$GITHUB_REPOSITORY" --clobber; then
+            if gh release upload "$TAG" dist/*.zip dist/*.dmg dist/*-setup.exe \
+                 --repo "$GITHUB_REPOSITORY" --clobber; then
               uploaded=true
               break
             fi
@@ -434,4 +438,4 @@ jobs:
           fi
           count=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets | length')
           echo "Files on the release: $count"
-          test "$count" -eq 2
+          test "$count" -eq 4
