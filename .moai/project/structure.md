@@ -41,7 +41,7 @@ rust-commander/
 |---|---|---|---|
 | `app_core` | `STATIC` library | Every `.cpp` under `src/` **except** `main.cpp` (the file list is explicit in `CMakeLists.txt`) | Tests link against it, so each test exercises the real code, not a copy. |
 | `rust-commander` | `qt_add_executable` | `src/main.cpp`, links `app_core` PRIVATE | The program. `WIN32` subsystem on Windows (no console); macOS bundle with `AppIcon.icns`. |
-| `test_<name>` | 16 executables | `tests/<name>.cpp`, link `app_core` + `Qt6::Test`, registered with CTest | One program per area (list below). |
+| `test_<name>` | 17 executables | `tests/<name>.cpp`, link `app_core` + `Qt6::Test`, registered with CTest | One program per area (list below). |
 
 Properties of `app_core`:
 - `target_include_directories(app_core PUBLIC src)` — includes are written as `"app/MainWindow.h"`, `"ops/FileOps.h"`, etc.
@@ -50,7 +50,7 @@ Properties of `app_core`:
 - The resource collection is added with `qt_add_resources(app_core ...)`, reading the `<file>` entries from `resources/resources.qrc` one by one (a static library keeps only what is referenced, so a bare `.qrc` would be dropped by the linker).
 - Adding a source file means adding it to the `app_core` list; adding a test means adding its name to `APP_TESTS`.
 
-Test programs (`APP_TESTS`): `filemodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer multirename duplicates checksum filesearch compare dialogs commandline` — 16, one `tests/<name>.cpp` each. `tests/helpers.h` holds shared test helpers (e.g. the scripted `Dialogs` used to answer prompts deterministically).
+Test programs (`APP_TESTS`): `filemodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer multirename duplicates checksum clipboard filesearch compare dialogs commandline` — 17, one `tests/<name>.cpp` each. `tests/helpers.h` holds shared test helpers (e.g. the scripted `Dialogs` used to answer prompts deterministically).
 
 ## Module Map
 
@@ -127,6 +127,7 @@ Rules that hold today:
 | File | Role |
 |---|---|
 | `FileOps.{h,cpp}` | `namespace FileOps`: `copy`, `move` (rename on same volume or copy+delete), `remove` (permanent), `trash`, `makeFolder`, `makeFile`, `rename`, `sizeOf`, `isAllowedName` (strictest cross-platform name rules), `isProtected` (home and ancestors are never deleted). Long operations block and report through the `Progress` interface (return false to stop) and ask about overwrites through `OverwritePrompt` (`Existing` enum: Cancel / Skip / Overwrite / SkipAll / OverwriteAll). Platform code: macOS `copyfile` with xattrs; Windows wide paths and case-insensitive comparison. |
+| `Clipboard.{h,cpp}` | `class FileClipboard : QObject` (one per window, shared by both panes through `PaneWidget::setFileClipboard`): holds paths as a copy or a cut (`copy`, `cut`, `clear`, `paths`, `isCut`), publishes a copy to the system clipboard as local-file URLs, takes the sources of a paste from its own paths or else from the system clipboard (`pasteSources`, `hasSomethingToPaste`), drops a copy that another program has replaced on the system clipboard (`QClipboard::dataChanged`), and ends a cut after its move (`takeCut`, `cutId`, `clearCut`). Signal `changed()`. GUI thread only; no widget dependency. |
 | `OperationRunner.{h,cpp}` | The threading wrapper around `FileOps`; see §Threading Model. |
 | `Shell.{h,cpp}` | `namespace Shell`: `open`, `openTerminal` / `terminalCommand`, `volumes`, `freeBytes`, `volumeName`. Terminal choice is per OS. |
 
@@ -186,7 +187,7 @@ In-memory state not persisted: the active pane, the current tab index, per-tab h
 
 - `tests/<name>.cpp` — one Qt Test program per CTest entry (`QTEST_MAIN`), run with `QT_QPA_PLATFORM=offscreen`, `CTEST_TEST_TIMEOUT` 60.
 - `tests/helpers.h` — shared helpers, including a scripted `Dialogs` implementation.
-- Coverage by area: `app` (`mainwindow`, `dialogs`, `commandline`), `panels` (`filemodel`, `fileview`, `panewidget`, `pathbar`), `ops` (`fileops`, `shell`, `operationrunner`), `tools` (`filesearch`, `multirename`, `duplicates`, `checksum`, `compare`), `viewer` (`viewer`). `Settings` and `Updater` are exercised indirectly by `tests/mainwindow.cpp` (settings round-trips, `Updater::isNewer`). No dedicated tests for `Updater`'s network/install path, `Theme`, `Icons`, `AboutDialog`, `SelectGroupDialog`, `PropertiesWindow`.
+- Coverage by area: `app` (`mainwindow`, `dialogs`, `commandline`), `panels` (`filemodel`, `fileview`, `panewidget`, `pathbar`), `ops` (`fileops`, `shell`, `operationrunner`, `clipboard`), `tools` (`filesearch`, `multirename`, `duplicates`, `checksum`, `compare`), `viewer` (`viewer`). `Settings` and `Updater` are exercised indirectly by `tests/mainwindow.cpp` (settings round-trips, `Updater::isNewer`). No dedicated tests for `Updater`'s network/install path, `Theme`, `Icons`, `AboutDialog`, `SelectGroupDialog`, `PropertiesWindow`.
 - `tests/panewidget.cpp` keeps `QTemporaryDir m_settings` in a trailing `private:` after all test slots (the pattern of `tests/mainwindow.cpp`); putting such a member before the declarations silently turns them into non-slot functions. The folder tree is a `QTreeView` over `FolderTreeModel` (a `QFileSystemModel` that always includes hidden folders) behind a `FolderTreeProxy` that hides rows unless they are on the path to the folder shown.
 - `tests/fileops.cpp:412` skips the Trash test unless `RC_TEST_TRASH=1`; 18 other `QSKIP` statements guard platform or environment conditions (links, folder permissions, firmlinks, Windows file locking).
 

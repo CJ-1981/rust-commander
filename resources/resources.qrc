@@ -10,6 +10,7 @@
         <file>icons/arrow-up.svg</file>
         <file>icons/chevrons-left.svg</file>
         <file>icons/chevrons-right.svg</file>
+        <file>icons/clipboard-paste.svg</file>
         <file>icons/copy.svg</file>
         <file>icons/corner-down-left.svg</file>
         <file>icons/eraser.svg</file>
@@ -31,6 +32,7 @@
         <file>icons/log-out.svg</file>
         <file>icons/plus.svg</file>
         <file>icons/refresh-cw.svg</file>
+        <file>icons/scissors.svg</file>
         <file>icons/search.svg</file>
         <file>icons/square-pen.svg</file>
         <file>icons/sun-moon.svg</file>

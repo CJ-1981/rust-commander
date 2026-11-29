@@ -7,6 +7,7 @@
 #include "Settings.h"
 #include "Theme.h"
 #include "Updater.h"
+#include "ops/Clipboard.h"
 #include "ops/OperationRunner.h"
 #include "ops/Shell.h"
 #include "panels/FileModel.h"
@@ -91,6 +92,7 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     // The shell of the theme menu: the panes put it under their theme
     // button as they are built, and createActions fills it.
     m_themeMenu = new QMenu(tr("&Theme"), this);
+    m_clipboard = new FileClipboard(this);
     m_left = addPane();
     m_right = addPane();
 
@@ -111,6 +113,9 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     m_splitter->handle(1)->installEventFilter(this);
     // Tab goes to the other pane, wherever in the window it is pressed.
     qApp->installEventFilter(this);
+
+    // The Paste button and menu entry follow the clipboard.
+    connect(m_clipboard, &FileClipboard::changed, this, &MainWindow::refreshActions);
 
     // After a copy, a move or a delete, both panes show what is there now.
     connect(m_runner, &OperationRunner::finished, this, [this] {
@@ -143,6 +148,7 @@ PaneWidget *MainWindow::addPane()
 {
     auto *pane = new PaneWidget(*m_dialogs, *m_runner, m_splitter, m_themeMenu);
     m_splitter->addWidget(pane);
+    pane->setFileClipboard(m_clipboard);
     connect(pane, &PaneWidget::activated, this, &MainWindow::setActivePane);
     connect(pane, &PaneWidget::stateChanged, this, &MainWindow::refreshActions);
     connect(pane, &PaneWidget::transferRequested, this,
@@ -185,8 +191,29 @@ void MainWindow::createActions()
          [pane] { pane()->renameCursor(); });
     make(&a.copy, "copy", tr("Copy"), {key("F5")}, [pane] { pane()->copyToOtherPane(); });
     a.copy->setToolTip(tr("Copy the selected items to the other pane (F5)"));
+    // @MX:NOTE: [SPEC-CLIP-001] NoRole keeps the macOS menu bar from merging or hiding "Cut", "Copy" and "Paste",
+    // which Qt's text heuristic gives the system menu roles, and from taking this action, also called "Copy", out of File
+    a.copy->setMenuRole(QAction::NoRole);
     make(&a.move, "folder-input", tr("Move"), {key("F6")}, [pane] { pane()->moveToOtherPane(); });
     a.move->setToolTip(tr("Move the selected items to the other pane (F6)"));
+    // @MX:NOTE: [SPEC-CLIP-001] the three act only while the focus is in a file list: WidgetWithChildrenShortcut
+    // is looked for in the focus widget and its parents, and no text field is inside a FileView, so
+    // Ctrl+C, Ctrl+X and Ctrl+V stay the field's own there. Do not make these WindowShortcuts.
+    make(&a.cut, "scissors", tr("Cut"), {key("Ctrl+X")}, [pane] { pane()->cutSelected(); });
+    a.cut->setToolTip(tr("Cut the selected items, to move them by a paste (Ctrl+X)"));
+    make(&a.copyToClipboard, "copy", tr("Copy"), {key("Ctrl+C")}, [pane] { pane()->copySelected(); });
+    a.copyToClipboard->setToolTip(tr("Copy the selected items to the clipboard (Ctrl+C)"));
+    make(&a.paste, "clipboard-paste", tr("Paste"), {key("Ctrl+V")}, [pane] { pane()->paste(); });
+    a.paste->setToolTip(tr("Paste what was copied or cut into this folder (Ctrl+V)"));
+    a.cut->setMenuRole(QAction::NoRole);
+    a.copyToClipboard->setMenuRole(QAction::NoRole);
+    a.paste->setMenuRole(QAction::NoRole);
+    for (QAction *action : {a.cut, a.copyToClipboard, a.paste}) {
+        action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        for (PaneWidget *widget : {m_left, m_right}) {
+            widget->files()->addAction(action);
+        }
+    }
     QList<QKeySequence> trashKeys = {key("F8"), key("Del")};
     QList<QKeySequence> eraseKeys = {key("Shift+F8"), key("Shift+Del")};
 #ifdef Q_OS_MACOS
@@ -395,8 +422,8 @@ void MainWindow::createActions()
 
     // What the panes' context menus offer, besides their own.
     const QList<QAction *> menuActions = {a.view,    a.edit,     a.rename,  a.copy,    a.move,
-                                          a.trash,  a.erase,    a.newFolder, a.newFile, a.selectAll,
-                                          a.properties};
+                                          a.trash,  a.erase,    a.newFolder, a.newFile, a.cut,
+                                          a.copyToClipboard, a.paste, a.selectAll, a.properties};
     m_left->setMenuActions(menuActions);
     m_right->setMenuActions(menuActions);
 
@@ -415,6 +442,7 @@ void MainWindow::createActions()
         {a.home, nullptr},
         {a.refresh, nullptr},
         {},  // a gap between the groups
+        {a.paste, &PaneWidget::canPaste},
         {a.newFolder, nullptr},
         {a.newFile, nullptr},
         {a.rename, &PaneWidget::hasCursor},
@@ -460,6 +488,11 @@ void MainWindow::createMenus()
     file->addSeparator();
     file->addAction(a.closeTab);
     file->addAction(m_quit);
+
+    QMenu *edit = menuBar()->addMenu(tr("&Edit"));
+    edit->addAction(a.cut);
+    edit->addAction(a.copyToClipboard);
+    edit->addAction(a.paste);
 
     QMenu *go = menuBar()->addMenu(tr("&Go"));
     go->addAction(a.back);
@@ -704,9 +737,12 @@ void MainWindow::refreshActions()
     // the cursor stands for the selection.
     const bool work = !pane->selectedPaths().isEmpty() || !pane->cursorPath().isEmpty();
     const bool cursor = !pane->cursorPath().isEmpty();
-    for (QAction *action : {m_actions.copy, m_actions.move, m_actions.trash, m_actions.erase}) {
+    for (QAction *action : {m_actions.copy, m_actions.move, m_actions.trash, m_actions.erase,
+                            m_actions.cut, m_actions.copyToClipboard}) {
         action->setEnabled(work);
     }
+    // What the clipboard holds, not what this pane shows.
+    m_actions.paste->setEnabled(pane->canPaste());
     for (QAction *action : {m_actions.open, m_actions.view, m_actions.edit, m_actions.rename}) {
         action->setEnabled(cursor);
     }

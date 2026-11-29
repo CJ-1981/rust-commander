@@ -11,6 +11,7 @@ class QMenu;
 class Updater;
 class QSplitter;
 class Dialogs;
+class FileClipboard;
 class OperationRunner;
 class PaneWidget;
 
@@ -30,6 +31,9 @@ public:
         QAction *rename = nullptr;
         QAction *copy = nullptr;  // to the other pane
         QAction *move = nullptr;  // to the other pane
+        QAction *cut = nullptr;             // to the clipboard, for a move
+        QAction *copyToClipboard = nullptr;  // to the clipboard, for a copy
+        QAction *paste = nullptr;
         QAction *trash = nullptr;
         QAction *erase = nullptr;  // for good
         QAction *terminal = nullptr;
@@ -78,6 +82,8 @@ public:
     // The pane the shortcuts act on: the one that was used last.
     PaneWidget *activePane() const { return m_active; }
     const Actions &actions() const { return m_actions; }
+    // What Copy and Cut put aside, for Paste in either pane.
+    FileClipboard *fileClipboard() const { return m_clipboard; }
     QMenu *volumesMenu() const { return m_volumes; }
     QMenu *favoritesMenu() const { return m_favorites; }
     QActionGroup *themeActions() const { return m_theme; }
@@ -115,6 +121,7 @@ private:
     Dialogs *m_dialogs = nullptr;
     bool m_ownsDialogs = false;
     OperationRunner *m_runner = nullptr;
+    FileClipboard *m_clipboard = nullptr;
     Actions m_actions;
     QMenu *m_volumes = nullptr;
     QMenu *m_favorites = nullptr;

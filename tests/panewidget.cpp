@@ -1,5 +1,10 @@
 #include <QAbstractProxyModel>
 #include <QApplication>
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QIcon>
+#include <QImage>
+#include <QMimeData>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileInfo>
@@ -22,6 +27,7 @@
 #include "app/Dialogs.h"
 #include "app/Settings.h"
 #include "helpers.h"
+#include "ops/Clipboard.h"
 #include "ops/OperationRunner.h"
 #include "panels/FileModel.h"
 #include "panels/FileProxyModel.h"
@@ -137,6 +143,45 @@ bool dropFromOutside(Fixture &f, const QStringList &paths, const QString &onto)
     return f.drop(mime, onto);
 }
 
+// The test process is its own clipboard: nothing of the test before is to remain.
+void clearClipboard()
+{
+    QGuiApplication::clipboard()->clear();
+}
+
+// What another program copied, on the system clipboard.
+void setSystemUrls(const QStringList &paths)
+{
+    QList<QUrl> urls;
+    for (const QString &path : paths) {
+        urls.append(QUrl::fromLocalFile(path));
+    }
+    auto *mime = new QMimeData;
+    mime->setUrls(urls);
+    QGuiApplication::clipboard()->setMimeData(mime);
+}
+
+// How much is drawn in the icon of a row: the alpha of all its pixels added up.
+int alphaSum(const QModelIndex &nameIndex)
+{
+    const QIcon icon = nameIndex.data(Qt::DecorationRole).value<QIcon>();
+    const QImage image = icon.pixmap(16, 16).toImage();
+    int sum = 0;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            sum += qAlpha(image.pixel(x, y));
+        }
+    }
+    return sum;
+}
+
+// The row of `name`, marked in addition to what is marked already.
+void markAlso(Fixture &f, const QString &name)
+{
+    f.pane.files()->selectionModel()->select(f.index(name),
+                                             QItemSelectionModel::Select | QItemSelectionModel::Rows);
+}
+
 // The folders as the tree's model holds them (behind the tree's proxy).
 QFileSystemModel *treeFiles(QTreeView *tree)
 {
@@ -199,6 +244,18 @@ private slots:
     void hiddenFoldersHaveNoRowWhileHiddenFilesAreOff();
     void theTreeShowsAHiddenFolderOnlyWhileItIsShown();
     void showingHiddenFilesAddsTheirFoldersToTheTree();
+
+    // ---- the clipboard: Copy, Cut and Paste ----
+    void aCopiedItemIsPastedAsACopyAndCanBePastedAgain();
+    void aCutItemIsMovedAndTheCutIsOver();
+    void pasteGoesToTheFolderUnderTheCursorWhenItIsTheOnlyOneSelected();
+    void aFolderIsNotPastedIntoItself();
+    void whatIsAlreadyInTheFolderIsLeftOut();
+    void pathsAreToldApartByWhatTheyAreNotByHowTheyAreSpelled();
+    void aSourceThatIsGoneIsSkippedAndReported();
+    void filesFromTheSystemClipboardArePastedWhenOurOwnIsEmpty();
+    void escapeClearsACutButNotACopy();
+    void aCutIsOverWhenItsPasteIsStopped();
 
 private:
     QTemporaryDir m_settings;
@@ -860,6 +917,390 @@ void TestPaneWidget::reviewTheFolderShownIsRemovedByAnotherProgram()
     f.pane.goUp();
     QVERIFY(f.settle());
     QCOMPARE(f.pane.directory(), f.home);
+}
+
+// ---------------------------------------------------------------------------
+// The clipboard: Copy, Cut and Paste.
+// ---------------------------------------------------------------------------
+
+// AC-001: what was copied is pasted as a copy, as often as asked.
+void TestPaneWidget::aCopiedItemIsPastedAsACopyAndCanBePastedAgain()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    FileClipboard clip;
+    f.pane.setFileClipboard(&clip);
+    clearClipboard();
+    f.select("one.txt");
+    markAlso(f, "two.txt");
+    QCOMPARE(f.pane.selectedPaths().size(), 2);
+    const int before = f.operations.count();
+    f.pane.copySelected();
+    QVERIFY(!clip.isCut());
+    QCOMPARE(f.dialogs.told, QStringList());
+
+    f.pane.navigateTo(f.path("other"));
+    QVERIFY(f.settle());
+    f.pane.paste();
+    QTRY_COMPARE_WITH_TIMEOUT(f.operations.count(), before + 1, 15000);
+    QVERIFY(QFileInfo::exists(f.path("other/one.txt")));
+    QVERIFY(QFileInfo::exists(f.path("other/two.txt")));
+    QVERIFY(QFileInfo::exists(f.path("a/one.txt")));
+
+    // The copy stays on the clipboard: it can be pasted again, elsewhere.
+    f.pane.navigateTo(f.path("a/b"));
+    QVERIFY(f.settle());
+    f.pane.paste();
+    QTRY_COMPARE_WITH_TIMEOUT(f.operations.count(), before + 2, 15000);
+    QVERIFY(QFileInfo::exists(f.path("a/b/one.txt")));
+    QCOMPARE(f.dialogs.told, QStringList());
+    QCOMPARE(clip.paths(), QStringList({f.path("a/one.txt"), f.path("a/two.txt")}));
+    QVERIFY(!clip.isCut());
+    clearClipboard();
+}
+
+// AC-002: what was cut is drawn dimmed until the paste moved it; then the
+// clipboard is empty and nothing is dimmed any more.
+void TestPaneWidget::aCutItemIsMovedAndTheCutIsOver()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    FileClipboard clip;
+    f.pane.setFileClipboard(&clip);
+    clearClipboard();
+    f.select("one.txt");
+    markAlso(f, "b");
+    f.pane.cutSelected();
+    QVERIFY(clip.isCut());
+    const double cutFile = alphaSum(f.index("one.txt"));
+    const double plain = alphaSum(f.index("two.txt"));
+    const double cutFolder = alphaSum(f.index("b"));
+    QVERIFY2(plain > 0, "the icon of an uncopied row has no pixels to measure");
+    QVERIFY2(cutFile / plain >= 0.3 && cutFile / plain <= 0.5,
+             qPrintable(QStringLiteral("the icon of a cut file is at %1 of a plain one")
+                            .arg(cutFile / plain)));
+    QVERIFY2(cutFolder / plain >= 0.3 && cutFolder / plain <= 0.5,
+             qPrintable(QStringLiteral("the icon of a cut folder is at %1 of a plain one")
+                            .arg(cutFolder / plain)));
+
+    f.pane.navigateTo(f.path("other"));
+    QVERIFY(f.settle());
+    const int before = f.operations.count();
+    f.pane.paste();
+    QTRY_COMPARE_WITH_TIMEOUT(f.operations.count(), before + 1, 15000);
+    QVERIFY(QFileInfo::exists(f.path("other/one.txt")));
+    QVERIFY(QFileInfo::exists(f.path("other/b/three.md")));
+    QVERIFY(!QFileInfo::exists(f.path("a/one.txt")));
+    QVERIFY(!QFileInfo::exists(f.path("a/b")));
+    QVERIFY(clip.isEmpty());
+
+    // Back in the folder cut from: what stayed is drawn as it always is.
+    f.pane.navigateTo(f.path("a"));
+    QVERIFY(f.settle());
+    QTRY_COMPARE_WITH_TIMEOUT(f.rows(), 1, 5000);
+    const double after = alphaSum(f.index("two.txt"));
+    QVERIFY2(qAbs(after - plain) <= plain * 0.05,
+             qPrintable(QStringLiteral("the icon of two.txt is at %1 of what it was")
+                            .arg(after / plain)));
+    clearClipboard();
+}
+
+// AC-003: the paste goes into the folder under the cursor when that folder
+// is the only thing selected; otherwise into the folder shown.
+void TestPaneWidget::pasteGoesToTheFolderUnderTheCursorWhenItIsTheOnlyOneSelected()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    FileClipboard clip;
+    f.pane.setFileClipboard(&clip);
+    clearClipboard();
+    writeFile(f.path("other/note.txt"), "n");
+    setSystemUrls({f.path("other/note.txt")});
+    QVERIFY(clip.isEmpty());
+    const int before = f.operations.count();
+
+    f.select("b");
+    QCOMPARE(f.pane.pasteTarget(), f.path("a/b"));
+    f.pane.paste();
+    QTRY_COMPARE_WITH_TIMEOUT(f.operations.count(), before + 1, 15000);
+    QVERIFY(QFileInfo::exists(f.path("a/b/note.txt")));
+    QVERIFY(!QFileInfo::exists(f.path("a/note.txt")));
+
+    // A folder and a file: not the folder alone.
+    markAlso(f, "one.txt");
+    QCOMPARE(f.pane.pasteTarget(), f.path("a"));
+    f.pane.paste();
+    QTRY_COMPARE_WITH_TIMEOUT(f.operations.count(), before + 2, 15000);
+    QVERIFY(QFileInfo::exists(f.path("a/note.txt")));
+
+    // A file alone: the folder shown.
+    f.select("one.txt");
+    QCOMPARE(f.pane.pasteTarget(), f.path("a"));
+    f.pane.paste();
+    QTRY_COMPARE_WITH_TIMEOUT(f.operations.count(), before + 3, 15000);
+    QVERIFY(QFileInfo::exists(f.path("a/note.txt")));
+    clearClipboard();
+}
+
+// AC-004: a folder is not pasted into itself or into what lies inside it.
+void TestPaneWidget::aFolderIsNotPastedIntoItself()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    FileClipboard clip;
+    f.pane.setFileClipboard(&clip);
+    clearClipboard();
+    f.select("b");
+    const int before = f.operations.count();
+
+    // The folder shown, which holds the target.
+    setSystemUrls({f.path("a")});
+    f.pane.paste();
+    QCOMPARE(f.dialogs.told.size(), 1);
+    QVERIFY(f.dialogs.told.last().contains(QStringLiteral("itself")));
+    QCOMPARE(f.operations.count(), before);
+    QVERIFY(!QFileInfo::exists(f.path("a/b/a")));
+
+    // The target itself.
+    setSystemUrls({f.path("a/b")});
+    f.pane.paste();
+    QCOMPARE(f.dialogs.told.size(), 2);
+    QVERIFY(f.dialogs.told.last().contains(QStringLiteral("itself")));
+    QCOMPARE(f.operations.count(), before);
+    QVERIFY(!QFileInfo::exists(f.path("a/b/b")));
+    clearClipboard();
+}
+
+// AC-005: what is in the folder already is left out; when all of it is,
+// nothing runs.
+void TestPaneWidget::whatIsAlreadyInTheFolderIsLeftOut()
+{
+    {
+        Fixture f;
+        QVERIFY(f.ready);
+        FileClipboard clip;
+        f.pane.setFileClipboard(&clip);
+        clearClipboard();
+        writeFile(f.path("other/note.txt"), "n");
+        const int before = f.operations.count();
+        setSystemUrls({f.path("a/one.txt"), f.path("other/note.txt")});
+        f.pane.paste();
+        QTRY_COMPARE_WITH_TIMEOUT(f.operations.count(), before + 1, 15000);
+        QVERIFY(QFileInfo::exists(f.path("a/note.txt")));
+        QCOMPARE(readFile(f.path("a/one.txt")), QStringLiteral("1"));
+        QCOMPARE(f.dialogs.told.size(), 1);
+        QVERIFY(f.dialogs.told.last().contains(QStringLiteral("1")));
+        clearClipboard();
+    }
+    {
+        Fixture f;
+        QVERIFY(f.ready);
+        FileClipboard clip;
+        f.pane.setFileClipboard(&clip);
+        clearClipboard();
+        const int before = f.operations.count();
+        setSystemUrls({f.path("a/one.txt"), f.path("a/two.txt")});
+        f.pane.paste();
+        QCOMPARE(f.operations.count(), before);
+        QCOMPARE(f.dialogs.told.size(), 1);
+        QVERIFY(f.dialogs.told.last().contains(QStringLiteral("already")));
+        clearClipboard();
+    }
+}
+
+// AC-017: the rules compare what a path is, not how it is spelled. Another
+// program may spell a path through a link, as Finder does with /var.
+void TestPaneWidget::pathsAreToldApartByWhatTheyAreNotByHowTheyAreSpelled()
+{
+#ifdef Q_OS_WIN
+    // Making a link needs a privilege there.
+    QSKIP("A symbolic link cannot be made without a privilege on Windows");
+#endif
+    Fixture f;
+    QVERIFY(f.ready);
+    FileClipboard clip;
+    f.pane.setFileClipboard(&clip);
+    clearClipboard();
+    // The link is a second name of `a`.
+    QVERIFY(QFile::link(f.path("a"), f.path("link")));
+    QVERIFY(QFileInfo(f.path("link/one.txt")).canonicalFilePath()
+            == QFileInfo(f.path("a/one.txt")).canonicalFilePath());
+    const int before = f.operations.count();
+
+    // Spelled through the link, but in the folder shown.
+    setSystemUrls({f.path("link/one.txt"), f.path("link/two.txt")});
+    f.pane.paste();
+    QCOMPARE(f.operations.count(), before);
+    QCOMPARE(f.dialogs.told.size(), 1);
+    QVERIFY(f.dialogs.told.last().contains(QStringLiteral("already")));
+
+    // The folder shown is spelled through the link; what is on the
+    // clipboard is the folder itself, by its real name.
+    f.pane.navigateTo(f.path("link"));
+    QVERIFY(f.settle());
+    setSystemUrls({f.path("a")});
+    f.pane.paste();
+    QCOMPARE(f.operations.count(), before);
+    QCOMPARE(f.dialogs.told.size(), 2);
+    QVERIFY(f.dialogs.told.last().contains(QStringLiteral("itself")));
+    clearClipboard();
+}
+
+// AC-006 (and AC-006a): what is gone is left out and said; when all of it
+// is gone, nothing runs. A link whose target is gone still counts as there.
+void TestPaneWidget::aSourceThatIsGoneIsSkippedAndReported()
+{
+    {
+        Fixture f;
+        QVERIFY(f.ready);
+        FileClipboard clip;
+        f.pane.setFileClipboard(&clip);
+        clearClipboard();
+        writeFile(f.path("other/note.txt"), "n");
+        const int before = f.operations.count();
+        setSystemUrls({f.path("other/note.txt"), f.path("other/gone.txt")});
+        f.pane.paste();
+        QTRY_COMPARE_WITH_TIMEOUT(f.operations.count(), before + 1, 15000);
+        QVERIFY(QFileInfo::exists(f.path("a/note.txt")));
+        QCOMPARE(f.dialogs.told.size(), 1);
+        QVERIFY(f.dialogs.told.last().contains(QStringLiteral("1")));
+        clearClipboard();
+    }
+    {
+        Fixture f;
+        QVERIFY(f.ready);
+        FileClipboard clip;
+        f.pane.setFileClipboard(&clip);
+        clearClipboard();
+        const int before = f.operations.count();
+        setSystemUrls({f.path("other/gone.txt")});
+        f.pane.paste();
+        QCOMPARE(f.operations.count(), before);
+        QCOMPARE(f.dialogs.told.size(), 1);
+        clearClipboard();
+    }
+#ifdef Q_OS_WIN
+    // Making a link needs a privilege there.
+    QSKIP("A symbolic link cannot be made without a privilege on Windows");
+#endif
+    {
+        Fixture f;
+        QVERIFY(f.ready);
+        FileClipboard clip;
+        f.pane.setFileClipboard(&clip);
+        clearClipboard();
+        writeFile(f.path("other/note.txt"), "n");
+        // The link points at what was never there.
+        QVERIFY(QFile::link(QStringLiteral("no-such-target"), f.path("other/dangling")));
+        const int before = f.operations.count();
+        setSystemUrls({f.path("other/note.txt"), f.path("other/dangling")});
+        f.pane.paste();
+        QTRY_COMPARE_WITH_TIMEOUT(f.operations.count(), before + 1, 15000);
+        // Nothing was reported as gone, and the link is a link where it landed too.
+        QCOMPARE(f.dialogs.told, QStringList());
+        QVERIFY(QFileInfo::exists(f.path("a/note.txt")));
+        const QFileInfo link(f.path("a/dangling"));
+        QVERIFY2(link.isSymLink(), "the dangling link was not copied");
+        clearClipboard();
+    }
+}
+
+// AC-007: with nothing of this app on the clipboard, what another program
+// copied is pasted.
+void TestPaneWidget::filesFromTheSystemClipboardArePastedWhenOurOwnIsEmpty()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    FileClipboard clip;
+    f.pane.setFileClipboard(&clip);
+    f.pane.navigateTo(f.path("other"));
+    QVERIFY(f.settle());
+    QCOMPARE(f.rows(), 0);
+    clearClipboard();
+    QVERIFY(!f.pane.canPaste());
+    setSystemUrls({f.path("a/one.txt")});
+    QVERIFY(f.pane.canPaste());
+    const int before = f.operations.count();
+    f.pane.paste();
+    QTRY_COMPARE_WITH_TIMEOUT(f.operations.count(), before + 1, 15000);
+    QVERIFY(QFileInfo::exists(f.path("other/one.txt")));
+    QVERIFY(QFileInfo::exists(f.path("a/one.txt")));
+    QVERIFY(clip.isEmpty());
+    clearClipboard();
+}
+
+// AC-008 (and AC-008a): Esc in a file list clears a cut, and nothing else;
+// while the quick search is open, Esc closes that first.
+void TestPaneWidget::escapeClearsACutButNotACopy()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    FileClipboard clip;
+    f.pane.setFileClipboard(&clip);
+    clearClipboard();
+    f.select("one.txt");
+    f.pane.cutSelected();
+    QCOMPARE(clip.paths(), QStringList({f.path("a/one.txt")}));
+    QVERIFY(clip.isCut());
+
+    // The quick search has the first Esc: it closes, and the cut stays.
+    // (The field of the search is made when the search first opens.)
+    QCOMPARE(f.pane.cursorPath(), f.path("a/one.txt"));
+    QTest::keyClick(f.pane.files(), Qt::Key_O);
+    QLabel *search = f.pane.files()->findChild<QLabel *>("quickSearch");
+    QVERIFY(search);
+    QVERIFY(search->isVisible());
+    QTest::keyClick(f.pane.files(), Qt::Key_Escape);
+    QVERIFY(!search->isVisible());
+    QCOMPARE(clip.paths(), QStringList({f.path("a/one.txt")}));
+    QVERIFY(clip.isCut());
+
+    // The next Esc clears the cut, and the icon is whole again.
+    QTest::keyClick(f.pane.files(), Qt::Key_Escape);
+    QVERIFY(clip.isEmpty());
+    const double whole = alphaSum(f.index("one.txt"));
+    const double plain = alphaSum(f.index("two.txt"));
+    QVERIFY2(plain > 0, "the icon of an uncopied row has no pixels to measure");
+    QVERIFY2(whole / plain > 0.8,
+             qPrintable(QStringLiteral("the icon of one.txt is at %1 of a plain one")
+                            .arg(whole / plain)));
+
+    // A copy is left alone by Esc.
+    f.select("one.txt");
+    f.pane.copySelected();
+    QTest::keyClick(f.pane.files(), Qt::Key_Escape);
+    QCOMPARE(clip.paths(), QStringList({f.path("a/one.txt")}));
+    QVERIFY(!clip.isCut());
+    clearClipboard();
+}
+
+// AC-002a: a cut is over when its paste ends, stopped or not.
+void TestPaneWidget::aCutIsOverWhenItsPasteIsStopped()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    FileClipboard clip;
+    f.pane.setFileClipboard(&clip);
+    clearClipboard();
+    f.select("one.txt");
+    f.pane.cutSelected();
+    f.pane.navigateTo(f.path("other"));
+    QVERIFY(f.settle());
+    const int before = f.operations.count();
+    f.pane.paste();
+    // The move is on its way: the same files cannot be pasted a second time.
+    QVERIFY(clip.isCut());
+    QVERIFY(!clip.hasSomethingToPaste());
+    QVERIFY(!f.pane.canPaste());
+    f.runner.cancel();
+    QTRY_COMPARE_WITH_TIMEOUT(f.operations.count(), before + 1, 15000);
+    QVERIFY(clip.isEmpty());
+
+    f.pane.paste();
+    QVERIFY(!f.runner.isBusy());
+    QTest::qWait(200);
+    QCOMPARE(f.operations.count(), before + 1);
+    clearClipboard();
 }
 
 QTEST_MAIN(TestPaneWidget)

@@ -11,7 +11,9 @@
 #include <QMimeData>
 #include <QMimeDatabase>
 #include <QMimeType>
+#include <QPainter>
 #include <QPalette>
+#include <QPixmap>
 #include <QThreadPool>
 #include <QUrl>
 #include <QtConcurrent/QtConcurrentRun>
@@ -26,6 +28,10 @@ QString tr(const char *text)
 }
 
 }  // namespace
+
+// A cut item is on its way elsewhere: it is still there, only dimmed. The
+// same figure as the icons of what can't be used.
+constexpr qreal kCutOpacity = 0.4;
 
 QString humanSize(qint64 bytes)
 {
@@ -247,6 +253,24 @@ qint64 FileModel::folderSizeOf(const FileEntry &entry) const
     return it == m_folderSizes.end() ? -1 : it->first;
 }
 
+void FileModel::setCutPaths(const QStringList &paths)
+{
+    const QSet<QString> cut(paths.cbegin(), paths.cend());
+    if (m_cut == cut) {
+        return;
+    }
+    const QSet<QString> before = m_cut;
+    m_cut = cut;
+    // @MX:WARN: dataChanged is emitted for the Name column and the DecorationRole only
+    // @MX:REASON: a change of every role, or of a column the proxy sorts or filters by, makes the proxy re-sort or re-run the filter, which moves the rows under the cursor
+    for (int row = 0; row < m_entries.size(); ++row) {
+        const QString &path = m_entries.at(row).path;
+        if (before.contains(path) != m_cut.contains(path)) {
+            emit dataChanged(index(row, NameColumn), index(row, NameColumn), {Qt::DecorationRole});
+        }
+    }
+}
+
 QIcon FileModel::iconFor(const FileEntry &entry) const
 {
     if (entry.isDir) {
@@ -261,6 +285,34 @@ QIcon FileModel::iconFor(const FileEntry &entry) const
     const QIcon icon = m_icons.icon(QFileInfo(entry.path));
     m_fileIcons.insert(key, icon);
     return icon;
+}
+
+QIcon FileModel::dimmedIconFor(const FileEntry &entry) const
+{
+    const QString key = entry.isDir           ? QStringLiteral("<folder>")
+                        : entry.suffix.isEmpty() ? QStringLiteral("<none>")
+                                                 : entry.suffix;
+    const auto it = m_dimmedIcons.constFind(key);
+    if (it != m_dimmedIcons.constEnd()) {
+        return it.value();
+    }
+    // The icon as the platform gives it, in its usual sizes, painted at
+    // 40%: transparent what was transparent, faint what was drawn.
+    const QIcon whole = iconFor(entry);
+    QIcon dimmed;
+    for (const int size : {16, 24, 32, 48, 64}) {
+        const QPixmap source = whole.pixmap(size, size);
+        const qreal ratio = source.devicePixelRatio();
+        QPixmap pixmap(int(size * ratio), int(size * ratio));
+        pixmap.setDevicePixelRatio(ratio);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        painter.setOpacity(kCutOpacity);
+        painter.drawPixmap(QPointF(0, 0), source);
+        dimmed.addPixmap(pixmap);
+    }
+    m_dimmedIcons.insert(key, dimmed);
+    return dimmed;
 }
 
 Qt::ItemFlags FileModel::flags(const QModelIndex &index) const
@@ -332,7 +384,10 @@ QVariant FileModel::data(const QModelIndex &index, int role) const
         return tip;
     }
     case Qt::DecorationRole:
-        return index.column() == NameColumn ? QVariant(iconFor(*entry)) : QVariant();
+        if (index.column() != NameColumn) {
+            return {};
+        }
+        return m_cut.contains(entry->path) ? QVariant(dimmedIconFor(*entry)) : QVariant(iconFor(*entry));
     case Qt::TextAlignmentRole:
         return index.column() == SizeColumn ? QVariant(Qt::AlignRight | Qt::AlignVCenter) : QVariant();
     case Qt::ForegroundRole:

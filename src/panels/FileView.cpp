@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QContextMenuEvent>
 #include <QDrag>
+#include <QDir>
 #include <QDragEnterEvent>
 #include <QDragLeaveEvent>
 #include <QDragMoveEvent>
@@ -43,17 +44,6 @@ constexpr Qt::CaseSensitivity kPathCase = Qt::CaseInsensitive;
 constexpr Qt::CaseSensitivity kPathCase = Qt::CaseSensitive;
 #endif
 
-bool samePath(const QString &a, const QString &b)
-{
-    return a.compare(b, kPathCase) == 0;
-}
-
-// Whether `path` is `folder` itself or lies inside it.
-bool isAtOrInside(const QString &path, const QString &folder)
-{
-    return samePath(path, folder) || path.startsWith(folder + QLatin1Char('/'), kPathCase);
-}
-
 QStringList localFiles(const QMimeData &mime)
 {
     QStringList paths;
@@ -70,7 +60,7 @@ QStringList localFiles(const QMimeData &mime)
 bool targetInsideDragged(const QStringList &paths, const QString &folder)
 {
     for (const QString &path : paths) {
-        if (isAtOrInside(folder, path)) {
+        if (FileView::isAtOrInside(folder, path)) {
             return true;
         }
     }
@@ -149,6 +139,23 @@ private:
 };
 
 }  // namespace
+
+bool FileView::samePath(const QString &a, const QString &b)
+{
+    return a.compare(b, kPathCase) == 0;
+}
+
+bool FileView::isAtOrInside(const QString &path, const QString &folder)
+{
+    const QString cleaned = QDir::cleanPath(folder);
+    return samePath(path, cleaned) || QDir::cleanPath(path).startsWith(cleaned + QLatin1Char('/'), kPathCase);
+}
+
+QString FileView::realPath(const QString &path)
+{
+    const QString canonical = QFileInfo(path).canonicalFilePath();
+    return canonical.isEmpty() ? QDir::cleanPath(path) : canonical;
+}
 
 FileView::FileView(QWidget *parent)
     : QTableView(parent)
@@ -519,6 +526,10 @@ void FileView::keyPressEvent(QKeyEvent *event)
             return;
         case Qt::Key_End:
             moveCursorTo(model()->rowCount() - 1);
+            return;
+        case Qt::Key_Escape:
+            // Above, Esc closed the quick search when it was open.
+            emit escapePressed();
             return;
         case Qt::Key_Menu: {
             // The context menu for the cursor row.

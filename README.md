@@ -80,6 +80,14 @@ The tools — Compare files, Multi-rename with its preview, Checksums:
 - `F8` or `Del` moves the selection to the Trash, after a confirmation. `Shift+Del` deletes it for good, also after a confirmation. The home folder, and everything above it up to the root of the volume, are never deleted.
 - When an operation is over, both panes show what is there now.
 
+### Copy, cut and paste
+
+- `Ctrl+C` copies the marked rows to the clipboard, or the row under the cursor when nothing is marked. `Ctrl+X` cuts them: their icons are dimmed until the cut is over. `Ctrl+V` pastes into the folder under the cursor when that folder is the only thing selected, otherwise into the folder shown.
+- The three keys act on the active pane, and only while the keyboard is in a file list. In a text field they edit text, as they do everywhere. The same commands are in the Edit menu (Cut, Copy, Paste), in the context menu of a file list, and *Paste* is a button in each pane's tool bar.
+- A Copy stays on the clipboard and can be pasted again and again, until something else is copied or cut. A Cut is over once it is pasted, whatever becomes of the move, and cannot be pasted a second time. `Esc` in a file list calls a cut off; a copy it leaves as it is.
+- Files copied in Finder or Explorer can be pasted in. A Copy made here can be pasted into Finder or Explorer as well. A Cut works inside the app only: no system agrees on what a cut file is.
+- A paste runs like `F5` and `F6`: on a worker thread, with the progress window, its *Stop* button and the choice of *Replace*, *Skip*, *Replace all*, *Skip all* or *Cancel* when something with that name is already there. A folder is never pasted into itself or into its own contents. What has vanished since it was copied, or is already in the folder, is left out, and a message says how many; when everything was left out, nothing runs.
+
 ### Looking at files
 
 - `F3` opens the item under the cursor in the built-in viewer, read-only. `F4` opens it in the editor, where `Ctrl+S` saves and closing with unsaved changes asks first. `Esc` closes both (the editor asks about changes first, as closing with the mouse does). `Tab` indents in the editor. Files are saved in the encoding they had (a file that isn't UTF-8 is taken byte for byte, so nothing is replaced), with the line endings they had. Text typed in an encoding that can't hold it turns the file into UTF-8, and the window says so. A file that is not text is not shown; a button opens it with its application instead.
@@ -132,6 +140,10 @@ The shortcuts act on the active pane. `Ctrl` below is the Command key on macOS. 
 | `F2`, `Shift`+`F6` | Rename the item under the cursor |
 | `F5` | Copy the selection to the other pane |
 | `F6` | Move the selection to the other pane |
+| `Ctrl`+`C` | Copy the marked rows, or the row under the cursor, to the clipboard. In a text field it copies text |
+| `Ctrl`+`X` | Cut them, for a later paste. In a text field it cuts text |
+| `Ctrl`+`V` | Paste into the folder under the cursor when it is the only thing selected, otherwise into the folder shown. In a text field it pastes text |
+| `Esc` | Call a cut off (a copy stays). While the quick search is open, it closes that first |
 | `F7` | New folder |
 | `Ctrl`+`N` | New file |
 | `F8`, `Del`, `Cmd`+`Del` (macOS), `Option`+`Del` (macOS) | Move the selection to the Trash, after asking |
@@ -241,7 +253,7 @@ To give a build to someone else, let Qt's tools put the libraries next to it: `m
 ctest --test-dir build --output-on-failure --timeout 120
 ```
 
-The tests run on Qt's offscreen platform, which CMake sets for them, so no window appears. There are sixteen test programs, for the file model, the file view, the file operations, the system hooks, the operation runner, the path bar, the pane, the main window, the viewer, the file search, multi-rename, the duplicate finder, checksums, file comparison, the dialogs and the command line.
+The tests run on Qt's offscreen platform, which CMake sets for them, so no window appears. There are seventeen test programs, for the file model, the file view, the file operations, the system hooks, the operation runner, the clipboard, the path bar, the pane, the main window, the viewer, the file search, multi-rename, the duplicate finder, checksums, file comparison, the dialogs and the command line.
 
 One test, `TestFileOps::trash`, is left out unless `RC_TEST_TRASH=1` is set, because it puts files into the real Trash (the Recycle Bin on Windows). CI sets it:
 

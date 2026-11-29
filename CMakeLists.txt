@@ -47,6 +47,8 @@ add_library(app_core STATIC
     src/panels/SelectGroupDialog.h
     src/panels/PathBar.cpp
     src/panels/PathBar.h
+    src/ops/Clipboard.cpp
+    src/ops/Clipboard.h
     src/ops/FileOps.cpp
     src/ops/FileOps.h
     src/ops/OperationRunner.cpp
@@ -139,7 +141,7 @@ set(CTEST_TEST_TIMEOUT 60)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     set(APP_TESTS filemodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer
-                  multirename duplicates checksum filesearch compare dialogs commandline)
+                  multirename duplicates checksum clipboard filesearch compare dialogs commandline)
     foreach(test IN LISTS APP_TESTS)
         add_executable(test_${test} tests/${test}.cpp)
         target_link_libraries(test_${test} PRIVATE app_core Qt6::Test)

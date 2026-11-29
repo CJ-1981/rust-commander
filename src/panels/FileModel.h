@@ -73,6 +73,10 @@ public:
     void setPath(const QString &path);
     void reload();
 
+    // The paths that were cut, to be moved by a paste: their icons are drawn
+    // dimmed wherever they are listed, until the paste is over.
+    void setCutPaths(const QStringList &paths);
+
     // Folder sizes, as "size · N items", for every folder in the listing that
     // has none yet. Computed on a worker thread.
     void requestFolderSizes();
@@ -109,6 +113,8 @@ private:
     void load(const QString &path);
     void setFolderSize(const QString &path, qint64 bytes, qint64 items);
     QIcon iconFor(const FileEntry &entry) const;
+    // The icon of the entry, drawn dimmed.
+    QIcon dimmedIconFor(const FileEntry &entry) const;
     qint64 folderSizeOf(const FileEntry &entry) const;
 
     QThreadPool m_pool;
@@ -132,4 +138,6 @@ private:
     QSet<QString> m_sizeRequests;                          // folders being measured
     mutable QFileIconProvider m_icons;
     mutable QHash<QString, QIcon> m_fileIcons;             // by suffix
+    mutable QHash<QString, QIcon> m_dimmedIcons;            // by suffix, for the rows that are cut
+    QSet<QString> m_cut;                                    // the paths that are cut
 };

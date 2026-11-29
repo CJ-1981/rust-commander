@@ -57,6 +57,15 @@ public:
 
     // Whether a drop of `mime` onto `targetFolder` would do something.
     static bool dropIsPossible(const QMimeData &mime, const QString &targetFolder);
+    // Whether two paths name the same item. Case matters, except on Windows.
+    static bool samePath(const QString &a, const QString &b);
+    // Whether `path` is `folder` itself or lies inside it.
+    static bool isAtOrInside(const QString &path, const QString &folder);
+    // The path of what `path` names, links followed: the same folder spelled
+    // through a link gives the same result. What is not there (a link whose
+    // target is gone, a vanished file) has no such path, and is given back
+    // cleaned.
+    static QString realPath(const QString &path);
 
     void paintEvent(QPaintEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
@@ -76,6 +85,8 @@ signals:
     void dragStarted();
     // The user worked in this view.
     void activated();
+    // Esc was pressed here with no quick search open.
+    void escapePressed();
 
 protected:
     void mousePressEvent(QMouseEvent *event) override;

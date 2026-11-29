@@ -9,6 +9,7 @@
 
 class QAction;
 class Dialogs;
+class FileClipboard;
 class FileModel;
 class FileProxyModel;
 class QFileSystemModel;
@@ -75,6 +76,9 @@ public:
     void setActions(const QList<Button> &buttons);
     // The window's actions for the context menu.
     void setMenuActions(const QList<QAction *> &actions);
+    // Fills `menu` with what the pane's context menu holds: its own two
+    // actions and the window's, with separators between the groups.
+    void fillContextMenu(QMenu *menu);
     // The button in this pane's row for one of the window's actions; null when there is none.
     QToolButton *buttonFor(const QAction *action) const;
     // The next tab round, the one before; closing the last one does nothing.
@@ -124,8 +128,23 @@ public:
     void showFilter();
     // The path bar as a field, with the whole path selected.
     void typePath();
-    // Copies or moves `paths` (or, when none are named, what is marked) to
-    // `targetFolder`.
+    // What Copy and Cut put aside for Paste; shared by the panes of a
+    // window. Without one, Copy, Cut and Paste do nothing.
+    void setFileClipboard(FileClipboard *clipboard);
+    // The window's clipboard, or none.
+    FileClipboard *fileClipboard() const { return m_clipboard; }
+    // Puts what is marked (or the row under the cursor) on the clipboard,
+    // to be copied or to be moved by a paste.
+    void copySelected();
+    void cutSelected();
+    // Brings what the clipboard holds into this pane: a copy is copied, a
+    // cut is moved.
+    void paste();
+    // Where a paste would land: the folder under the cursor when it is the
+    // only item selected, otherwise the folder shown.
+    QString pasteTarget() const;
+    // Whether Paste has something to bring.
+    bool canPaste() const;
     void copyTo(const QString &targetFolder, const QStringList &paths = QStringList());
     void moveTo(const QString &targetFolder, const QStringList &paths = QStringList());
     // To the other pane, which decides where that is.
@@ -191,6 +210,9 @@ private:
                  bool ask);
     void showContextMenu(const QPoint &position);
     void updateStatus();
+    // The clipboard changed: the rows that are cut are drawn as they now
+    // are, and the buttons say whether there is something to paste.
+    void clipboardChanged();
     // Whether the rows shown are those of the folder shown.
     bool showsTheFoldersRows() const;
 
@@ -219,6 +241,7 @@ private:
     QList<QAction *> m_actions;  // the window's, for the context menu
     QAction *m_openAction;
     QAction *m_terminalAction;
+    FileClipboard *m_clipboard = nullptr;
     QHash<QString, Selection> m_remembered;
     QString m_selectNext;  // what to select once the listing is there
     int m_lastCursorRow = -1;

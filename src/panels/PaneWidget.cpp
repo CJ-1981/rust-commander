@@ -7,6 +7,7 @@
 #include "app/Dialogs.h"
 #include "app/Icons.h"
 #include "app/Settings.h"
+#include "ops/Clipboard.h"
 #include "ops/FileOps.h"
 #include "ops/OperationRunner.h"
 #include "ops/Shell.h"
@@ -373,6 +374,12 @@ void PaneWidget::buildUi()
         }
     });
     connect(m_view, &FileView::upRequested, this, &PaneWidget::goUp);
+    // Esc in the list ends a cut; a copy is left for the next paste.
+    connect(m_view, &FileView::escapePressed, this, [this] {
+        if (m_clipboard && m_clipboard->isCut()) {
+            m_clipboard->clear();
+        }
+    });
     connect(m_view, &FileView::contextMenuRequested, this, &PaneWidget::showContextMenu);
     connect(m_view, &FileView::dropped, this, &PaneWidget::dropped);
     connect(m_view, &FileView::activated, this, [this] {
@@ -536,6 +543,28 @@ void PaneWidget::updateActions()
 void PaneWidget::setMenuActions(const QList<QAction *> &actions)
 {
     m_actions = actions;
+}
+
+void PaneWidget::setFileClipboard(FileClipboard *clipboard)
+{
+    if (m_clipboard) {
+        disconnect(m_clipboard, nullptr, this, nullptr);
+    }
+    m_clipboard = clipboard;
+    if (m_clipboard) {
+        connect(m_clipboard, &FileClipboard::changed, this, &PaneWidget::clipboardChanged);
+    }
+    clipboardChanged();
+}
+
+void PaneWidget::fillContextMenu(QMenu *menu)
+{
+    menu->addAction(m_openAction);
+    for (QAction *action : m_actions) {
+        menu->addAction(action);
+    }
+    menu->addSeparator();
+    menu->addAction(m_terminalAction);
 }
 
 void PaneWidget::nextTab()
@@ -1189,6 +1218,131 @@ void PaneWidget::moveToOtherPane()
     }
 }
 
+void PaneWidget::clipboardChanged()
+{
+    // The model is told which paths are cut; it knows nothing of the clipboard itself.
+    m_model->setCutPaths(m_clipboard && m_clipboard->isCut() ? m_clipboard->paths() : QStringList());
+    updateActions();
+}
+
+// The row under the cursor stands for the selection when nothing is marked,
+// as for the other commands.
+void PaneWidget::copySelected()
+{
+    QStringList paths = selectedPaths();
+    if (paths.isEmpty() && hasCursor()) {
+        paths = {cursorPath()};
+    }
+    if (!paths.isEmpty() && m_clipboard) {
+        m_clipboard->copy(paths);
+    }
+}
+
+void PaneWidget::cutSelected()
+{
+    QStringList paths = selectedPaths();
+    if (paths.isEmpty() && hasCursor()) {
+        paths = {cursorPath()};
+    }
+    if (!paths.isEmpty() && m_clipboard) {
+        m_clipboard->cut(paths);
+    }
+}
+
+QString PaneWidget::pasteTarget() const
+{
+    const QStringList selected = selectedPaths();
+    if (selected.size() == 1 && selected.first() == cursorPath()) {
+        const QModelIndex index = m_proxy->indexForPath(selected.first());
+        if (index.isValid() && index.data(FileModel::IsDirRole).toBool()) {
+            return selected.first();
+        }
+    }
+    return directory();
+}
+
+bool PaneWidget::canPaste() const
+{
+    return m_clipboard && m_clipboard->hasSomethingToPaste();
+}
+
+// @MX:WARN: every rule of a paste runs here, before anything is given to the runner
+// @MX:REASON: FileOps is not modified for this, and it stops the whole operation when one item is wrong; the order of the rules is that of plan.md §E.1
+void PaneWidget::paste()
+{
+    FileClipboard *clip = m_clipboard;
+    if (!clip) {
+        return;
+    }
+    const QStringList all = clip->pasteSources();
+    if (all.isEmpty()) {
+        return;
+    }
+    const QString target = QDir::cleanPath(pasteTarget());
+    if (target.isEmpty()) {
+        return;
+    }
+    const QString title = tr("Paste");
+
+    // What the paths name, links followed: the same folder can be spelled
+    // another way on the clipboard, as Finder spells /var.
+    const QString realTarget = FileView::realPath(target);
+
+    // A folder can't go into itself or into its own contents.
+    for (const QString &source : all) {
+        const QString realSource = FileView::realPath(source);
+        if (FileView::isAtOrInside(realTarget, realSource)) {
+            m_dialogs.tell(title, tr("%1 can't be pasted into itself.").arg(source));
+            return;
+        }
+    }
+
+    // What is gone is left out; a link is there as long as the link is.
+    QStringList there;
+    for (const QString &source : all) {
+        const QFileInfo info(source);
+        if (info.exists() || info.isSymLink()) {
+            there.append(source);
+        }
+    }
+    if (there.isEmpty()) {
+        m_dialogs.tell(title, all.size() == 1 ? tr("%1 isn't there any more.").arg(all.first())
+                                              : tr("None of the %1 items is there any more.").arg(all.size()));
+        // A cut that names nothing is over.
+        if (clip->isCut()) {
+            clip->clear();
+        }
+        return;
+    }
+
+    // What is in the folder already is left out.
+    QStringList kept;
+    for (const QString &source : there) {
+        const QString realFolder = FileView::realPath(QFileInfo(source).absolutePath());
+        if (!FileView::samePath(realFolder, realTarget)) {
+            kept.append(source);
+        }
+    }
+    if (kept.isEmpty()) {
+        m_dialogs.tell(title, all.size() == 1 ? tr("%1 is already in this folder.").arg(all.first())
+                                              : tr("The %1 items are already in this folder.").arg(all.size()));
+        return;
+    }
+    if (kept.size() != all.size()) {
+        m_dialogs.tell(title, tr("%1 of %2 items were left out.").arg(kept.size()).arg(all.size()));
+    }
+
+    // A cut is on its way from here: it cannot be pasted again, and it is
+    // over whatever the move comes to.
+    if (clip->isCut()) {
+        const int id = clip->cutId();
+        clip->takeCut();
+        m_runner.move(kept, target, [clip, id](const QString &) { clip->clearCut(id); });
+    } else {
+        m_runner.copy(kept, target);
+    }
+}
+
 void PaneWidget::dropped(const QList<QUrl> &urls, const QString &targetFolder,
                          Qt::DropAction action, bool ask)
 {
@@ -1232,12 +1386,7 @@ void PaneWidget::dropped(const QList<QUrl> &urls, const QString &targetFolder,
 void PaneWidget::showContextMenu(const QPoint &position)
 {
     QMenu menu(this);
-    menu.addAction(m_openAction);
-    for (QAction *action : m_actions) {
-        menu.addAction(action);
-    }
-    menu.addSeparator();
-    menu.addAction(m_terminalAction);
+    fillContextMenu(&menu);
     menu.exec(m_view->viewport()->mapToGlobal(position));
 }
 

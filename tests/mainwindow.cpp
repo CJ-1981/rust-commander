@@ -1,6 +1,9 @@
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QMimeData>
 #include <QDir>
 #include <QFileInfo>
 #include <QDialogButtonBox>
@@ -16,6 +19,7 @@
 #include <QPushButton>
 #include <QToolBar>
 #include <QToolButton>
+#include <QUrl>
 #include <QSplitter>
 #include <QTest>
 
@@ -28,6 +32,7 @@
 #include "app/MainWindow.h"
 #include "app/Settings.h"
 #include "app/Theme.h"
+#include "ops/Clipboard.h"
 #include "helpers.h"
 #include "panels/FileProxyModel.h"
 #include "panels/FileView.h"
@@ -45,6 +50,43 @@ void pressSequence(QWidget *window, const char *portable)
 {
     const QKeySequence seq{QLatin1String(portable)};
     QTest::keyClick(window, seq[0].key(), seq[0].keyboardModifiers());
+}
+
+// The test process is its own clipboard: nothing of the test before is to remain.
+void clearSystemClipboard()
+{
+    QGuiApplication::clipboard()->clear();
+}
+
+// The local-file URLs on the system clipboard.
+QList<QUrl> systemUrls()
+{
+    const QMimeData *mime = QGuiApplication::clipboard()->mimeData();
+    return mime ? mime->urls() : QList<QUrl>();
+}
+
+// Presses a key with Ctrl on `target`, where the focus is. In a field the key
+// is the field's own; on the file list it is a shortcut of the window.
+void pressIn(QWidget *target, const char *portable)
+{
+    const QKeySequence seq{QLatin1String(portable)};
+    QTest::keyClick(target, seq[0].key(), seq[0].keyboardModifiers());
+}
+
+// Types a text into `field`, takes it all with Ctrl+X, and puts it back with
+// Ctrl+V. The keys must edit the text and do nothing else: the focus stays in
+// the field.
+void cutAndPasteTheText(QLineEdit *field, const char *text)
+{
+    QCOMPARE(QApplication::focusWidget(), field);
+    QTest::keyClicks(field, text);
+    pressIn(field, "Ctrl+A");
+    pressIn(field, "Ctrl+C");
+    pressIn(field, "Ctrl+X");
+    QCOMPARE(field->text(), QString());
+    pressIn(field, "Ctrl+V");
+    QCOMPARE(field->text(), QLatin1String(text));
+    QCOMPARE(QApplication::focusWidget(), field);
 }
 
 struct Fixture {
@@ -149,6 +191,15 @@ private slots:
     void cancelInSelectGroupMarksNothing();
     void theFolderTreeSwitchShowsInBothPanes();
     void propertiesTellsWhatIsThere();
+
+    // ---- the clipboard: Copy, Cut and Paste ----
+    void withNothingToWorkOnCopyCutAndPasteAreDisabled();
+    void theEditMenuHoldsCutCopyAndPasteAndF5StaysTheOtherPane();
+    void noneOfCopyCutPasteAndF5HasAMenuRole();
+    void theContextMenuOffersCutCopyAndPaste();
+    void thePaneToolbarHasAPasteButtonAndTheKeyRowStaysAsItIs();
+    void ctrlCXAndVActOnTheActivePaneFromTheFileList();
+    void ctrlCXAndVEditTheTextOfAFieldAndPasteNoFiles();
 
 private:
     QTemporaryDir m_settings;
@@ -902,6 +953,264 @@ void TestMainWindow::reviewAFolderIsMadeOnlyInTheFolderShown()
     qInfo() << "made outside the folder shown:" << QFileInfo::exists(f.a + "/../escaped")
             << "| told:" << f.dialogs.told;
     QVERIFY2(!QFileInfo::exists(f.a + "/../escaped"), "a name with a path in it was accepted");
+}
+
+// ---------------------------------------------------------------------------
+// The clipboard: Copy, Cut and Paste.
+// ---------------------------------------------------------------------------
+
+// AC-009: Copy and Cut need something to work on in the active pane; Paste
+// needs something on the clipboard, whichever pane is active.
+void TestMainWindow::withNothingToWorkOnCopyCutAndPasteAreDisabled()
+{
+    QTemporaryDir emptyRoot;
+    makeFolder(emptyRoot.path() + "/empty");
+    Fixture f(emptyRoot.path() + "/empty");
+    QVERIFY(f.ready);
+    clearSystemClipboard();
+    QVERIFY(f.window->fileClipboard()->isEmpty());
+    const MainWindow::Actions &actions = f.window->actions();
+
+    QTest::mouseClick(f.right()->files()->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+    QCOMPARE(f.window->activePane(), f.right());
+    QTRY_VERIFY(!f.right()->hasWork());
+    QVERIFY(!actions.cut->isEnabled());
+    QVERIFY(!actions.copyToClipboard->isEnabled());
+    QVERIFY(!actions.paste->isEnabled());
+
+    // A Copy in the left pane: there is something to paste from now on.
+    f.click(f.left(), "one.txt");
+    f.left()->files()->clearSelection();  // the row under the cursor stands for the selection
+    QCOMPARE(f.window->activePane(), f.left());
+    QVERIFY(actions.cut->isEnabled());
+    QVERIFY(actions.copyToClipboard->isEnabled());
+    f.left()->copySelected();
+    QVERIFY(actions.paste->isEnabled());
+    QCOMPARE(f.window->fileClipboard()->paths(), QStringList({f.a + "/one.txt"}));
+
+    // Back in the empty pane: the other two have nothing to work on there.
+    QTest::mouseClick(f.right()->files()->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+    QCOMPARE(f.window->activePane(), f.right());
+    QTRY_VERIFY(!actions.cut->isEnabled());
+    QVERIFY(!actions.copyToClipboard->isEnabled());
+    QVERIFY(actions.paste->isEnabled());
+    clearSystemClipboard();
+}
+
+// AC-010: the Edit menu sits between File and Go and holds the three; F5 is
+// still the copy to the other pane, under its own tool tip.
+void TestMainWindow::theEditMenuHoldsCutCopyAndPasteAndF5StaysTheOtherPane()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const MainWindow::Actions &actions = f.window->actions();
+    QStringList titles;
+    for (QAction *menuAction : f.window->menuBar()->actions()) {
+        titles << menuAction->text();
+    }
+    QVERIFY(titles.size() >= 3);
+    QCOMPARE(titles.mid(0, 3), QStringList({"&File", "&Edit", "&Go"}));
+
+    QMenu *edit = f.window->menuBar()->actions().at(1)->menu();
+    QVERIFY(edit);
+    QCOMPARE(edit->title(), QStringLiteral("&Edit"));
+    QCOMPARE(edit->actions(), QList<QAction *>({actions.cut, actions.copyToClipboard, actions.paste}));
+
+    QCOMPARE(actions.copy->text(), QStringLiteral("Copy"));
+    QCOMPARE(actions.copy->shortcut(), QKeySequence(QStringLiteral("F5")));
+    QCOMPARE(actions.copyToClipboard->text(), QStringLiteral("Copy"));
+    QCOMPARE(actions.copyToClipboard->shortcut(), QKeySequence(QStringLiteral("Ctrl+C")));
+    QVERIFY(actions.copy->toolTip().contains(QStringLiteral("other pane")));
+    QVERIFY(actions.copyToClipboard->toolTip().contains(QStringLiteral("clipboard")));
+    QVERIFY(actions.copyToClipboard->toolTip().contains(QStringLiteral("Ctrl+C")));
+}
+
+// AC-018: Qt's text heuristic would give "Cut", "Copy" and "Paste" the system
+// menu roles, and the macOS menu bar would merge or hide them, and take the
+// F5 action out of the File menu; none of the four is to have a role.
+void TestMainWindow::noneOfCopyCutPasteAndF5HasAMenuRole()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const MainWindow::Actions &actions = f.window->actions();
+    for (QAction *action : {actions.cut, actions.copyToClipboard, actions.paste, actions.copy}) {
+        QVERIFY2(action, "the action is not made");
+        QCOMPARE(action->menuRole(), QAction::NoRole);
+    }
+}
+
+// AC-011: the context menu of a file list offers Cut, Copy and Paste, in
+// that order.
+void TestMainWindow::theContextMenuOffersCutCopyAndPaste()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const MainWindow::Actions &actions = f.window->actions();
+    QMenu menu;
+    f.left()->fillContextMenu(&menu);
+    const QList<QAction *> offered = menu.actions();
+    const int cut = offered.indexOf(actions.cut);
+    QVERIFY(cut >= 0);
+    QCOMPARE(offered.indexOf(actions.copyToClipboard), cut + 1);
+    QCOMPARE(offered.indexOf(actions.paste), cut + 2);
+}
+
+// AC-012: each pane has a Paste button that follows the clipboard; the
+// function keys along the bottom are as they were.
+void TestMainWindow::thePaneToolbarHasAPasteButtonAndTheKeyRowStaysAsItIs()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    clearSystemClipboard();
+    QAction *paste = f.window->actions().paste;
+    QToolButton *left = f.left()->buttonFor(paste);
+    QToolButton *right = f.right()->buttonFor(paste);
+    QVERIFY(left);
+    QVERIFY(right);
+    QVERIFY(left != right);
+    QVERIFY(!left->isEnabled());
+    QVERIFY(!right->isEnabled());
+
+    f.click(f.left(), "one.txt");
+    f.left()->copySelected();
+    QTRY_VERIFY(left->isEnabled());
+    QTRY_VERIFY(right->isEnabled());
+
+    QWidget *keyRow = f.window->findChild<QWidget *>("keyRow");
+    QVERIFY(keyRow);
+    // Its own buttons, not those inside the command line at its end.
+    const QList<QToolButton *> buttons =
+            keyRow->findChildren<QToolButton *>(QString(), Qt::FindDirectChildrenOnly);
+    QCOMPARE(buttons.size(), 8);
+    for (QToolButton *button : buttons) {
+        QVERIFY2(!button->text().contains(QStringLiteral("Paste")), qPrintable(button->text()));
+    }
+    clearSystemClipboard();
+}
+
+// AC-013: Ctrl+C, Ctrl+X and Ctrl+V pressed on a file list copy, cut and
+// paste the rows of the pane that is active.
+void TestMainWindow::ctrlCXAndVActOnTheActivePaneFromTheFileList()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    clearSystemClipboard();
+    FileClipboard *clip = f.window->fileClipboard();
+    QVERIFY(clip->isEmpty());
+
+    // Nothing marked: the row under the cursor.
+    f.click(f.left(), "one.txt");
+    f.left()->files()->clearSelection();
+    QCOMPARE(QApplication::focusWidget(), f.left()->files());
+    pressIn(f.left()->files(), "Ctrl+C");
+    QCOMPARE(clip->paths(), QStringList({f.a + "/one.txt"}));
+    QVERIFY(!clip->isCut());
+
+    // Into the other pane.
+    f.click(f.right(), "note.txt");
+    QCOMPARE(QApplication::focusWidget(), f.right()->files());
+    pressIn(f.right()->files(), "Ctrl+V");
+    QTRY_VERIFY(QFileInfo::exists(f.b + "/one.txt"));
+    QVERIFY(QFileInfo::exists(f.a + "/one.txt"));
+
+    // A cut there, moved here.
+    f.right()->files()->clearSelection();
+    QCOMPARE(f.right()->cursorPath(), f.b + "/note.txt");
+    pressIn(f.right()->files(), "Ctrl+X");
+    QCOMPARE(clip->paths(), QStringList({f.b + "/note.txt"}));
+    QVERIFY(clip->isCut());
+    f.click(f.left(), "one.txt");
+    QCOMPARE(QApplication::focusWidget(), f.left()->files());
+    pressIn(f.left()->files(), "Ctrl+V");
+    QTRY_VERIFY(QFileInfo::exists(f.a + "/note.txt"));
+    QTRY_VERIFY(!QFileInfo::exists(f.b + "/note.txt"));
+    QTRY_VERIFY(clip->isEmpty());
+    clearSystemClipboard();
+}
+
+// AC-014: in a field the keys edit the text. No file is copied or moved, and
+// the clipboard of the app stays empty.
+void TestMainWindow::ctrlCXAndVEditTheTextOfAFieldAndPasteNoFiles()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    clearSystemClipboard();
+    FileClipboard *clip = f.window->fileClipboard();
+    QVERIFY(clip->isEmpty());
+    QVERIFY(!f.window->actions().paste->isEnabled());
+
+    // The filter.
+    f.left()->showFilter();
+    cutAndPasteTheText(f.left()->filterField(), "ab");
+    f.left()->filterField()->clear();
+    QVERIFY(clip->isEmpty());
+    QVERIFY(systemUrls().isEmpty());
+
+    // The command line.
+    f.window->actions().commandLine->trigger();
+    CommandLine *line = f.window->findChild<CommandLine *>();
+    QVERIFY(line);
+    QTRY_COMPARE(QApplication::focusWidget(), line);
+    cutAndPasteTheText(line, "cd");
+    line->clear();
+    QTest::keyClick(line, Qt::Key_Escape);
+    QVERIFY(clip->isEmpty());
+    QVERIFY(systemUrls().isEmpty());
+
+    // The field of the path.
+    f.click(f.left(), "one.txt");
+    f.left()->files()->clearSelection();
+    f.left()->typePath();
+    QLineEdit *pathField = nullptr;
+    for (QLineEdit *field : f.left()->findChildren<QLineEdit *>()) {
+        if (field != f.left()->filterField()) {
+            pathField = field;
+        }
+    }
+    QVERIFY(pathField);
+    cutAndPasteTheText(pathField, "xy");
+    QTest::keyClick(pathField, Qt::Key_Escape);
+    QVERIFY(clip->isEmpty());
+    QVERIFY(systemUrls().isEmpty());
+    QCOMPARE(f.left()->directory(), f.a);
+
+    // The editor, a window of its own.
+    QTest::keyClick(f.window.get(), Qt::Key_F4);
+    QList<ViewerWindow *> viewers = f.viewersFor(f.a + "/one.txt");
+    QCOMPARE(viewers.size(), 1);
+    QPointer<ViewerWindow> viewer = viewers.first();
+    QPlainTextEdit *editor = viewer->editor();
+    QVERIFY(!editor->isReadOnly());
+    QVERIFY(QTest::qWaitForWindowActive(viewer));
+    editor->setFocus();
+    QTRY_COMPARE(QApplication::focusWidget(), editor);
+    QTest::keyClicks(editor, "xy");
+    const QString text = editor->toPlainText();
+    pressIn(editor, "Ctrl+A");
+    pressIn(editor, "Ctrl+C");
+    pressIn(editor, "Ctrl+X");
+    QCOMPARE(editor->toPlainText(), QString());
+    pressIn(editor, "Ctrl+V");
+    QCOMPARE(editor->toPlainText(), text);
+    QCOMPARE(QApplication::focusWidget(), editor);
+    QVERIFY(clip->isEmpty());
+    QVERIFY(systemUrls().isEmpty());
+
+    // The keys go with the file under the cursor of the active pane: the
+    // left pane, where the click was.
+    QCOMPARE(f.window->activePane(), f.left());
+    QVERIFY(f.left()->hasWork());
+    editor->document()->setModified(false);  // nothing is to be saved
+    QTest::keyClick(viewer, Qt::Key_Escape);
+    QTRY_VERIFY(viewer.isNull());
+
+    QVERIFY(clip->isEmpty());
+    QVERIFY(systemUrls().isEmpty());
+    QCOMPARE(QDir(f.b).entryList(QDir::AllEntries | QDir::NoDotAndDotDot), QStringList({"note.txt"}));
+    const QStringList listed = names(*f.left()->files()->model());  // folders first, as listed
+    QCOMPARE(listed, QStringList({"sub", "one.txt", "two.txt"}));
+    QVERIFY(QFileInfo::exists(f.a + "/one.txt"));
+    clearSystemClipboard();
 }
 
 QTEST_MAIN(TestMainWindow)

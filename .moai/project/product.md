@@ -32,6 +32,7 @@ Rust Commander is a keyboard-driven, dual-pane file manager in the spirit of Tot
 - Folder tree beside the file list (optional), favourites (hotlist), volumes menu, home, and path bar with completion.
 - Copy and move between panes or to any folder, with overwrite prompts (Skip / Overwrite, with "all" variants) and progress that can be stopped.
 - Rename, multi-rename, create folder, create file, move to Trash, permanent delete (with protection of the home folder and everything above it).
+- Clipboard: Ctrl+C copies and Ctrl+X cuts the marked items (or the row under the cursor), Ctrl+V pastes into the folder under the cursor or the folder shown; a copy is shared with Finder or Explorer through the system clipboard, a cut is app-internal (`FileClipboard`, `src/ops/Clipboard.{h,cpp}`).
 - Marking: rubber-band selection, mark/unmark, select / unselect group by wildcard, select all.
 - Quick search, live filter, optional hidden-file display, optional folder sizes, folder listings refreshed automatically when another program changes the folder.
 
@@ -51,6 +52,7 @@ Rust Commander is a keyboard-driven, dual-pane file manager in the spirit of Tot
 
 ### Appearance and command line
 - Nine colour schemes in `src/app/Theme.cpp`: `default`, `default-dark`, `solarized-light`, `solarized-dark`, `monokai`, `gruvbox-dark`, `dracula`, `nord`, `one-dark`; light / dark / follow-system mode; text scaling.
+- An Edit menu with Cut, Copy and Paste (the clipboard commands above); the context menu of a file list and a Paste button in each pane's tool bar offer the same.
 - A command line inside the window (`src/app/CommandLine`) with history.
 
 ### Update and packaging
@@ -65,7 +67,8 @@ Rust Commander is a keyboard-driven, dual-pane file manager in the spirit of Tot
 4. **Verify a download** — compute a checksum and compare against a published `.sha256` / `.md5` file.
 5. **Find where a string occurs** — search file contents by regex across a folder tree, open a hit in the editor.
 6. **Compare two config files** — open them in Compare and read the line diff.
-7. **Headless look check** — `rust-commander --render shot.png --theme dark --path <folder>` to render the main window to a PNG without showing it.
+7. **Copy files between any two folders** — copy in one tab, paste in another, or to and from Finder or Explorer.
+8. **Headless look check** — `rust-commander --render shot.png --theme dark --path <folder>` to render the main window to a PNG without showing it.
 
 ## Roadmap
 
