@@ -77,6 +77,10 @@ jobs:
           # Lets TestFileOps::trash run, which puts files into the Trash.
           RC_TEST_TRASH: '1'
 
+      - name: Install NSIS
+        if: runner.os == 'Windows'
+        run: choco install nsis -y --no-progress
+
       - name: Package
         env:
           VERSION: ${{ steps.version.outputs.version }}
