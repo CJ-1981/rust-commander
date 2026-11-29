@@ -16,7 +16,7 @@
 | Packaging | `macdeployqt` + `codesign` + `hdiutil` (macOS); `windeployqt` + NSIS (Windows) | CI only |
 | CI | GitHub Actions | `.github/workflows/ci.yml` |
 
-Version: **0.3.0** (`project(rust-commander VERSION 0.3.0)` — the single source; the app and the macOS `Info.plist` take it from there). Licence: MIT (`LICENSE`). Qt is used as dynamic libraries under LGPL v3 (`resources/licenses/`); Lucide icons under ISC (`resources/icons/LICENSE.lucide`).
+Version: **0.3.1** (`project(rust-commander VERSION 0.3.1)` — the single source; the app and the macOS `Info.plist` take it from there). Licence: MIT (`LICENSE`). Qt is used as dynamic libraries under LGPL v3 (`resources/licenses/`); Lucide icons under ISC (`resources/icons/LICENSE.lucide`).
 
 ## Framework Choices and Rationale
 

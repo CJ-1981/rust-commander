@@ -5,7 +5,7 @@
 | Item | Value |
 |---|---|
 | Name | Rust Commander (executable and CMake project `rust-commander`) |
-| Version | 0.3.0 (`CMakeLists.txt`, `resources/Info.plist`) |
+| Version | 0.3.1 (written once, in `CMakeLists.txt`; the bundle plist takes it from there) |
 | Kind | Desktop GUI application (Qt Widgets, C++20) |
 | Platforms | macOS 13.0+ (universal arm64 + x86_64), Windows x64 |
 | Licence | MIT (`LICENSE`); Qt 6 under LGPL v3; Lucide icons under ISC |
