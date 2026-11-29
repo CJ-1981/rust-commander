@@ -219,11 +219,45 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          stage="dist/dmg-stage/rust-commander-$VERSION"
-          mkdir -p "$stage"
-          cp -R "build/bin/rust-commander.app" "$stage/"
-          hdiutil create -volname "Rust Commander $VERSION" -srcfolder "dist/dmg-stage" \
-            -ov -format UDZO "dist/rust-commander-$VERSION-macos.dmg"
+          # A window to drag the app from, into Applications: the app and an
+          # Applications shortcut at the top level of the image. The image is
+          # made from a read-write copy, so the window layout can be saved
+          # into it before it is compressed.
+          dmg="dist/rust-commander-$VERSION-macos.dmg"
+          rm -rf dist/dmg && mkdir -p dist/dmg
+          cp -R build/bin/rust-commander.app dist/dmg/
+          ln -s /Applications dist/dmg/Applications
+          rw="dist/rust-commander-rw.dmg"
+          volume="Rust Commander $VERSION"
+          hdiutil create -volname "$volume" -srcfolder dist/dmg \
+            -ov -format UDRW "$rw"
+          hdiutil attach "$rw" -readwrite -noverify -noautoopen -quiet
+          sleep 1
+          osascript <<EOF
+          tell application "Finder"
+            tell disk "Rust Commander $VERSION"
+              open
+              set current view of container window to icon view
+              set toolbar visible of container window to false
+              set statusbar visible of container window to false
+              set the bounds of container window to {100, 100, 640, 360}
+              set icon size of icon view options of container window to 96
+              set position of item "rust-commander.app" of container window to {150, 150}
+              set position of item "Applications" of container window to {490, 150}
+              close
+            end tell
+          end tell
+          EOF
+          sleep 2
+          sync
+          device="$(diskutil list | grep -F "$volume" | awk '{print $NF}' | head -1)"
+          hdiutil detach "$device" -quiet
+          hdiutil convert "$rw" -format UDZO -imagekey zlib-level=9 -ov -o "$dmg"
+          rm -f "$rw"
+          # What the image holds, for the log.
+          hdiutil attach "$dmg" -readonly -nobrowse -mountpoint /tmp/rc-verify -quiet
+          ls -la /tmp/rc-verify
+          hdiutil detach /tmp/rc-verify -quiet
 
       - name: Upload the package
         uses: actions/upload-artifact@v4
