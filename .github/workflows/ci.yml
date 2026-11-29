@@ -353,7 +353,9 @@ jobs:
           Copy-Item -Path (Join-Path $runtime.FullName "*.dll") -Destination $stage
           Compress-Archive -Path $stage -DestinationPath "dist/rust-commander-$env:VERSION-windows.zip" -Force
 
-          # The installer, from the same staged files.
+          # The installer, from the same staged files. NSIS is installed on
+          # the runner but not on its PATH.
+          $env:PATH = "C:\Program Files (x86)\NSIS;" + $env:PATH
           makensis /DVERSION=$env:VERSION /DSTAGE=$stage /DSETUP=dist/rust-commander-$env:VERSION-windows-setup.exe installer/windows.nsi
           if ($LASTEXITCODE -ne 0) {
             throw "makensis failed with exit code $LASTEXITCODE."
