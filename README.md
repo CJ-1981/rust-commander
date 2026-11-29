@@ -71,7 +71,7 @@ The File menu gathers the tools. Each works on the folder shown and the selectio
 
 ### Around it
 
-- A light theme, a dark theme, or whichever the system uses (View → Theme); the last one follows the system when it changes, and an explicit choice takes the window frame — the title bar — with it.
+- A theme from the View → Theme menu: the light and the dark of the system, or a famous scheme of its own — Solarized Light, Solarized Dark, Monokai, Gruvbox Dark, Dracula, Nord and One Dark. *Like the system* follows the system when it changes; an explicit choice takes the window frame — the title bar — with it. The same menu hangs off the theme button in each pane's tool bar.
 - The size of the text: `Ctrl+wheel` over the app zooms in and out, View has *Bigger text* (`Ctrl+Alt+=`), *Smaller text* (`Ctrl+Alt+-`) and *Normal size*, and the choice is remembered.
 - Favorites (Go → Favorites; `Ctrl+D` adds the folder shown) and the volumes of the computer (Go → Volumes).
 - A terminal in the folder shown: `Ctrl+Alt+T` or the *Terminal* button. On Windows it starts Windows Terminal when that is installed, and Command Prompt otherwise.
