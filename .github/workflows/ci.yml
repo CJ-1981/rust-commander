@@ -352,13 +352,21 @@ jobs:
           }
           Copy-Item -Path (Join-Path $runtime.FullName "*.dll") -Destination $stage
           Compress-Archive -Path $stage -DestinationPath "dist/rust-commander-$env:VERSION-windows.zip" -Force
+
+          # The installer, from the same staged files.
+          makensis /DVERSION=$env:VERSION /DSTAGE=$stage installer\windows.nsi
+          if ($LASTEXITCODE -ne 0) {
+            throw "makensis failed with exit code $LASTEXITCODE."
+          }
           Get-ChildItem $stage | Format-Table Name, Length
 
       - name: Upload the package
         uses: actions/upload-artifact@v4
         with:
           name: rust-commander-${{ steps.version.outputs.version }}-windows
-          path: dist/rust-commander-${{ steps.version.outputs.version }}-windows.zip
+          path: |
+            dist/rust-commander-${{ steps.version.outputs.version }}-windows.zip
+            dist/rust-commander-${{ steps.version.outputs.version }}-windows-setup.exe
           if-no-files-found: error
 
   # Only a pushed tag of the form v<version> makes a release. Nothing is
