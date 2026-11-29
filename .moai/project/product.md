@@ -78,6 +78,6 @@ The following are **candidate** follow-up ideas collected during project documen
 4. **Remove the unconditional `qWarning() << "PROBE selectGroup"`** in `src/app/MainWindow.cpp` (`selectGroup`), which prints on every Select group.
 5. **Pinned, reproducible toolchain** — CMake presets with the Qt version pinned (as CI does with `RC_QT_VERSION`); add `clang-format` and `clang-tidy` configuration.
 6. **Linux** — either a Linux build and CI job, or an explicit "not supported" statement in the README.
-7. **Version bump procedure** — the version is written in three places (`CMakeLists.txt`, `CFBundleVersion` and `CFBundleShortVersionString` in `resources/Info.plist`); derive the plist values from CMake or document the procedure.
+7. **Version bump procedure** — done: the version is written once, in `project(... VERSION ...)` of `CMakeLists.txt`; `APP_VERSION` and the macOS `Info.plist` (`CFBundleVersion`, `CFBundleShortVersionString`, via `${MACOSX_BUNDLE_*}` placeholders) both derive from it. CI reads it from the same call.
 8. **Windows hard-link identity in DuplicateFinder** — the duplicate scan uses Unix `stat` identity to tell hard links apart; review the Windows behaviour.
 9. **README refresh** — done in the working tree (uncommitted at the time of writing): the branch description, the test count (sixteen programs) and the CI artifacts (DMG and NSIS installer alongside the two zips) now match the code, and the untrue "checks at startup" sentence is gone.

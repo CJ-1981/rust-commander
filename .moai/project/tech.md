@@ -16,7 +16,7 @@
 | Packaging | `macdeployqt` + `codesign` + `hdiutil` (macOS); `windeployqt` + NSIS (Windows) | CI only |
 | CI | GitHub Actions | `.github/workflows/ci.yml` |
 
-Version: **0.3.0** (`project(rust-commander VERSION 0.3.0)`; also in `resources/Info.plist`). Licence: MIT (`LICENSE`). Qt is used as dynamic libraries under LGPL v3 (`resources/licenses/`); Lucide icons under ISC (`resources/icons/LICENSE.lucide`).
+Version: **0.3.0** (`project(rust-commander VERSION 0.3.0)` — the single source; the app and the macOS `Info.plist` take it from there). Licence: MIT (`LICENSE`). Qt is used as dynamic libraries under LGPL v3 (`resources/licenses/`); Lucide icons under ISC (`resources/icons/LICENSE.lucide`).
 
 ## Framework Choices and Rationale
 
@@ -105,7 +105,7 @@ No install rules; packaging happens in `.github/workflows/ci.yml`:
 | Path | Purpose |
 |---|---|
 | `CMakeLists.txt` | All build definition: `app_core`, `rust-commander`, macOS bundle/icon, tests |
-| `resources/Info.plist` | macOS bundle metadata (id `io.github.CJ-1981.rust-commander`, version 0.3.0, `LSMinimumSystemVersion` 13.0) |
+| `resources/Info.plist` | macOS bundle metadata (id `io.github.CJ-1981.rust-commander`, `LSMinimumSystemVersion` 13.0; the two version keys are `${MACOSX_BUNDLE_*}` placeholders filled from the project version) |
 | `resources/resources.qrc` | Embedded icons and licence texts |
 | `.github/workflows/ci.yml` | Build, test, package, release |
 | `installer/windows.nsi` | Windows installer script |

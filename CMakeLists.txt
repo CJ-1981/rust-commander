@@ -124,6 +124,8 @@ if(APPLE)
 
     set_target_properties(rust-commander PROPERTIES
         MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/resources/Info.plist")
     target_sources(rust-commander PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/AppIcon.icns")
     set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/AppIcon.icns" PROPERTIES
