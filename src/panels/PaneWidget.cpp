@@ -20,6 +20,7 @@
 #include <QFileSystemModel>
 #include <QFileSystemWatcher>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
@@ -213,14 +214,19 @@ void PaneWidget::buildUi()
     m_tree->setObjectName("folderTree");
     m_tree->setHeaderHidden(true);
     m_tree->setFocusPolicy(Qt::NoFocus);  // the keys belong to the file list
-    for (int column = 1; column <= 3; ++column) {
-        m_tree->hideColumn(column);
-    }
     m_treeModel = new QFileSystemModel(m_tree);
     m_treeModel->setRootPath(QDir::rootPath());
     m_treeModel->setFilter(QDir::AllDirs | QDir::NoDotAndDotDot
                            | (Settings::showHidden() ? QDir::Hidden : QDir::Filters()));
     m_tree->setModel(m_treeModel);
+    // Names only: the size, type and date columns are of no use in a tree
+    // this narrow, and the name takes the whole width. Hidden after the
+    // model is set — before it, the columns come back.
+    for (int column = 1; column < m_treeModel->columnCount(); ++column) {
+        m_tree->hideColumn(column);
+    }
+    m_tree->header()->setStretchLastSection(false);
+    m_tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     // Without a root index the tree shows the model's pseudo-root and the
     // drives instead of the contents of the disk.
     m_tree->setRootIndex(m_treeModel->index(QDir::rootPath()));
