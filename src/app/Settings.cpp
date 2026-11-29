@@ -38,16 +38,6 @@ void Settings::setShowHidden(bool show)
     values().setValue("files/showHidden", show);
 }
 
-bool Settings::folderSizes()
-{
-    return values().value("files/folderSizes", false).toBool();
-}
-
-void Settings::setFolderSizes(bool compute)
-{
-    values().setValue("files/folderSizes", compute);
-}
-
 QStringList Settings::commandHistory()
 {
     return values().value("cmdline/history").toStringList();

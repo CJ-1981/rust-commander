@@ -31,9 +31,6 @@ public:
 
     static bool showHidden();
     static void setShowHidden(bool show);
-    // Whether the folders in the listing have their sizes computed.
-    static bool folderSizes();
-    static void setFolderSizes(bool compute);
     // What was run from the command line, oldest first.
     static QStringList commandHistory();
     static void setCommandHistory(const QStringList &history);

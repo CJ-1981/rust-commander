@@ -106,7 +106,6 @@ PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *paren
     , m_mark(new QWidget)
     , m_watcher(new QFileSystemWatcher(this))
     , m_changeTimer(new QTimer(this))
-    , m_folderSizes(Settings::folderSizes())
     , m_folderTree(Settings::folderTree())
     , m_themeMenu(themeMenu)
 {
@@ -1049,7 +1048,6 @@ void PaneWidget::syncTree(const QString &folder)
 void PaneWidget::setShowsFolderSizes(bool show)
 {
     m_folderSizes = show;
-    Settings::setFolderSizes(show);
     if (m_folderSizes) {
         m_model->requestFolderSizes();
     }
