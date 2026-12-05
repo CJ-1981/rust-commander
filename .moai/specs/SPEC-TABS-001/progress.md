@@ -9,11 +9,13 @@
 - **Tier:** M — the roadmap's own sizing and the owner's decision at
   the plan review. **The file count is over the Tier L line** (the table
   of `spec-workflow.md`: L is more than 15 files): `plan.md` §L lists
-  sixteen files, seventeen with `README.md`. The line count is not
+  eighteen files, nineteen with `README.md` (fifteen in `plan.md` §L
+  proper and three test files). The line count is not
   (about 450 source lines against L's 1000). Two drafts of these
-  documents said "fourteen files" and then "Tier M by the rule"; both
-  counted a `{h,cpp}` pair as one file. Plan audit 1 (D1) counted them
-  apart; the owner keeps M as a recorded choice, and is told so.
+  documents said "fourteen files" and then "Tier M by the rule", and a
+  third said sixteen: all three counted a `{h,cpp}` pair as one file
+  (plan audit 1, D1) or left the test files out (audit 2, N-1). The
+  owner keeps M as a recorded choice, and is told so.
 - **Route:** A (main-direct, late-branch). Nothing created at plan time.
 - **Mode:** tdd (RED -> GREEN -> REFACTOR, requirement by requirement).
 - **Interview:** skipped. Clarity 8/10 — the brief names the behaviours
@@ -75,8 +77,9 @@
   before the audit, all the orchestrator's own: (1) the plan review's
   tier question told the owner that three milestones and ten files make
   a Tier L; the table says L is more than 15 files, and this SPEC has
-  fourteen — it is Tier M by the rule, so the owner's "keep M" and the
-  table agree; (2) the draft's plan named 0.75 as the pass mark; Tier M
+  eighteen, so the owner's "keep M" is a choice against the file count,
+  not in agreement with the table (the Tier bullet above says so);
+  (2) the draft's plan named 0.75 as the pass mark; Tier M
   is **0.80**; (3) a Tier M SPEC carries **at most 16 acceptance
   criteria** — the draft had one per test, 23; they were grouped into
   sixteen over the same 21 tests, and no test was dropped.
@@ -88,7 +91,8 @@
   in this session), so it is independent of the author but not the
   catalog's own auditor.
   - **D1 (major) — the file count.** Applied: plan, progress, `spec.md`
-    HISTORY say sixteen files and that the count is over the L line.
+    HISTORY say eighteen files and that the count is over the L line
+    (audit 2, N-1 found sixteen written there first).
   - **D2 (major) — the baseline "cannot be reproduced".** **Rebutted,
     not applied.** The auditor counted test functions and found
     `test_fileview` at 16; QtTest's `Totals` also counts
@@ -117,3 +121,15 @@
     `spec.md` (D1 in HISTORY, D3), `6bb686e` only `plan.md` and
     `research.md` (D1, D5-D8, D9), and the third
     `acceptance.md` and this file (D2's rebut, D4).
+- **Plan audit, iteration 2** (`.moai/reports/plan-audit/`\
+  `SPEC-TABS-001-review-2.md`, at HEAD `b0cee6e`, delta-scoped):
+  **FAIL**, 0.94. **D2 withdrawn** by the auditor: the three binaries
+  print `initTestCase()` and `cleanupTestCase()` as PASS lines, and the
+  measured 44 / 42 / 18 are right. D4-D9 and J-5 resolved. Three left,
+  applied afterwards and not re-audited at the time of this line:
+  - **N-1** — the documents said sixteen files; it is eighteen,
+    nineteen with `README.md`.
+  - **N-2** — a bullet of this file still said, in the present tense,
+    that the SPEC "has fourteen" and "is Tier M by the rule". Rewritten.
+  - **N-3** — `spec.md` §F had the four sub-headings as prose; now each
+    has `-` bullets, the house form.

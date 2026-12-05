@@ -21,7 +21,7 @@ tags: "tabs, panes, drag-drop, settings, ui"
 | Date | Author | Change |
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase) |
-| 2026-12-05 | MoAI (orchestrator) | 0.2.0: the owner approved the plan at the plan review — Tier M kept, a lock pins to one folder (§B of the plan), all seven requirements with the probe first; `acceptance.md` (sixteen criteria, the Tier M ceiling, over 21 tests) and `spec-compact.md` written; Tier M is the owner's decision (the list is 16 files, 17 with `README.md`, over the table's 15-file line; about 450 lines); plan audit 1: FAIL at 0.94 on three defects, see `progress.md` |
+| 2026-12-05 | MoAI (orchestrator) | 0.2.0: the owner approved the plan at the plan review — Tier M kept, a lock pins to one folder (§B of the plan), all seven requirements with the probe first; `acceptance.md` (sixteen criteria, the Tier M ceiling, over 21 tests) and `spec-compact.md` written; Tier M is the owner's decision (the list is 18 files, 19 with `README.md`, over the table's 15-file line; about 450 lines); plan audit 1: FAIL at 0.94 on three defects, see `progress.md` |
 
 ## §A Overview
 
@@ -274,26 +274,28 @@ still allowed.
 
 ### Out of Scope — workspaces
 
-A workspace stores folder and name (`SPEC-WORK-001`), not the ticks.
-Applying one replaces the tab set and the rebuilt tabs are plain.
+- The ticks in a saved workspace: a workspace stores folder and name
+  (`SPEC-WORK-001`), not locked or kept.
 
 ### Out of Scope — the restart
 
-The closed list lives in memory and is gone after a restart. Tab names
-at a restart are `SPEC-SESS-001`, which sets the stored shape the two
-ticks follow.
+- The closed list after a restart: it lives in memory.
+- Tab names at a restart: `SPEC-SESS-001`, which sets the stored shape
+  the two ticks follow.
 
 ### Out of Scope — more drop targets
 
-Drops on the empty part of the bar or the "+" button (a new tab with
-that folder); dropping files on a tab of the same pane as a move between
-tabs; spring-loaded folders; a copy-or-move label on the drag
-(`roadmap.md`, "Drag and drop").
+- Drops on the empty part of the bar or the "+" button (a new tab with
+  that folder).
+- Dropping files on a tab of the same pane as a move between tabs.
+- Spring-loaded folders, and a copy-or-move label on the drag
+  (`roadmap.md`, "Drag and drop").
 
 ### Out of Scope — windows and settings
 
-Dragging a tab out of the window into a new window; tearing a pane off;
-a setting for the hover time; a colour for a locked tab.
+- Dragging a tab out of the window into a new window; tearing a pane
+  off.
+- A setting for the hover time; a colour for a locked tab.
 
 ## §G References
 

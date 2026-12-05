@@ -3,7 +3,8 @@
 Tier M by the owner's decision at the plan review (2026-12-05), and the
 roadmap's own sizing. **The file count is over the Tier L line**: the
 table of `spec-workflow.md` makes L "more than 15 files", and §L lists
-sixteen files, seventeen with `README.md`. The lines are not: about 450
+eighteen files, nineteen with `README.md` (fifteen in §L proper and
+three test files). The lines are not: about 450
 source lines and 500 test lines, against L's 1000. Two drafts of this
 paragraph counted a `{h,cpp}` pair as one file and said fourteen; plan
 audit 1 (D1) counted them apart. Tier M stands as the owner's recorded
