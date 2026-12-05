@@ -1196,6 +1196,8 @@ void PaneWidget::setShowsThumbnails(bool show)
     }
     m_view->setShowsPreviews(show);
     updateActions();
+    // The window's actions read the switch: the Tiles key is gated on it.
+    emit stateChanged();
 }
 
 void PaneWidget::toggleThumbnails()
@@ -1213,6 +1215,8 @@ void PaneWidget::setShowsTiles(bool show)
     m_tiles = show;
     m_view->setLook(show ? Look::Tiles : Look::Details);
     updateActions();
+    // The window's Tiles action carries the check mark of the active pane.
+    emit stateChanged();
 }
 
 void PaneWidget::toggleTiles()

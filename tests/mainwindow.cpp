@@ -218,6 +218,7 @@ private slots:
 
     // ---- the tile view (SPEC-THUMB-001, M5) ----
     void theTileEdgeIsRemembered();
+    void ctrl1SwapsTheActivePaneAndTheViewMenuHoldsTiles();
 
     // ---- added by the reviewer; each asserts what a user would expect ----
     void reviewDeleteInAFieldEditsTheText();
@@ -1498,6 +1499,68 @@ void TestMainWindow::theTileEdgeIsRemembered()
     f.click(f.right(), "note.txt");
     QCOMPARE(f.right()->files()->look(), Look::Details);
     QVERIFY(!f.window->actions().tiles->isEnabled());
+}
+
+// The key and the menu entry of the tile view, pressed and read the way the
+// owner uses them (the hand test behind this): Ctrl+1 swaps the active pane
+// between the detailed list and the tiles while the thumbnails switch is on,
+// is inert while it is off, and the View menu holds the Tiles entry beside
+// the folder sizes and the folder tree, checked with the pane that is active.
+void TestMainWindow::ctrl1SwapsTheActivePaneAndTheViewMenuHoldsTiles()
+{
+    QTemporaryDir cacheRoot;
+    ThumbnailStore::setSharedRoot(cacheRoot.path());
+    Fixture f;
+    QVERIFY(f.ready);
+    QCOMPARE(f.window->activePane(), f.left());
+    QCOMPARE(QApplication::focusWidget(), f.left()->files());
+
+    // The View menu holds the tile view, next to its neighbour switches.
+    QMenu *viewMenu = nullptr;
+    for (QAction *menuAction : f.window->menuBar()->actions()) {
+        if (menuAction->text().contains(QStringLiteral("View"))) {
+            viewMenu = menuAction->menu();
+        }
+    }
+    QVERIFY(viewMenu);
+    QVERIFY2(viewMenu->actions().contains(f.window->actions().tiles),
+             "the View menu holds no Tiles entry");
+    QVERIFY(viewMenu->actions().contains(f.window->actions().folderSizes));
+    QVERIFY(viewMenu->actions().contains(f.window->actions().folderTree));
+
+    // While the switch is off the key is inert: the press changes no look.
+    QVERIFY(!f.window->actions().tiles->isEnabled());
+    pressSequence(f.window.get(), "Ctrl+1");
+    QVERIFY(!f.left()->showsTiles());
+    QCOMPARE(f.left()->files()->look(), Look::Details);
+
+    // The switch on through the pane's own button, as a user does: the
+    // actions follow the pane at once, and the press of Ctrl+1 now swaps the
+    // look of the pane that is active, and back.
+    QToolButton *thumbnails = f.left()->buttonFor(f.window->actions().thumbnails);
+    QVERIFY(thumbnails);
+    thumbnails->click();
+    QVERIFY(f.left()->showsThumbnails());
+    QVERIFY(f.window->actions().tiles->isEnabled());
+    QCOMPARE(QApplication::focusWidget(), f.left()->files());
+    pressSequence(f.window.get(), "Ctrl+1");
+    QVERIFY(f.left()->showsTiles());
+    QVERIFY(f.window->actions().tiles->isChecked());
+    pressSequence(f.window.get(), "Ctrl+1");
+    QVERIFY(!f.left()->showsTiles());
+    QVERIFY(!f.window->actions().tiles->isChecked());
+
+    // The other pane only: the active right pane swaps, the left keeps its
+    // look, and the menu's check mark follows the pane that is active.
+    f.click(f.right(), "note.txt");
+    QVERIFY(!f.window->actions().tiles->isChecked());
+    f.right()->setShowsThumbnails(true);
+    pressSequence(f.window.get(), "Ctrl+1");
+    QVERIFY(f.right()->showsTiles());
+    QVERIFY(f.window->actions().tiles->isChecked());
+    QVERIFY(!f.left()->showsTiles());
+    pressSequence(f.window.get(), "Ctrl+1");
+    QVERIFY(!f.right()->showsTiles());
 }
 
 QTEST_MAIN(TestMainWindow)

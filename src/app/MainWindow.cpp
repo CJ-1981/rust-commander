@@ -529,6 +529,7 @@ void MainWindow::createMenus()
     view->addAction(a.hidden);
     view->addAction(a.folderSizes);
     view->addAction(a.folderTree);
+    view->addAction(a.tiles);
     view->addSeparator();
     view->addAction(a.newTab);
     view->addAction(a.nextTab);

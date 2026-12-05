@@ -1069,21 +1069,84 @@ these pictures belongs to the review (acceptance.md §D.4).
   recorded; `Theme` is not modifiable per plan §J). Unseeded the setting
   reads "default" and the behaviour is byte-for-byte as it was.
 - **`theTileEdgeIsRemembered` drives the real `a.tiles` action with
-  `trigger()` rather than a QTest key press**: a QTest press of Ctrl+1
-  does not reach the action inside a `QMainWindow` on this machine
-  (offscreen, Qt 6.10.3) — probed at length (the key's ShortcutOverride
-  is delivered to the window and ignored, the action enabled, its
-  shortcut exactly `Ctrl+1`, and the same press of the same key through
-  the same wiring **fires** in `test_panewidget`'s plain `QWidget`
-  window). The pane test therefore carries the real key behaviour of
-  AC-014 and the inert half of AC-012; the platform's own key handling
-  on macOS hardware stays R-7's hand check (acceptance.md §D.4). The
-  action's enabled gate — the substance of the inert behaviour in the
-  window — is asserted through `trigger()`, which a disabled action
-  ignores.
+  `trigger()` rather than a QTest key press**: at the time, a QTest
+  press of Ctrl+1 did not reach the action inside the `QMainWindow`
+  (offscreen, Qt 6.10.3) and was read as a platform limitation, the
+  key behaviour of AC-014 and the inert half of AC-012 being left to
+  `test_panewidget`'s plain `QWidget` window. **That reading was
+  wrong**: the owner later found by hand in the real app that Cmd+1
+  does nothing and the View menu holds no Tiles entry. The cause was
+  in this window, not in the platform: `a.tiles` was made with the
+  shortcut but handed to no widget, menu or tool bar (its
+  `associatedObjects()` empty — probed against the same press setup,
+  where the sibling `folderSizes` with `Ctrl+L` in the View menu and a
+  plain `addAction`-ed action both **fire**), so its `WindowShortcut`
+  never resolved; and `refreshActions()` — the only place that gates
+  the action on the pane's thumbnails switch — never ran after the
+  switch flipped, because `PaneWidget::setShowsThumbnails` and
+  `setShowsTiles` emitted no `stateChanged`. Corrected in the
+  run-phase follow-up (see §E.2.1 below): the action now stands in the
+  View menu beside the folder sizes and the folder tree, the two
+  setters emit `stateChanged`, and the new window slot
+  `ctrl1SwapsTheActivePaneAndTheViewMenuHoldsTiles` presses the real
+  key. The `trigger()`-driven assertions here stay; what remains a
+  hand check is the hardware Cmd+1 through the native menu bar
+  (acceptance.md §D.4, R-7).
 - `ThumbnailProvider::idle()` and `PaneWidget::thumbnailsProvider()` are
   two small const accessors beyond the §E/§H sketches, the only window
   the `--tiles` wait has on "nothing in flight".
+
+### E.2.1 Run-phase follow-up — the Ctrl+1 defect the owner found by hand — DONE
+
+On top of M7 (`745cccf`). The owner's hand test of the real app on
+macOS reported: the Thumbnails toolbar button works, but Cmd+1 does
+nothing, and the dropdown menu holds no Tiles entry.
+
+**Cause (two parts, both in the run phase's M5 wiring).**
+
+1. `a.tiles` was created with the `Ctrl+1` shortcut but added to
+   nothing — no menu, no button row, no widget (it is not in
+   `createMenus`' View menu, not in the button-row list, and outside
+   the cut/copy/paste `addAction` loop). A `WindowShortcut` action
+   resolves its key through the widgets it is associated with; with
+   `associatedObjects()` empty the key never resolves. Reproduced
+   offscreen: the press of Ctrl+1 (the file's own `pressSequence`,
+   which presses exactly the modifiers the sequence carries) does
+   nothing while the same press fires for the sibling `folderSizes`
+   (`Ctrl+L`, in the View menu) and for a plain `addAction`-ed action
+   in the same window, same focus, same enabled action.
+2. The enabled gate — `refreshActions()`, the only place that sets
+   `a.tiles` enabled/checked from the active pane — never ran when the
+   switch flipped: `PaneWidget::setShowsThumbnails` and
+   `setShowsTiles` emitted no `stateChanged`, and the Thumbnails
+   button's path (the pane's own button action) does not reach
+   `MainWindow::refreshActions` either. So even a wired key would have
+   found the action disabled after the owner turned the switch on by
+   the button. (`theTileEdgeIsRemembered` only ever saw the action
+   enabled because its row click moved the cursor and a cursor change
+   emits `stateChanged` — by luck, not by wiring.)
+
+**Fix.** `MainWindow::createMenus` puts `a.tiles` in the View menu
+right after the folder tree (its neighbour switches);
+`PaneWidget::setShowsThumbnails` and `setShowsTiles` emit
+`stateChanged` at their end, so the window's actions follow the switch
+and the look immediately, from every path that flips them. The gating
+is untouched: the key acts on the active pane only and stays inert
+while the switch is off (the action stays disabled). Ctrl+wheel
+hardware behaviour is untouched.
+
+**Test.** `test_mainwindow`
+`ctrl1SwapsTheActivePaneAndTheViewMenuHoldsTiles` (RED before the
+fix — the menu assertion failed first, and the probe runs showed the
+press not firing on an enabled, orphaned action), GREEN after: the
+View menu holds the Tiles entry beside the folder sizes and the
+folder tree; the press is inert while the switch is off; after the
+button turns the switch on it swaps the active pane to Tiles and back;
+the other pane only swaps when it is the active one and the menu's
+check mark follows it. `test_panewidget`'s `ctrl1SwapsListAndTiles`
+(unmoved) still passes; the suites: `test_mainwindow` 43 passed (was
+42), `test_panewidget` 44 passed, ctest `100% tests passed, 0 tests
+failed out of 19`, exit 0.
 
 ### M6 — CI and delivery (REQ-022; AC-022) — DONE, the CI half awaits its run
 
@@ -1300,15 +1363,20 @@ test_totals_final:
   test_imageviewer: "7 passed, 0 failed, 0 skipped"
   test_fileview: "25 passed, 0 failed, 0 skipped"     # 25 slots incl. fixtures
   test_panewidget: "44 passed, 0 failed, 0 skipped"   # 42 slots incl. fixtures
-  test_mainwindow: "42 passed, 0 failed, 0 skipped"   # 40 slots incl. fixtures
+  test_mainwindow: "42 passed, 0 failed, 0 skipped"   # 40 slots incl. fixtures;
+                           # 43 after the E.2.1 follow-up (+1, the Ctrl+1
+                           # window test; the other totals unchanged there)
   test_viewer: "11 passed, 0 failed, 0 skipped"
   ctest: "100% tests passed, 0 tests failed out of 19"  # exit 0
 hand_checks_for_the_review:          # acceptance.md §D.4, R-7
   - the on-screen look beyond the --tiles render pictures
     (/tmp/moai-thumb-run/renders/tiles-{48,128,256}-{light,dark}.png)
-  - real Ctrl+1 / Ctrl+wheel on macOS hardware (the offscreen QTest press
-    of Ctrl+1 does not reach the action inside a QMainWindow; the plain
-    QWidget pane test carries the key behaviour)
+  - real Ctrl+wheel on macOS hardware, and the hardware Cmd+1 through
+    the native menu bar: the key itself is pinned offscreen since the
+    E.2.1 follow-up (the earlier "the press does not reach the action"
+    reading was the orphaned action defect, corrected there), but what
+    a real Command press does against the native menu bar of macOS is
+    still only checkable by hand
   - the WebP/TIFF listing of a CI bundle (AC-022) and the install form
     (modules: 'qtimageformats' beside archives:)
 sync_phase_notes: >
