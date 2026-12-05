@@ -50,7 +50,6 @@ work sits in the main checkout.
   partial: the WebP and TIFF plugins could not be listed locally); the
   hand checks named in its `progress.md` (`Ctrl+1` and `Ctrl+wheel` on a
   real Mac, the on-screen look).
-| SPEC-COLS-001 | sync (merge pending) | 2026-12-05 | WT-cols-columns | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-cols-001`, cut from `main` at `320b4c5`. Tier S (the owner's choice), plan audit PASS at 1.0. The row was closed by mistake in `f65e0a2`, which also set the SPEC's status to implemented: nothing of this SPEC is on `main`. Restored here, status back to the run's. Run complete, run review PASS at 89, documentation synced on the branch (`fe3ab06`, which contains `main`); the merge waits, by the owner's order, until `SPEC-TABS-001` has merged. Started before `SPEC-THUMB-001` merged, by the owner's choice: both change `FileView.{h,cpp}` and `tests/fileview.cpp`, so the second to merge resolves that conflict. The brief's premise that the list is built on `QFileSystemModel` is wrong: the list is the custom `FileModel` |
 | SPEC-UNDO-001 | run | 2026-12-05 | WT-undo-history | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-undo-001`, cut from `main` after `SPEC-OPS-001` and `SPEC-CLASH-001` were merged. Planned as `SPEC-UNDO-001` (Tier L), plan audit PASS at 0.87 on iteration 2; the owner started the run on the plan without a review round |
 
 ## State when this was written
@@ -87,7 +86,7 @@ comments, iCloud sync of connections, the license).
 | Window and panels | Two panes, command line, function-key row, divider that snaps, swap, clickable path, restored layout | — | Sidebar, stacked or single-panel layout, layout presets, hide or customize tool bars, status line (counts, selection size, free space), recent folders, drop onto a path button |
 | Tabs | Remembered, renamed, dragged into order; locked to a folder, kept open, a tab menu, close others, reopen a closed tab, files dropped on a tab, a drag held over a tab, a tab dragged to the other pane (`SPEC-TABS-001`) | — | (none open; a lock icon that can be clicked and a drag image for a tab were named in review) |
 | Getting around | Back, forward, up with the same selection; typed path with completion; auto-refresh | — | Single-click open, move to the nearest existing folder when one disappears, cloud badges, Download Now and Free Up Space |
-| Views and sorting | Four columns, sort by column, live filter, folder sizes, nine colour schemes, text size | Tile view with thumbnails, tile zoom | Date created, kind, extension, tags and other columns; choose and reorder columns; in-list tree; column view; pin to top; flat view; find big files; natural sort and folders-first as settings; empty-folder message; fonts; custom theme |
+| Views and sorting | Six columns (name, size, type, date modified, created, extension), sort by column, a per-pane column chooser, names without their extension (`SPEC-COLS-001`), live filter, folder sizes, nine colour schemes, text size | Tile view with thumbnails, tile zoom | Tags and other columns; column view; pin to top; flat view; find big files; natural sort and folders-first as settings; empty-folder message; fonts; custom theme |
 | Previews | Text viewer | Image viewer with fit and zoom, more image formats | Quick Look, a preview in the other pane, a preview pane, hover preview, folder preview, hex viewer, slideshow |
 | Working with files | Copy, cut, paste, F5 and F6, new folder and file, trash, delete for good, checksums, duplicates, multi-rename, compare, keyboard marking, Keep both and Rename on a clash, Merge or Replace when a folder meets a folder of the same name | Copy path and name | Undo, Duplicate, Move To and Copy To with recent folders, new folder with selection, paste text as a file, hide or unhide, permissions, Put Back, folder tree as text, Open With several files |
 | Copying | Operations window with Stop, Pause, Pause all and Resume, the waiting jobs listed and each one cancellable, speed and time left, a window that can be closed while the work goes on, jobs queued one at a time | — | Speed graph, instant same-disk copies |
@@ -246,8 +245,8 @@ column — already done for the Tabs row.
 
 Run on 2026-12-05 as `SPEC-COLS-001` (Tier S, the owner's choice
 against the M estimate), plan audit PASS at 1.0, run review PASS at 89.
-The run is complete and the documentation is synced on the branch
-`WT-cols-columns`; the merge into `main` waits, by the owner's order, until `SPEC-TABS-001` has merged (its branch `WT-tab-menus` also adds to `tests/mainwindow.cpp` and `tests/fileview.cpp`). The "Check
+Merged into `main` on 2026-12-05 at `7e5cc5d`, after `SPEC-TABS-001` as
+the owner ordered; status completed. The "Check
 first" below was answered: the list is the custom `FileModel`, not
 `QFileSystemModel`, and the existing Type column is the kind column,
 so the SPEC adds Created and Extension only.
@@ -456,12 +455,14 @@ column.
   run is in progress and nothing of it is on `main`. (An earlier line
   here said it was merged: wrong, from `f65e0a2`, which took a branch
   with no commits yet for a merged one.)
-- `COLS-001` is planned as `SPEC-COLS-001` (`WT-cols-columns`). It was
-  cut down to the Created and Extension columns (Tier S); choosing and
-  reordering the other columns is still open. The list is the custom
-  `FileModel`, not `QFileSystemModel`. Its run is in progress and nothing
-  of it is on `main`. (An earlier line here said it was merged: wrong,
-  from `f65e0a2`.)
+- `COLS-001` is planned, run and merged as `SPEC-COLS-001`
+  (`WT-cols-columns`, Tier S, merged into `main` at `7e5cc5d` on
+  2026-12-05). Nothing was cut: it adds the Created and Extension columns,
+  the per-pane column chooser (which columns, in which order) and names
+  shown without their extension. The Type column stands for "kind". The
+  list is the custom `FileModel`, not `QFileSystemModel`. (An earlier line
+  here said choosing and reordering was still open: wrong, and so was the
+  `f65e0a2` note that it was merged before anything was run.)
 - `OPS-001` is planned and merged as `SPEC-OPS-001` (pause and resume only,
   Tier S, `completed`); the queue, speed and time left of its brief were
   split into `SPEC-OPS-002` (`WT-ops-window`, Tier M, status `planned`).

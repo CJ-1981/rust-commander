@@ -354,3 +354,16 @@ current ones.
 - audit_report: .moai/reports/plan-audit/SPEC-COLS-001-review-3.md
 - audit_at: 2026-12-05T12:13:17Z
 - auditor_version: plan-auditor (a general-purpose agent standing in)
+
+- Merge (2026-12-05): by the owner's order the branch waited for
+  `SPEC-TABS-001`; after it merged (`efb7a99`), `main` was merged into the
+  branch (`f8fafd7`). Three keep-both conflicts, resolved by hand: the
+  column accessors beside the tab-flag accessors in `Settings.{h,cpp}`, and
+  the `src/panels` table in `structure.md`. Measured after that merge, in the
+  worktree and again on `main`: the suite 18 of 18; `test_fileview`
+  `Totals: 25 passed`, `test_mainwindow` `Totals: 58 passed`, `test_filemodel`
+  `13 passed`, `test_panewidget` `66 passed` (the rises over §E.4 are
+  TABS-001's tests). Merged into `main` at `7e5cc5d`; nothing pushed.
+- sync_complete_at: 2026-12-05
+- sync_status: completed
+- merged_commit: 7e5cc5d
