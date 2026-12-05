@@ -35,6 +35,7 @@ work sits in the main checkout.
 | SPEC-SESS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; a follow-up to SPEC-WORK-001 asked for by the owner after trying it: tab names survive a restart. Planned in `WT-work-spaces`'s worktree, on top of the workspaces code |
 | UNDO-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. Its dependencies `SPEC-OPS-001` and `SPEC-CLASH-001` are still being run in their worktrees, so the plan reads their branches |
 | TABS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. The first roadmap item without a SPEC or a row when the session started |
+| COLS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. The first roadmap item without a SPEC or a row when the session started (after TABS-001, which already had a row) |
 
 ## State when this was written
 
