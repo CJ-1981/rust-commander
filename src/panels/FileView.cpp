@@ -15,6 +15,7 @@
 #include <QHeaderView>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
@@ -70,12 +71,14 @@ bool targetInsideDragged(const QStringList &paths, const QString &folder)
 class FileDelegate : public QStyledItemDelegate {
 public:
     // `cursorColor` tells which color to outline a row with; an invalid
-    // color means no outline.
+    // color means no outline. `hideExtensions` is the pane's display choice.
     FileDelegate(QObject *parent, std::function<QColor(int)> cursorColor,
-                 std::function<QRect(const QModelIndex &)> rowRect)
+                 std::function<QRect(const QModelIndex &)> rowRect,
+                 std::function<bool()> hideExtensions)
         : QStyledItemDelegate(parent)
         , m_cursorColor(std::move(cursorColor))
         , m_rowRect(std::move(rowRect))
+        , m_hideExtensions(std::move(hideExtensions))
     {
     }
 
@@ -84,10 +87,22 @@ public:
     {
         QStyleOptionViewItem opt = option;
         initStyleOption(&opt, index);
+        // @MX:WARN: [SPEC-COLS-001] what the model hands out stays the full
+        // name; only what is painted may be cut.
+        // @MX:REASON: the quick search and Select group read DisplayRole, and
+        // opening, renaming and copying read the record — trimming anything
+        // but the painted text would break them all.
         // Only names keep their end in view when they don't fit; for a type
         // such as "Portable Document Format" the start matters more.
         if (index.column() != FileModel::NameColumn) {
             opt.textElideMode = Qt::ElideRight;
+        } else if (m_hideExtensions() && !index.data(FileModel::IsDirRole).toBool()) {
+            // Names without their extension, while the pane says so; a name
+            // without an extension, and a folder's dotted name, stay whole.
+            const QString extension = fileExtension(opt.text);
+            if (!extension.isEmpty()) {
+                opt.text.chop(extension.size() + 1);
+            }
         }
         const QWidget *widget = opt.widget;
         const QStyle *style = widget ? widget->style() : QApplication::style();
@@ -136,6 +151,7 @@ public:
 private:
     std::function<QColor(int)> m_cursorColor;
     std::function<QRect(const QModelIndex &)> m_rowRect;
+    std::function<bool()> m_hideExtensions;
 };
 
 }  // namespace
@@ -186,7 +202,8 @@ FileView::FileView(QWidget *parent)
                                          return currentIndex().row() == row ? Theme::accent()
                                                                             : QColor();
                                      },
-                                     [this](const QModelIndex &index) { return rowRect(index); }));
+                                     [this](const QModelIndex &index) { return rowRect(index); },
+                                     [this] { return m_hideExtensions; }));
 }
 
 void FileView::setFileModel(FileProxyModel *model)
@@ -211,6 +228,15 @@ void FileView::setFileModel(FileProxyModel *model)
     // down.
     header->setSortIndicator(FileModel::NameColumn, Qt::AscendingOrder);
     setSortingEnabled(true);
+    // The column chooser lives on the header; the menu is built fresh when
+    // the user asks for it. The tests ask the builder directly and never run
+    // a menu.
+    header->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(header, &QHeaderView::customContextMenuRequested, this,
+            [this](const QPoint &position) {
+                QMenu *menu = buildHeaderMenu(position);
+                menu->exec(horizontalHeader()->mapToGlobal(position));
+            });
     updateColumns();
 }
 
@@ -256,6 +282,91 @@ void FileView::setHideExtensions(bool hide)
     m_hideExtensions = hide;
     viewport()->update();
     emit columnsChanged();
+}
+
+QMenu *FileView::buildHeaderMenu(const QPoint &headerPosition)
+{
+    QHeaderView *header = horizontalHeader();
+    const int openedAt = header->logicalIndexAt(headerPosition);
+
+    auto *menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+
+    // One checkable entry per column other than Name; a check is the pane's
+    // choice, so the Name column, which nobody may hide, has no entry.
+    for (int column = FileModel::NameColumn + 1; column < FileModel::ColumnCount; ++column) {
+        QAction *action = menu->addAction(model()->headerData(column, Qt::Horizontal).toString());
+        action->setCheckable(true);
+        action->setChecked(m_chosenColumns.contains(fileColumnIds().at(column)));
+        connect(action, &QAction::toggled, this,
+                [this, column](bool chosen) { setColumnChosen(column, chosen); });
+    }
+
+    // The order, one place at a time, for the column the menu was opened on;
+    // Name stays first, so the first move left is the edge.
+    QAction *left = menu->addAction(tr("Move left"));
+    left->setEnabled(openedAt > FileModel::NameColumn && header->visualIndex(openedAt) > 1);
+    connect(left, &QAction::triggered, this, [this, openedAt] { moveColumn(openedAt, -1); });
+    QAction *right = menu->addAction(tr("Move right"));
+    right->setEnabled(openedAt > FileModel::NameColumn
+                      && header->visualIndex(openedAt) < FileModel::ColumnCount - 1);
+    connect(right, &QAction::triggered, this, [this, openedAt] { moveColumn(openedAt, +1); });
+
+    menu->addSeparator();
+    QAction *hide = menu->addAction(tr("Hide extensions"));
+    hide->setCheckable(true);
+    hide->setChecked(m_hideExtensions);
+    connect(hide, &QAction::toggled, this, &FileView::setHideExtensions);
+    return menu;
+}
+
+void FileView::setColumnChosen(int column, bool chosen)
+{
+    const QString id = fileColumnIds().at(column);
+    if (chosen == m_chosenColumns.contains(id)) {
+        return;
+    }
+    if (chosen) {
+        m_chosenColumns.append(id);
+    } else {
+        m_chosenColumns.removeAll(id);
+    }
+    syncChosenToHeader();
+    updateColumns();
+    emit columnsChanged();
+}
+
+void FileView::moveColumn(int column, int places)
+{
+    QHeaderView *header = horizontalHeader();
+    const int visual = header->visualIndex(column);
+    const int target = visual + places;
+    if (column <= FileModel::NameColumn || target <= FileModel::NameColumn
+        || target >= FileModel::ColumnCount) {
+        return;
+    }
+    header->moveSection(visual, target);
+    syncChosenToHeader();
+    updateColumns();
+    emit columnsChanged();
+}
+
+void FileView::syncChosenToHeader()
+{
+    QHeaderView *header = horizontalHeader();
+    const QStringList chosen = m_chosenColumns;
+    QStringList ordered;
+    ordered.reserve(chosen.size());
+    for (const QString &id : chosen) {
+        const int place = header->visualIndex(fileColumnFromId(id));
+        int at = 0;
+        while (at < ordered.size()
+               && header->visualIndex(fileColumnFromId(ordered.at(at))) < place) {
+            ++at;
+        }
+        ordered.insert(at, id);
+    }
+    m_chosenColumns = ordered;
 }
 
 QStringList FileView::selectedPaths() const

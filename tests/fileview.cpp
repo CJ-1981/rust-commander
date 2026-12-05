@@ -1,11 +1,17 @@
+#include <QCommonStyle>
 #include <QDragEnterEvent>
 #include <QDragLeaveEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
+#include <QHeaderView>
+#include <QIdentityProxyModel>
 #include <QLocale>
+#include <QMenu>
 #include <QMimeData>
+#include <QPainter>
 #include <QPixmap>
 #include <QSignalSpy>
+#include <QStyleOptionViewItem>
 #include <QTest>
 #include <QUrl>
 
@@ -104,6 +110,18 @@ struct Fixture {
     bool listed = false;
 };
 
+// Exposes the header-menu builder, the seam the column tests use: they ask
+// for the menu and trigger its actions, nothing ever runs it.
+class ColumnView : public FileView {
+public:
+    using FileView::FileView;
+
+    QMenu *headerMenu(const QPoint &headerPosition)
+    {
+        return buildHeaderMenu(headerPosition);
+    }
+};
+
 // A folder laid out for the column tests: two plain folders and one whose
 // name carries a dot, then the files written one by one with a breath
 // between them, so their birth times follow the order of the list below.
@@ -146,7 +164,7 @@ struct ColumnsFixture {
     QString dir;
     FileModel model;
     FileProxyModel proxy;
-    FileView view;
+    ColumnView view;
     bool created = false;
     bool listed = false;
 };
@@ -206,6 +224,106 @@ QStringList fileNames(const QList<QUrl> &urls)
     return names;
 }
 
+// Serves the cells of its source without their icons. The trim is about the
+// text; painting the file icons pulls in the platform's own icon machinery,
+// which a synthetic paint on an image has no business calling.
+class TextOnlyModel : public QIdentityProxyModel {
+public:
+    using QIdentityProxyModel::QIdentityProxyModel;
+
+    QVariant data(const QModelIndex &index, int role) const override
+    {
+        if (role == Qt::DecorationRole) {
+            return {};
+        }
+        return QIdentityProxyModel::data(index, role);
+    }
+};
+
+// A style that hands every painted cell's text to the test: what the pane
+// really draws, not what the model hands out. QCommonStyle draws the rest and
+// owns nothing — a QProxyStyle would take ownership of the style handed to
+// setBaseStyle and delete it with us, the application style included.
+class CellTextCaptureStyle : public QCommonStyle {
+public:
+    // Mutable: the capture happens inside the const paint path.
+    mutable QList<QPair<QModelIndex, QString>> cells;
+
+    void drawControl(ControlElement element, const QStyleOption *option, QPainter *painter,
+                     const QWidget *widget) const override
+    {
+        if (element == CE_ItemViewItem) {
+            if (const auto *item = qstyleoption_cast<const QStyleOptionViewItem *>(option)) {
+                cells.append({item->index, item->text});
+            }
+        }
+        QCommonStyle::drawControl(element, option, painter, widget);
+    }
+};
+
+// Paints one cell of `view` through the view's own delegate and returns the
+// text the delegate hands to the style: what the pane would really draw, not
+// what the model hands out. The capture style rides on a plain carrier
+// widget; the view's own style is never touched.
+QString paintedCell(FileView &view, const QModelIndex &index)
+{
+    TextOnlyModel textOnly;
+    textOnly.setSourceModel(view.model());
+    const QModelIndex cell = textOnly.index(index.row(), index.column());
+
+    CellTextCaptureStyle capture;
+    QWidget carrier;
+    carrier.setStyle(&capture);
+    QImage canvas(400, 24, QImage::Format_ARGB32);
+    canvas.fill(Qt::white);
+    QPainter painter(&canvas);
+    QStyleOptionViewItem opt;
+    opt.widget = &carrier;
+    opt.rect = QRect(0, 0, 400, 24);
+    opt.font = view.font();
+    opt.fontMetrics = QFontMetrics(view.font());
+    opt.palette = view.palette();
+    view.itemDelegate()->paint(&painter, opt, cell);
+    painter.end();
+    for (const auto &painted : capture.cells) {
+        if (painted.first == cell) {
+            return painted.second;
+        }
+    }
+    return QStringLiteral("<not painted>");
+}
+
+// A folder with a file that has an extension, a dot-file, and a folder whose
+// name carries a dot: the trim must tell the three apart.
+struct TrimFixture {
+    TrimFixture()
+        : dir(root.path())
+    {
+        created = writeFile(dir + "/report.txt", "r") && writeFile(dir + "/.gitignore", "g")
+                  && makeFolder(dir + "/pack.zip");
+        proxy.setShowHidden(true);  // .gitignore is one of the cases
+        proxy.setSourceModel(&model);
+        view.setFileModel(&proxy);
+        model.setPath(dir);
+        listed = created && waitListed(model);
+
+        view.resize(660, 470);
+        view.show();
+        listed = QTest::qWaitForWindowExposed(&view) && listed;
+        QTest::qWait(20);
+    }
+
+    int rowOf(const QString &name) const { return rowOfName(proxy, name); }
+
+    QTemporaryDir root;
+    QString dir;
+    FileModel model;
+    FileProxyModel proxy;
+    FileView view;
+    bool created = false;
+    bool listed = false;
+};
+
 }  // namespace
 
 class TestFileView : public QObject {
@@ -233,6 +351,9 @@ private slots:
     void theNewColumnsSortThroughTheProxy();
     void theCreatedColumnShowsTheBirthTimes();
     void theExtensionColumnAnswersToTheName();
+    void hiddenExtensionsKeepQuickSearchWorking();
+    void theHeaderMenuChoosesHidesAndOrders();
+    void chosenColumnsGiveWayAndComeBack();
 };
 
 void TestFileView::clickSelectsShiftExtendsCtrlToggles()
@@ -829,6 +950,152 @@ void TestFileView::theExtensionColumnAnswersToTheName()
     QCOMPARE(cell("README"), QString());
     // The dot in a folder's name is not an extension.
     QCOMPARE(cell("pack.zip"), QString());
+}
+
+void TestFileView::hiddenExtensionsKeepQuickSearchWorking()
+{
+    TrimFixture f;
+    QVERIFY(f.listed);
+    const int reportRow = f.rowOf("report.txt");
+
+    // What the model hands out stays the full name, whatever is painted.
+    QCOMPARE(f.proxy.index(reportRow, FileModel::NameColumn).data().toString(),
+             QStringLiteral("report.txt"));
+
+    // With extensions hidden the rows read without theirs: report, while
+    // the dot-file and the dotted folder keep their whole names.
+    f.view.setHideExtensions(true);
+    QCOMPARE(paintedCell(f.view, f.proxy.index(reportRow, FileModel::NameColumn)),
+             QStringLiteral("report"));
+    QCOMPARE(paintedCell(f.view, f.proxy.index(f.rowOf(".gitignore"), FileModel::NameColumn)),
+             QStringLiteral(".gitignore"));
+    QCOMPARE(paintedCell(f.view, f.proxy.index(f.rowOf("pack.zip"), FileModel::NameColumn)),
+             QStringLiteral("pack.zip"));
+    // No other column is trimmed.
+    QCOMPARE(paintedCell(f.view, f.proxy.index(reportRow, FileModel::TypeColumn)),
+             f.proxy.index(reportRow, FileModel::TypeColumn).data().toString());
+
+    // The hidden part still answers the quick search: "txt" lands on
+    // report.txt, whose painted name no longer contains it.
+    QTest::keyClicks(&f.view, "txt");
+    QCOMPARE(f.view.currentIndex().row(), reportRow);
+    QCOMPARE(f.view.currentIndex().data().toString(), QStringLiteral("report.txt"));
+    QTest::keyClick(&f.view, Qt::Key_Escape);
+
+    // Taking the choice off paints the whole names again.
+    f.view.setHideExtensions(false);
+    QCOMPARE(paintedCell(f.view, f.proxy.index(reportRow, FileModel::NameColumn)),
+             QStringLiteral("report.txt"));
+}
+
+void TestFileView::theHeaderMenuChoosesHidesAndOrders()
+{
+    ColumnsFixture f;
+    QVERIFY(f.listed);
+    QHeaderView *header = f.view.horizontalHeader();
+    const auto sectionCenter = [header](int column) {
+        return QPoint(header->sectionViewportPosition(column) + header->sectionSize(column) / 2,
+                      header->height() / 2);
+    };
+    const auto actionFor = [](QMenu *menu, const QString &title) -> QAction * {
+        for (QAction *action : menu->actions()) {
+            if (action->text() == title) {
+                return action;
+            }
+        }
+        return nullptr;
+    };
+    QSignalSpy changed(&f.view, &FileView::columnsChanged);
+
+    // The menu on the Type column: a check for every column other than
+    // Name, no entry for Name at all, the moves, and the hide-extensions
+    // choice.
+    QMenu *menu = f.view.headerMenu(sectionCenter(FileModel::TypeColumn));
+    QVERIFY(menu);
+    QVERIFY(!actionFor(menu, QStringLiteral("Name")));
+    QVERIFY(actionFor(menu, QStringLiteral("Size"))->isChecked());
+    QVERIFY(actionFor(menu, QStringLiteral("Type"))->isChecked());
+    QVERIFY(actionFor(menu, QStringLiteral("Modified"))->isChecked());
+    QVERIFY(!actionFor(menu, QStringLiteral("Created"))->isChecked());
+    QVERIFY(!actionFor(menu, QStringLiteral("Extension"))->isChecked());
+    QVERIFY(actionFor(menu, QStringLiteral("Hide extensions")));
+    QVERIFY(!actionFor(menu, QStringLiteral("Hide extensions"))->isChecked());
+
+    // Unchecking Type takes the column away; checking it back returns it.
+    actionFor(menu, QStringLiteral("Type"))->trigger();
+    QVERIFY(f.view.isColumnHidden(FileModel::TypeColumn));
+    QVERIFY(!f.view.columnsShown().contains("type"));
+    actionFor(menu, QStringLiteral("Type"))->trigger();
+    QVERIFY(!f.view.isColumnHidden(FileModel::TypeColumn));
+    QCOMPARE(f.view.columnsShown(), QStringList({"name", "size", "type", "modified"}));
+
+    // Moving Modified one place left changes the order by one place, and
+    // the Name column stays first.
+    menu = f.view.headerMenu(sectionCenter(FileModel::ModifiedColumn));
+    QVERIFY(menu);
+    QVERIFY(actionFor(menu, QStringLiteral("Move left"))->isEnabled());
+    QVERIFY(actionFor(menu, QStringLiteral("Move right"))->isEnabled());
+    actionFor(menu, QStringLiteral("Move left"))->trigger();
+    QCOMPARE(f.view.columnsShown(), QStringList({"name", "size", "modified", "type"}));
+    QCOMPARE(header->visualIndex(FileModel::ModifiedColumn), 2);
+    QCOMPARE(header->visualIndex(FileModel::NameColumn), 0);
+
+    // The Name column cannot move, and nothing moves past the edges.
+    menu = f.view.headerMenu(sectionCenter(FileModel::NameColumn));
+    QVERIFY(menu);
+    QVERIFY(!actionFor(menu, QStringLiteral("Move left"))->isEnabled());
+    QVERIFY(!actionFor(menu, QStringLiteral("Move right"))->isEnabled());
+    menu = f.view.headerMenu(sectionCenter(FileModel::ExtensionColumn));
+    QVERIFY(menu);
+    QVERIFY(!actionFor(menu, QStringLiteral("Move right"))->isEnabled());
+
+    // The hide-extensions choice sits in the same menu.
+    menu = f.view.headerMenu(sectionCenter(FileModel::SizeColumn));
+    QVERIFY(menu);
+    actionFor(menu, QStringLiteral("Hide extensions"))->trigger();
+    QVERIFY(f.view.hideExtensions());
+
+    // Every choice told the pane's owner.
+    QCOMPARE(changed.count(), 4);
+}
+
+void TestFileView::chosenColumnsGiveWayAndComeBack()
+{
+    Fixture f;
+    QVERIFY(f.listed);
+    const auto shown = [&]() {
+        QStringList columns;
+        for (int column = 0; column < FileModel::ColumnCount; ++column) {
+            if (!f.view.isColumnHidden(column)) {
+                columns.append(f.model.headerData(column, Qt::Horizontal).toString());
+            }
+        }
+        return columns;
+    };
+
+    // Created and Extension chosen in a wide pane: all six show.
+    f.view.setColumnsShown({"name", "size", "type", "modified", "created", "extension"});
+    f.view.resize(900, 470);
+    QCOMPARE(shown(), QStringList({"Name", "Size", "Type", "Modified", "Created", "Extension"}));
+
+    // Narrowing step by step: the newest columns give way first, then
+    // today's order — the type, then the date, then the size. The Name
+    // column always keeps room to be read.
+    f.view.resize(720, 470);
+    QCOMPARE(shown(), QStringList({"Name", "Size", "Type", "Modified", "Created"}));
+    f.view.resize(600, 470);
+    QCOMPARE(shown(), QStringList({"Name", "Size", "Type", "Modified"}));
+    f.view.resize(520, 470);
+    QCOMPARE(shown(), QStringList({"Name", "Size", "Modified"}));
+    f.view.resize(300, 470);
+    QCOMPARE(shown(), QStringList({"Name", "Size"}));
+    f.view.resize(190, 470);
+    QCOMPARE(shown(), QStringList({"Name"}));
+    QVERIFY(f.view.columnWidth(FileModel::NameColumn) >= 150);
+
+    // And they all come back when the pane widens.
+    f.view.resize(900, 470);
+    QCOMPARE(shown(), QStringList({"Name", "Size", "Type", "Modified", "Created", "Extension"}));
 }
 
 QTEST_MAIN(TestFileView)

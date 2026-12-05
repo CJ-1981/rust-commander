@@ -10,6 +10,7 @@
 
 class FileProxyModel;
 class QLabel;
+class QMenu;
 class QContextMenuEvent;
 class QDragEnterEvent;
 class QDragLeaveEvent;
@@ -117,6 +118,10 @@ protected:
     // Runs the drag once it has been decided. Separated out so that tests can
     // see what would be dragged without starting a system drag.
     virtual void performDrag(QMimeData *mime, const QPixmap &image, const QPoint &hotSpot);
+    // The column menu on the header, built fresh on every request; its
+    // actions are wired to this view. Separated out so that tests can ask for
+    // the menu and trigger its actions without running it.
+    QMenu *buildHeaderMenu(const QPoint &headerPosition);
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dragLeaveEvent(QDragLeaveEvent *event) override;
@@ -149,6 +154,14 @@ private:
     // Selects the rows the rubber band touches.
     void selectRubberRows();
     void setDropRow(int row);
+    // Shows or hides one of the chosen columns; the menu's checks work it.
+    void setColumnChosen(int column, bool chosen);
+    // Moves one column one visual place left (-1) or right (+1); the Name
+    // column never moves.
+    void moveColumn(int column, int places);
+    // The chosen list is the display order: read it back off the header,
+    // which the moves and the choices reorder.
+    void syncChosenToHeader();
     // Shared by dragEnterEvent and dragMoveEvent.
     void updateDrag(QDragMoveEvent *event);
     void updateDropRow(const QPoint &position, const QMimeData &mime);
