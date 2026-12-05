@@ -1,8 +1,8 @@
 ---
 id: SPEC-WORK-001
 title: "Workspaces"
-version: "0.1.0"
-status: draft
+version: "0.2.0"
+status: planned
 created: 2026-12-05
 updated: 2026-12-05
 author: CJ-1981
@@ -21,6 +21,7 @@ tags: "tabs, workspaces, settings, ui"
 | Date | Author | Change |
 |---|---|---|
 | 2026-12-05 | MoAI (manager-spec) | Initial draft (plan-phase) |
+| 2026-12-05 | MoAI (orchestrator) | 0.2.0: the owner's decisions recorded (first stored tab; the six defaults confirmed by the run order); REQ-WORK-003's emission clause corrected; `tier: S` added. Plan audit 2 PASS (1.0) |
 
 ## §A Overview
 
@@ -58,9 +59,10 @@ folder sets of my different jobs without reopening tabs by hand.
 - Managed in the menu itself, favorites-style: no rename, no reorder,
   no manager dialog, no shortcut.
 
-> Every decision in this SPEC was put to the owner and not answered
-> (`interview.md`). Each stands as a recommendation to be confirmed at
-> the plan review, not as the owner's choice.
+> Every decision in this SPEC was first put to the owner and not
+> answered (`interview.md`), and was then confirmed as recommended when
+> the owner ordered the run on 2026-12-05. One was answered explicitly:
+> after a workspace is opened, each pane shows its first stored tab.
 
 ## §B Background
 
@@ -357,8 +359,8 @@ folders, then both panes carry the original paths unchanged.
 - `plan.md` — decisions, signatures, file inventory, test plan,
   hazards, MX tags.
 - `interview.md` — the questions and the defaults taken; every decision
-  in this SPEC is one of those defaults, awaiting the owner's
-  confirmation at the plan review.
+  in this SPEC is one of those defaults, confirmed by the owner when the
+  run was ordered on 2026-12-05 (§A).
 - `SPEC-PATH-001` — the document model this SPEC matches; its plan §0
   (one writer at a time) is reused.
 - The roadmap brief: `.moai/plans/roadmap.md:179-187` (WORK-001, S).

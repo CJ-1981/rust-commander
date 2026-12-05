@@ -56,14 +56,14 @@
   criteria are inline in `spec.md` §C), plus `spec-compact.md`,
   `progress.md`; `research.md` and `interview.md` already existed and
   were not rewritten. No `acceptance.md`.
-- **`[NEEDS CLARIFICATION]` markers:** one — which tab is current
-  after applying a workspace (`plan.md` §D: recommended the first
-  stored tab, alternative the last as a restart lands today). To be
-  settled at the plan review, before the Implementation Kickoff
-  Approval; AC-005 pins whichever is chosen.
-- **Plan review:** put to the owner on 2026-12-05, not answered. The
-  SPEC stays a draft until the owner approves it, confirms the six
-  interview defaults and settles the marker above.
+- **`[NEEDS CLARIFICATION]` markers:** none. The one that was open —
+  which tab is current after applying a workspace — was settled by the
+  owner on 2026-12-05: the first stored tab. AC-005 and AC-006 pin it.
+- **Plan review:** first put to the owner on 2026-12-05, not answered.
+  Settled the same day, when the owner ordered the run in a worktree:
+  that order confirms the six interview defaults as recommended, the
+  first stored tab is the owner's explicit answer, and the run branches
+  from `main` rather than from PATH-001's branch.
 - **Plan audit, iteration 1** (`.moai/reports/plan-audit/`\
   `SPEC-WORK-001-review-1.md`, at HEAD `d683d00`): **FAIL**, 0.875
   against the 0.75 a Tier S SPEC needs. The score clears the threshold;
@@ -77,3 +77,34 @@
   - `tier: S` was missing from the frontmatter.
   - `m_selectNext` is cleared in the planned `setTabStates` sequence.
   A fourth, a line count of `README.md` in `research.md`, is corrected.
+- **Plan audit, iteration 2** (`.moai/reports/plan-audit/`\
+  `SPEC-WORK-001-review-2.md`, at HEAD `ba16293`): **PASS**, 1.0
+  against the 0.75 a Tier S SPEC needs. A defect-delta re-check: D1 to
+  D5 of iteration 1 are resolved. One new minor finding, a stale
+  backticked mention of the marker in `plan.md` H-6, is reworded after
+  the audit. The baselines were re-measured there: 38 and 41.
+- plan_complete_at: 2026-12-05T10:30:00+01:00
+- plan_status: audit-ready
+- audit_verdict: PASS
+- audit_report: .moai/reports/plan-audit/SPEC-WORK-001-review-2.md
+- audit_at: 2026-12-05T10:30:00+01:00
+- auditor_version: plan-auditor (ZCode session, general-purpose agent
+  with the role definition)
+
+## Run-phase record
+
+- **Run taken on** 2026-12-05 by the owner's order: "create worktree
+  and /moai run WORK-001 --solo". That order is the Implementation
+  Kickoff Approval: run-phase entry, solo, in a worktree, cut from
+  `main` (the owner's explicit choice over PATH-001's branch).
+- **Worktree:** the sibling folder `rust-commander-spec-work-001`,
+  branch `WT-work-spaces`, cut from `main` at `ecef8c5`.
+- **Plan Audit Gate:** the verdict of iteration 2 stands for this run
+  (Tier S: one pass; PASS is final).
+- **Phase 2:** memory_guard not consulted; the two test programs at
+  issue take seconds offscreen.
+- **Phase 3:** C++ (`CMakeLists.txt`, Qt 6.10.3).
+- **Phase 4 Mode Selection — solo (`--solo`, the owner's flag).** Tier
+  S; six source files, one domain (app shell); no concurrency benefit,
+  one writer throughout: `manager-develop`, tdd, M1 -> M2 -> M3 as in
+  `plan.md` §H.

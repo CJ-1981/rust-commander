@@ -71,8 +71,8 @@ Reasons:
 - A manager dialog has no precedent in the app (research §5); the
   favorites live without rename and reorder, and so do workspaces.
 
-Decided inside the shape (recommendations, awaiting the owner at the
-plan review): item text "Save tabs as workspace…"; the empty state is
+Decided inside the shape (confirmed by the owner on 2026-12-05, before
+the run): item text "Save tabs as workspace…"; the empty state is
 "(nothing yet)", the favorites' own wording (`:786`); the submenu text
 is "Remove workspace"; an entry's tooltip carries the two panes' first
 folders, one per line (favorites put the one path in the tooltip,
@@ -136,7 +136,7 @@ and keep that grouping stable across an overwrite-in-place — bookkeeping
 the per-workspace entry avoids. Both shapes round-trip and grow for
 TABS-001 the same way (missing sub-keys read as defaults).
 
-Awaiting the owner's confirmation at the plan review.
+Confirmed by the owner on 2026-12-05, before the run.
 
 ## §D Decision 3: the two `PaneWidget` functions
 
@@ -184,14 +184,12 @@ void setTabStates(const QVector<TabState> &tabs);
   (`:1454`); that is one navigation's own anatomy, and AC-006 pins the
   count it observes.
 
-[NEEDS CLARIFICATION: which tab is current after applying a workspace]
-— recommended: the first stored tab; the order is the user's, and the
-first tab is the pane's starting point. The alternative — the last tab,
-where a restart lands today (`tests/mainwindow.cpp:626-632`,
-`tabsAndDividerAreSavedOnClosing`) — keeps that one consistency but has
-no user meaning for a named set; the session restore itself is out of
-scope (`spec.md` §F). To be settled at the plan review, before the
-Implementation Kickoff Approval; AC-005 pins whichever is chosen.
+Decided by the owner on 2026-12-05, before the run: the first stored
+tab. The alternative — the last tab, where a restart lands today
+(`tests/mainwindow.cpp:626-632`, `tabsAndDividerAreSavedOnClosing`) —
+was not taken; it keeps that one consistency but has no user meaning for
+a named set, and the session restore itself is out of scope
+(`spec.md` §F). AC-005 and AC-006 pin the first tab.
 
 Why not composed from the existing API: each `addTab` reloads and emits
 (`:679-680`) and makes its tab current, and the last tab cannot be
@@ -408,8 +406,8 @@ over a folder renamed after saving shows its tab as "Nothing here".
   round-trip) and the save-side capture is verified in M3's manual
   look; the audit record says which route was taken.
 - **H-6 Which tab is current after an apply.** `addTab` ends on the
-  last (`:675`); this SPEC pins the first (§D, the
-  `[NEEDS CLARIFICATION]`). The restart test keeps asserting the
+  last (`:675`); this SPEC pins the first (§D, the owner's decision of
+  2026-12-05). The restart test keeps asserting the
   *restart* behaviour — unchanged, because the session restore still
   loops `addTab` (`MainWindow.cpp:126-131`).
 - **H-7 The `aboutToShow` refill cost.** `fillWorkspaces` re-reads the
@@ -424,9 +422,12 @@ over a folder renamed after saving shows its tab as "Nothing here".
   SPECs in flight touch these files (§0). Re-read before every edit.
 - **H-10 The same files as SPEC-PATH-001.** `PaneWidget.{h,cpp}`,
   `MainWindow.{h,cpp}` and both test programs are exactly its set; its
-  branch is not on `main` yet. When it lands, take its version as the
-  base — the two features do not overlap textually beyond proximity
-  (copy paths vs workspaces).
+  branch is not on `main` yet. The owner decided on 2026-12-05 that
+  this SPEC's run branches from `main`, not from PATH-001's branch, so
+  the two are written apart and whichever lands second has to be
+  merged with care: the two features do not overlap textually beyond
+  proximity (copy paths vs workspaces), and the baselines of §G are
+  those of `main` (38 and 41 before, 45 and 43 after).
 
 ## §K Residual risks (not fixed here)
 
