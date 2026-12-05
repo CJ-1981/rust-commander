@@ -2,6 +2,7 @@
 
 #include "app/Dialogs.h"
 #include "ops/Shell.h"
+#include "viewer/Highlighter.h"
 
 #include <QAction>
 #include <QCloseEvent>
@@ -100,6 +101,10 @@ ViewerWindow::ViewerWindow(const QString &path, Mode mode, Dialogs &dialogs, QWi
         if (bytes.contains("\r\n")) {
             m_lineEnding = "\r\n";
         }
+        // @MX:WARN: [SPEC-VIEW-001] the highlighter is a child of the document
+        // and lives with it; do not delete it by hand, and do not attach a
+        // second one to the same document.
+        Highlighter::forFile(m_path, m_text->document());
     } else {
         m_text->setPlainText(opened ? tr("(Not a text file: it is not shown.)")
                                     : tr("(The file could not be read.)"));

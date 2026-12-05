@@ -55,6 +55,8 @@ add_library(app_core STATIC
     src/ops/OperationRunner.h
     src/ops/Shell.cpp
     src/ops/Shell.h
+    src/viewer/Highlighter.cpp
+    src/viewer/Highlighter.h
     src/viewer/ViewerWindow.cpp
     src/viewer/ViewerWindow.h
     src/tools/Checksums.cpp

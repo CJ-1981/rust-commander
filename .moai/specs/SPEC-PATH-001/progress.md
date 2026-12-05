@@ -175,7 +175,25 @@ AC-006's `toolTip()` assertions stand in for them in the suite.
 
 ## §E.4 Sync-phase Audit-Ready Signal
 
-_<pending sync-phase>_
+- **Scope (owner, 2026-12-05):** documents only, before any merge. The
+  owner tried the app from the worktree on macOS and reported that it
+  works (the real menu bar and a paste, the two items the run left to a
+  person).
+- **README.md:** a subsection "Copying a path as text" under "Copy, cut
+  and paste" (the three commands, where they are, the one-clipboard
+  rule). No key-table entry: the three have no key.
+- **`.moai/project/product.md`:** the clipboard line and the Edit menu
+  line name the three commands.
+- **Where it is committed:** on `WT-path-copies` (`d77dd16`), with the
+  code it describes, because the owner asked for the sync before the
+  merge and `main` does not build the feature yet. Nothing of the sync
+  is on `main`.
+- **Quality:** unchanged since the run (code untouched): 42 and 44
+  passed, 17 of 17 in CTest.
+- **Deviation from the take-on rule:** no sync row was opened in
+  `.moai/plans/roadmap.md` before this sync; the run row had been closed
+  at `08568c6`. The sync took one commit and is over.
+- **Not done:** no CHANGELOG exists in the repository; none was made.
 
 ## Plan audit
 

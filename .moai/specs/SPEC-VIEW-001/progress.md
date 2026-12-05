@@ -259,7 +259,55 @@ M1+M2 `8c97427`, M3 `f0e8ac8`, M4+M5 the commit after this record.
 
 ## §E.4 Sync-phase Audit-Ready Signal
 
-_<pending sync-phase>_
+- Sync audit: **PASS WITH NOTES** (Functionality 9, Security 10, Craft 9,
+  Consistency 9). Two findings were fixed in the last run commit
+  (`ac90311`): the YAML rules now keep a key that reads like a boolean a
+  key, and an unclosed single quote in HTML and XML ends at its line.
+  The notes stand as recorded: Markdown `_emphasis_` markers stay plain
+  (the rule colors the markers, not the text between); two tests drive
+  the event loop with `processEvents()` where a `QTRY_*` macro would
+  read more naturally; the plain string rule `"[^"\n]*"` is inlined in
+  the table instead of built by a helper.
+- Project documents updated on this commit, read in full first:
+  `product.md` (the viewer bullet names the highlighter and its limits),
+  `structure.md` (the `src/viewer` tree line, the `Highlighter` module
+  entry, the include rows that gained `viewer/Highlighter.h`, the
+  `Theme` role row, the test-coverage sentence — `Theme` now has test
+  coverage through `tests/viewer.cpp`), `tech.md` (the test-count line
+  re-measured, one design-decision sentence on the rule-based
+  `QSyntaxHighlighter`; the Qt-modules table is unchanged,
+  `QSyntaxHighlighter` adds no module to the link line). Codemaps:
+  only the statements this SPEC made untrue about the viewer
+  (`overview.md` module contents, viewer edges and the size row;
+  `dependencies.md` viewer cells and rows; `entry-points.md` the
+  `viewer` row — `QTEST_MAIN` line 809, 23 declared slots). The other
+  stale codemap figures (16 test programs, total 236, the `panewidget`
+  note) predate this SPEC and are left for a codemap refresh.
+- `acceptance.md`: AC-007's scenario reworded to what the test does
+  (it compares `Theme::syntaxColors()` across all nine schemes, it does
+  not build two highlighters); the criterion's meaning is unchanged.
+  `spec.md`: status `completed`, `updated` 2026-12-05, one HISTORY row;
+  the AC table already read `pass` for every criterion.
+- Final verification, re-measured in the sync phase, 2026-12-05 (all
+  from the repository root):
+
+| Command | Exit | Key output |
+|---|---|---|
+| `cmake --build build` | 0 | `ninja: no work to do.` |
+| `QT_QPA_PLATFORM=offscreen ./build/bin/test_viewer` | 0 | `Totals: 25 passed, 0 failed, 0 skipped, 0 blacklisted, 276ms` |
+| `RC_TEST_TRASH=1 ctest --test-dir build --timeout 120` | 0 | `100% tests passed, 0 tests failed out of 17` (19.55 s) |
+
+- Counts re-measured from this branch: 17 test programs (`APP_TESTS`,
+  17 `test_<name>` executables); 269 declared test functions, all
+  registered slots (the 17 binaries run offscreen sum to 303, each
+  program adding the two implicit `initTestCase`/`cleanupTestCase`
+  entries; `test_viewer` holds 23 declared slots and reports 25);
+  `tests/*.cpp` 10,137 lines, `tests/helpers.h` unchanged at 125.
+  Every one of the 17 binaries was also run by hand, offscreen with
+  `RC_TEST_TRASH=1`: 0 failed, 0 skipped in each.
+- sync_commit_sha: 3b3613a (merged into `main` as 283952a)
+- sync_complete_at: 2026-12-05
+- sync_status: audit-ready
 
 ## Plan audit
 

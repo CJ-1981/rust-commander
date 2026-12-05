@@ -29,7 +29,7 @@ rust-commander/
 │   ├── panels/                 # file panes (model/view, tabs, navigation)
 │   ├── ops/                    # file operations and system integration (UI-free)
 │   ├── tools/                  # built-in tools and their windows
-│   └── viewer/                 # text viewer / editor
+│   └── viewer/                 # text viewer / editor and syntax highlighting
 └── tests/                      # Qt Test programs (one per CTest entry) + helpers.h
 ```
 
@@ -84,7 +84,7 @@ Test programs (`APP_TESTS`): `filemodel fileview fileops shell operationrunner p
 | `panels/FileView.cpp`, `panels/PathBar.cpp` | `app/Theme.h`; `PathBar` also `ops/Shell.h` (volumes, free space) |
 | `tools/SearchWindow.cpp`, `MultiRenameWindow.cpp`, `DuplicatesWindow.cpp`, `ChecksumWindow.cpp`, `CompareWindow.cpp` | `app/Dialogs.h`; `app/Theme.h` in Compare, MultiRename and Duplicates only; `ops/FileOps.h` (MultiRename, Duplicates) or `ops/Shell.h` (Search); `panels/FileModel.h` (Checksums, Duplicates); their own engine header, either directly or through their window header (`ChecksumWindow.h` includes `tools/Checksums.h`) |
 | `tools/PropertiesWindow.cpp` | Only `PropertiesWindow.h` and `panels/FileModel.h`; no `Dialogs`, `Theme`, `ops/` or engine header (it has no engine) |
-| `viewer/ViewerWindow.cpp` | `app/Dialogs.h`, `ops/Shell.h` |
+| `viewer/ViewerWindow.cpp` | `app/Dialogs.h`, `ops/Shell.h`, `viewer/Highlighter.h` |
 | `ops/OperationRunner.cpp` | `app/Dialogs.h` (the one place `ops` reaches into `app`) |
 | `ops/FileOps.*`, `ops/Shell.*` | Qt + standard library only |
 
@@ -107,7 +107,7 @@ Rules that hold today:
 | `MainWindow.{h,cpp}` | `QMainWindow` owning the `QSplitter`, two `PaneWidget`s, `Dialogs`, `OperationRunner`, `Updater`, `CommandLine`; builds all `QAction`s (`MainWindow::Actions`), menus, key row, volumes and favourites menus, theme menu; tracks the active pane (`Tab` switches panes); `transfer()` copies/moves to the other pane; macOS Command-key shortcuts live in `MainWindow.cpp` ~192–285. |
 | `Dialogs.{h,cpp}` | Abstract `Dialogs` (askText / ask / tell / askOverwrite) and `GuiDialogs` implementation. Injected into `MainWindow`, `PaneWidget`, `OperationRunner` and every tool window so tests can answer from a script. |
 | `Settings.{h,cpp}` | Static wrapper over `QSettings`; see §State Persistence. |
-| `Theme.{h,cpp}` | Colour schemes (`kSchemes`: default, default-dark, solarized-light, solarized-dark, monokai, gruvbox-dark, dracula, nord, one-dark), `Mode` (System/Light/Dark), palette construction, `refreshSystem()`. |
+| `Theme.{h,cpp}` | Colour schemes (`kSchemes`: default, default-dark, solarized-light, solarized-dark, monokai, gruvbox-dark, dracula, nord, one-dark), `Mode` (System/Light/Dark), the five syntax colors (`SyntaxColors`, `syntaxColors()`, one set per scheme darkness), palette construction, `refreshSystem()`. |
 | `Updater.{h,cpp}` | GitHub Releases self-update; see tech.md. |
 | `CommandLine.{h,cpp}` | `QLineEdit`-based command line with completer and history. |
 | `AboutDialog.{h,cpp}` | About box. |
@@ -147,6 +147,7 @@ The engines are plain data-in/data-out code and are what `tests/filesearch.cpp`,
 
 ### `src/viewer`
 - `ViewerWindow.{h,cpp}` — `QWidget` around `QPlainTextEdit`; view or edit mode; saves through `Dialogs` for confirmation. Opened by `MainWindow::showViewer(path, edit)`.
+- `Highlighter.{h,cpp}` — a rule-based `QSyntaxHighlighter` that `ViewerWindow` attaches when a text file's type is known: the file name is matched first (`CMakeLists.txt`, `Makefile`, `Dockerfile`), then the extension, both without regard to case; ordered regular expressions per language, five token kinds, colors from `Theme::syntaxColors()`.
 
 ## Threading Model
 
@@ -187,7 +188,7 @@ In-memory state not persisted: the active pane, the current tab index, per-tab h
 
 - `tests/<name>.cpp` — one Qt Test program per CTest entry (`QTEST_MAIN`), run with `QT_QPA_PLATFORM=offscreen`, `CTEST_TEST_TIMEOUT` 60.
 - `tests/helpers.h` — shared helpers, including a scripted `Dialogs` implementation.
-- Coverage by area: `app` (`mainwindow`, `dialogs`, `commandline`), `panels` (`filemodel`, `fileview`, `panewidget`, `pathbar`), `ops` (`fileops`, `shell`, `operationrunner`, `clipboard`), `tools` (`filesearch`, `multirename`, `duplicates`, `checksum`, `compare`), `viewer` (`viewer`). `Settings` and `Updater` are exercised indirectly by `tests/mainwindow.cpp` (settings round-trips, `Updater::isNewer`). No dedicated tests for `Updater`'s network/install path, `Theme`, `Icons`, `AboutDialog`, `SelectGroupDialog`, `PropertiesWindow`.
+- Coverage by area: `app` (`mainwindow`, `dialogs`, `commandline`), `panels` (`filemodel`, `fileview`, `panewidget`, `pathbar`), `ops` (`fileops`, `shell`, `operationrunner`, `clipboard`), `tools` (`filesearch`, `multirename`, `duplicates`, `checksum`, `compare`), `viewer` (`viewer`). `Settings` and `Updater` are exercised indirectly by `tests/mainwindow.cpp` (settings round-trips, `Updater::isNewer`). No dedicated tests for `Updater`'s network/install path, `Icons`, `AboutDialog`, `SelectGroupDialog`, `PropertiesWindow`; `Theme` is exercised only through its syntax colors, by `tests/viewer.cpp`.
 - `tests/panewidget.cpp` keeps `QTemporaryDir m_settings` in a trailing `private:` after all test slots (the pattern of `tests/mainwindow.cpp`); putting such a member before the declarations silently turns them into non-slot functions. The folder tree is a `QTreeView` over `FolderTreeModel` (a `QFileSystemModel` that always includes hidden folders) behind a `FolderTreeProxy` that hides rows unless they are on the path to the folder shown.
 - `tests/fileops.cpp:412` skips the Trash test unless `RC_TEST_TRASH=1`; 18 other `QSKIP` statements guard platform or environment conditions (links, folder permissions, firmlinks, Windows file locking).
 

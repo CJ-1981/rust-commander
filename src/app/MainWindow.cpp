@@ -214,6 +214,24 @@ void MainWindow::createActions()
             widget->files()->addAction(action);
         }
     }
+    // @MX:NOTE: [SPEC-PATH-001] the three text copies are made without `make` because they have
+    // no icon, and get no shortcut on purpose, so that no key is taken from a text field.
+    a.copyPathAndName = new QAction(tr("Copy path and name"), this);
+    a.copyName = new QAction(tr("Copy name"), this);
+    a.copyPath = new QAction(tr("Copy path"), this);
+    for (QAction *action : {a.copyPathAndName, a.copyName, a.copyPath}) {
+        action->setToolTip(action->text());
+        action->setMenuRole(QAction::NoRole);
+    }
+    connect(a.copyPathAndName, &QAction::triggered, this, [pane] { pane()->copyPaths(); });
+    connect(a.copyName, &QAction::triggered, this, [pane] { pane()->copyNames(); });
+    connect(a.copyPath, &QAction::triggered, this, [pane] { pane()->copyDirectoryPath(); });
+    // The context menu takes the three as one group; the Edit menu shows them
+    // one under the other, so they are added there themselves.
+    m_copyTextMenu = new QMenu(tr("Copy to clipboard"), this);
+    m_copyTextMenu->addAction(a.copyPathAndName);
+    m_copyTextMenu->addAction(a.copyName);
+    m_copyTextMenu->addAction(a.copyPath);
     QList<QKeySequence> trashKeys = {key("F8"), key("Del")};
     QList<QKeySequence> eraseKeys = {key("Shift+F8"), key("Shift+Del")};
 #ifdef Q_OS_MACOS
@@ -423,7 +441,8 @@ void MainWindow::createActions()
     // What the panes' context menus offer, besides their own.
     const QList<QAction *> menuActions = {a.view,    a.edit,     a.rename,  a.copy,    a.move,
                                           a.trash,  a.erase,    a.newFolder, a.newFile, a.cut,
-                                          a.copyToClipboard, a.paste, a.selectAll, a.properties};
+                                          a.copyToClipboard, a.paste, m_copyTextMenu->menuAction(),
+                                          a.selectAll, a.properties};
     m_left->setMenuActions(menuActions);
     m_right->setMenuActions(menuActions);
 
@@ -493,6 +512,10 @@ void MainWindow::createMenus()
     edit->addAction(a.cut);
     edit->addAction(a.copyToClipboard);
     edit->addAction(a.paste);
+    edit->addSeparator();
+    edit->addAction(a.copyPathAndName);
+    edit->addAction(a.copyName);
+    edit->addAction(a.copyPath);
 
     QMenu *go = menuBar()->addMenu(tr("&Go"));
     go->addAction(a.back);
@@ -737,8 +760,10 @@ void MainWindow::refreshActions()
     // the cursor stands for the selection.
     const bool work = !pane->selectedPaths().isEmpty() || !pane->cursorPath().isEmpty();
     const bool cursor = !pane->cursorPath().isEmpty();
+    // Copy path needs no row: the folder shown is always there to give.
     for (QAction *action : {m_actions.copy, m_actions.move, m_actions.trash, m_actions.erase,
-                            m_actions.cut, m_actions.copyToClipboard}) {
+                            m_actions.cut, m_actions.copyToClipboard, m_actions.copyPathAndName,
+                            m_actions.copyName}) {
         action->setEnabled(work);
     }
     // What the clipboard holds, not what this pane shows.

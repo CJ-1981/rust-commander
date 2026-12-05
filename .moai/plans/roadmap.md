@@ -29,10 +29,13 @@ work sits in the main checkout.
 
 | SPEC | Phase | Started | Branch | Session note |
 |---|---|---|---|---|
-| SPEC-VIEW-001 | run | 2026-12-05 | WT-view-highlight | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-view-001` |
-| SPEC-OPS-001 | run | 2026-12-05 | WT-ops-pause | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-ops-001` |
-| CLASH-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet |
-| WORK-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; SPEC-WORK-001 written (0.1.0, draft), plan review by the owner pending; audit 1 scored 0.875 and FAIL on the open clarification |
+| SPEC-OPS-001 | sync | 2026-12-05 | WT-ops-pause | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-ops-001`. The code is committed on the branch at `6317165` and verified (19 passed, 1 skipped); it is not on `main` until the owner decides on the merge. The owner looked at the pause buttons on a real window (macOS) and found them right |
+| CLASH-001 | run | 2026-12-05 | WT-clash-choices | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-clash-001`, cut from `main`. Planned as `SPEC-CLASH-001` (Tier M), plan audit PASS at 0.91 |
+| OPS-002 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet |
+| SPEC-THUMB-001 | run | 2026-12-05 | WT-thumb-images | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-thumb-001`, cut from `main` by the owner's request while SPEC-VIEW-001 (also on the F3/F4 path) is still being run |
+| SPEC-SESS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; a follow-up to SPEC-WORK-001 asked for by the owner after trying it: tab names survive a restart. Planned in `WT-work-spaces`'s worktree, on top of the workspaces code |
+| UNDO-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. Its dependencies `SPEC-OPS-001` and `SPEC-CLASH-001` are still being run in their worktrees, so the plan reads their branches |
+| TABS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. The first roadmap item without a SPEC or a row when the session started |
 
 ## State when this was written
 
@@ -83,7 +86,7 @@ comments, iCloud sync of connections, the license).
 | Workspaces and sidebar places | Favorites in a Go menu and a hotlist | — | Workspaces, favorites with shortcuts, drives with eject, tags |
 | Search and Recents | Find Files with wildcards and regex | — | Whole-machine search, Recents |
 | Get Info | Properties window | — | Media details, app version, disk usage, copy as text |
-| Markdown and text editor | Editor with encoding-preserving save | Syntax colours for 14 language groups | Line numbers, find and replace, Markdown styled view, CSV as a table, reload on external change, spell check, export PDF |
+| Markdown and text editor | Editor with encoding-preserving save; syntax colours for 14 language groups (`SPEC-VIEW-001`) | — | Line numbers, find and replace, Markdown styled view, CSV as a table, reload on external change, spell check, export PDF |
 | Notes | — | — | All of it |
 | Command line and terminal | Command line with completion and history, `cd` follows the panel, external terminal | — | Embedded terminal, choice of terminal app |
 | Made to fit you | Themes, text size | — | Command palette, shortcut editor, settings search, tool bar and context menu customization |
@@ -137,6 +140,10 @@ Planned on 2026-12-05 as `SPEC-OPS-001` (Tier S). Not run yet.
   job cannot be paused and shows no window today.
 
 #### OPS-002 — Operations window: the queue, speed and time left (M)
+
+Planned on 2026-12-05 as `SPEC-OPS-002` (Tier M). Audit passed on
+iteration 2 (0.94). Not run: it waits for `SPEC-OPS-001` to reach
+`main`.
 
 - **Closes:** speed and time left, a visible list of the waiting jobs,
   cancelling one waiting job without stopping the running one, a progress
