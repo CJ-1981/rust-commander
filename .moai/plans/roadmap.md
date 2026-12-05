@@ -29,7 +29,6 @@ work sits in the main checkout.
 
 | SPEC | Phase | Started | Branch | Session note |
 |---|---|---|---|---|
-| SPEC-VIEW-001 | run | 2026-12-05 | WT-view-highlight | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-view-001` |
 | SPEC-OPS-001 | run | 2026-12-05 | WT-ops-pause | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-ops-001` |
 | CLASH-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet |
 | SPEC-WORK-001 | run | 2026-12-05 | WT-work-spaces | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-work-001`, cut from `main` (not from PATH-001's branch, by the owner's choice) |
@@ -85,7 +84,7 @@ comments, iCloud sync of connections, the license).
 | Workspaces and sidebar places | Favorites in a Go menu and a hotlist | — | Workspaces, favorites with shortcuts, drives with eject, tags |
 | Search and Recents | Find Files with wildcards and regex | — | Whole-machine search, Recents |
 | Get Info | Properties window | — | Media details, app version, disk usage, copy as text |
-| Markdown and text editor | Editor with encoding-preserving save | Syntax colours for 14 language groups | Line numbers, find and replace, Markdown styled view, CSV as a table, reload on external change, spell check, export PDF |
+| Markdown and text editor | Editor with encoding-preserving save; syntax colours for 14 language groups (`SPEC-VIEW-001`) | — | Line numbers, find and replace, Markdown styled view, CSV as a table, reload on external change, spell check, export PDF |
 | Notes | — | — | All of it |
 | Command line and terminal | Command line with completion and history, `cd` follows the panel, external terminal | — | Embedded terminal, choice of terminal app |
 | Made to fit you | Themes, text size | — | Command palette, shortcut editor, settings search, tool bar and context menu customization |

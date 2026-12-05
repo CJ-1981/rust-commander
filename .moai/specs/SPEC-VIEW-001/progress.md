@@ -305,7 +305,7 @@ M1+M2 `8c97427`, M3 `f0e8ac8`, M4+M5 the commit after this record.
   `tests/*.cpp` 10,137 lines, `tests/helpers.h` unchanged at 125.
   Every one of the 17 binaries was also run by hand, offscreen with
   `RC_TEST_TRASH=1`: 0 failed, 0 skipped in each.
-- sync_commit_sha: <filled by the orchestrator after the commit>
+- sync_commit_sha: 3b3613a (merged into `main` as 283952a)
 - sync_complete_at: 2026-12-05
 - sync_status: audit-ready
 
