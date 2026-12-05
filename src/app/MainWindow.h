@@ -35,6 +35,8 @@ public:
         QAction *cut = nullptr;             // to the clipboard, for a move
         QAction *copyToClipboard = nullptr;  // to the clipboard, for a copy
         QAction *paste = nullptr;
+        QAction *undo = nullptr;  // the history's newest step, back
+        QAction *redo = nullptr;  // and forward again
         QAction *copyPathAndName = nullptr;  // the paths of the marks, as text
         QAction *copyName = nullptr;         // their names, as text
         QAction *copyPath = nullptr;         // the folder shown, as text

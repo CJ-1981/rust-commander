@@ -263,9 +263,27 @@ void MainWindow::createActions()
     a.copy->setMenuRole(QAction::NoRole);
     make(&a.move, "folder-input", tr("Move"), {key("F6")}, [pane] { pane()->moveToOtherPane(); });
     a.move->setToolTip(tr("Move the selected items to the other pane (F6)"));
-    // @MX:NOTE: [SPEC-CLIP-001] the three act only while the focus is in a file list: WidgetWithChildrenShortcut
-    // is looked for in the focus widget and its parents, and no text field is inside a FileView, so
-    // Ctrl+C, Ctrl+X and Ctrl+V stay the field's own there. Do not make these WindowShortcuts.
+    // @MX:NOTE: [SPEC-UNDO-001] NoRole keeps "Undo" and "Redo" in this window's own Edit menu,
+    // beside the Cut, Copy and Paste they sit over, instead of merged into the macOS menu bar's
+    // system Edit menu; WidgetWithChildrenShortcut is what leaves the text fields' and the
+    // editor's own text undo alone: the shortcut is only looked for in a file list and below.
+    // Made without `make` because they have no icon (the icon set has no undo
+    // glyph for them yet), as the text copies are; the platform keys are theirs.
+    a.undo = new QAction(tr("Undo"), this);
+    a.undo->setShortcuts({QKeySequence(QKeySequence::Undo)});
+    a.redo = new QAction(tr("Redo"), this);
+    a.redo->setShortcuts({QKeySequence(QKeySequence::Redo)});
+    connect(a.undo, &QAction::triggered, this, [this] { undoLast(); });
+    connect(a.redo, &QAction::triggered, this, [this] { redoLast(); });
+    for (QAction *action : {a.undo, a.redo}) {
+        action->setToolTip(QStringLiteral("%1 (%2)").arg(
+                action->text(), action->shortcut().toString(QKeySequence::PortableText)));
+        action->setMenuRole(QAction::NoRole);
+        action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        for (PaneWidget *widget : {m_left, m_right}) {
+            widget->files()->addAction(action);
+        }
+    }
     make(&a.cut, "scissors", tr("Cut"), {key("Ctrl+X")}, [pane] { pane()->cutSelected(); });
     a.cut->setToolTip(tr("Cut the selected items, to move them by a paste (Ctrl+X)"));
     make(&a.copyToClipboard, "copy", tr("Copy"), {key("Ctrl+C")}, [pane] { pane()->copySelected(); });
@@ -590,6 +608,9 @@ void MainWindow::createMenus()
     file->addAction(m_quit);
 
     QMenu *edit = menuBar()->addMenu(tr("&Edit"));
+    edit->addAction(a.undo);
+    edit->addAction(a.redo);
+    edit->addSeparator();
     edit->addAction(a.cut);
     edit->addAction(a.copyToClipboard);
     edit->addAction(a.paste);
@@ -855,6 +876,11 @@ void MainWindow::refreshActions()
     }
     // What the clipboard holds, not what this pane shows.
     m_actions.paste->setEnabled(pane->canPaste());
+    // What the history holds, and the step its top names.
+    m_actions.undo->setEnabled(m_undoJournal->canUndo());
+    m_actions.undo->setText(m_undoJournal->undoText());
+    m_actions.redo->setEnabled(m_undoJournal->canRedo());
+    m_actions.redo->setText(m_undoJournal->redoText());
     for (QAction *action : {m_actions.open, m_actions.view, m_actions.edit, m_actions.rename}) {
         action->setEnabled(cursor);
     }
