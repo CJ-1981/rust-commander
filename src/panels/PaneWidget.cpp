@@ -353,6 +353,9 @@ void PaneWidget::buildUi()
     connect(m_tabs, &QTabBar::tabCloseRequested, this, &PaneWidget::closeTab);
     connect(m_tabs, &TabBar::tabContextMenuRequested, this, &PaneWidget::showTabMenu);
     connect(m_tabs, &TabBar::filesDropped, this, &PaneWidget::droppedOnTab);
+    // A drag held over a tab long enough switches to it; the active pane is
+    // not touched.
+    connect(m_tabs, &TabBar::hoverSwitch, m_tabs, &QTabBar::setCurrentIndex);
     connect(m_tabs, &QTabBar::tabBarDoubleClicked, this, &PaneWidget::renameTab);
     connect(m_tabs, &QTabBar::tabMoved, this, [this](int from, int to) {
         m_tabList.move(from, to);

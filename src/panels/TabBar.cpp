@@ -22,6 +22,19 @@ TabBar::TabBar(QWidget *parent)
             });
     // Files may be dropped on a tab; where they go is the pane's decision.
     setAcceptDrops(true);
+    // A drag held over a tab long enough switches to it. A timer, because a
+    // drag held perfectly still sends no move event to count the wait with.
+    m_hover.setSingleShot(true);
+    connect(&m_hover, &QTimer::timeout, this, [this] {
+        if (m_hovered >= 0) {
+            emit hoverSwitch(m_hovered);
+        }
+    });
+}
+
+void TabBar::setHoverSwitchInterval(std::chrono::milliseconds ms)
+{
+    m_hoverInterval = ms;
 }
 
 // Files dropped on a tab (SPEC-TABS-001): a drag carrying urls is taken over
@@ -74,6 +87,11 @@ void TabBar::hoverOver(int index)
     }
     m_hovered = index;
     markDropping(index >= 0);
+    if (index >= 0) {
+        m_hover.start(int(m_hoverInterval.count()));
+    } else {
+        m_hover.stop();
+    }
 }
 
 void TabBar::markDropping(bool dropping)

@@ -439,3 +439,34 @@ IgnoreAction) — it does not hang, and it does not leave the bar stuck.**
     on macOS, as §D.4 already says.
 - **Commit:** see the next line of this file.
 
+### M5 — a drag held over a tab switches to it (2026-12-05)
+
+- **RED.** `aDragHeldOverATabSwitchesToIt` and
+  `aDragMovingToAnotherTabRestartsTheWait` added to `tests/panewidget.cpp`
+  first. Build:
+  `error: no member named 'setHoverSwitchInterval' in 'TabBar'` — the
+  missing-symbol RED, as in M1-M3. One test bug on the way, fixed in the
+  tests: as in M4, `addTab` makes the new tab current, so both tests switch
+  back to tab 0 before the drag, as AC-013 has it ("tab 1 current").
+- **GREEN.** `test_panewidget` `Totals: 62 passed, 0 failed` (60 + 2);
+  suite **17/17**; `test_mainwindow` 54 and `test_fileview` 19 unchanged.
+- **What went in** (plan §G.1): `TabBar` owns a single-shot `QTimer`
+  (`m_hover`, 600 ms default) and `setHoverSwitchInterval`; `hoverOver`
+  starts it when a file drag enters a tab, restarts it when the drag moves
+  to another tab (staying on one tab does not restart it), and stops it off
+  the tabs and at the drop; the timeout emits `hoverSwitch(index)`, and
+  `PaneWidget` connects it to the bar's `setCurrentIndex`. The dropping
+  mark behaves as M4 built it (on for the tab the drag sits on, off after a
+  leave or a drop).
+- **Deviations from plan.md / acceptance.md, recorded:**
+  - The interval of the restart test is 200 ms, not the 5 ms AC-013's
+    "as that, fresh" carries: a move *inside* a 5 ms wait cannot be timed
+    deterministically, and without the move inside the wait the test cannot
+    tell a restart from a first start. 200 ms with a move at 100 ms pins
+    the same behaviour (tab 1 skipped, tab 2 switched to, once) without
+    the race; plan §J-8's "a few milliseconds" named the first test only.
+  - The plan sketch's `filesHovered(int, bool)` signal was not added:
+    nothing consumes it — the mark and the clock are the bar's own, and
+    the pane hears only `hoverSwitch` and `filesDropped`.
+- **Commit:** see the next line of this file.
+

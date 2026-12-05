@@ -36,6 +36,7 @@
 #include "panels/FileProxyModel.h"
 #include "panels/FileView.h"
 #include "panels/PaneWidget.h"
+#include "panels/TabBar.h"
 
 namespace {
 
@@ -169,6 +170,26 @@ bool dropOnTab(Fixture &f, const QMimeData &mime, int index,
     QDropEvent drop(QPointF(position), actions, &mime, Qt::NoButton, modifiers);
     QCoreApplication::sendEvent(bar, &drop);
     return drop.isAccepted();
+}
+
+// Puts a file drag on the bar's tab at `index`: an enter, and a move onto the
+// tab when `move` is set. Whether the bar took the drag.
+bool dragOverTab(Fixture &f, const QMimeData &mime, int index, bool move = false)
+{
+    QTabBar *bar = f.pane.findChild<QTabBar *>();
+    if (!bar) {
+        return false;
+    }
+    const QPoint position = bar->tabRect(index).center();
+    const Qt::DropActions actions = Qt::CopyAction | Qt::MoveAction;
+    QDragEnterEvent enter(position, actions, &mime, Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(bar, &enter);
+    if (!move) {
+        return enter.isAccepted();
+    }
+    QDragMoveEvent drag(position, actions, &mime, Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(bar, &drag);
+    return drag.isAccepted();
 }
 
 // Names the tab at `index` the way the user does: a double-click on the bar,
@@ -346,6 +367,10 @@ private slots:
     void aFileDropOnATabLandsInItsFolder();
     void aTabDropFollowsTheModifiers();
     void aFolderDroppedOnItsOwnTabDoesNothing();
+
+    // ---- a drag held over a tab switches to it (SPEC-TABS-001) ----
+    void aDragHeldOverATabSwitchesToIt();
+    void aDragMovingToAnotherTabRestartsTheWait();
 
 // ---------------------------------------------------------------------------
     // ---- the text copies: Copy path and name, Copy name, Copy path ----
@@ -1972,6 +1997,74 @@ void TestPaneWidget::aFolderDroppedOnItsOwnTabDoesNothing()
     QVERIFY(QApplication::activePopupWidget() == nullptr);
     QCOMPARE(f.operations.count(), before);
     QCOMPARE(f.pane.tabPaths().size(), 2);  // nothing changed
+}
+
+// ---------------------------------------------------------------------------
+// A drag held over a tab switches to it (SPEC-TABS-001).
+// ---------------------------------------------------------------------------
+
+// AC-013: a file drag held on a tab long enough makes it current, and the tab
+// carries the dropping mark while the drag sits on it; after the drag leaves,
+// nothing switches any more.
+void TestPaneWidget::aDragHeldOverATabSwitchesToIt()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.pane.addTab(f.path("a/b"));
+    QVERIFY(f.settle());
+    auto *bar = qobject_cast<TabBar *>(f.pane.findChild<QTabBar *>());
+    QVERIFY(bar);
+    bar->setCurrentIndex(0);  // tab 1 is the current one
+    bar->setHoverSwitchInterval(std::chrono::milliseconds(5));
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(f.path("other/dropped.txt"))});
+
+    QCOMPARE(bar->currentIndex(), 0);
+    QVERIFY(dragOverTab(f, mime, 1));
+    QCOMPARE(bar->property("dropping").toBool(), true);  // the tab is marked
+    QTRY_COMPARE_WITH_TIMEOUT(bar->currentIndex(), 1, 5000);
+    QCOMPARE(bar->property("dropping").toBool(), true);  // the drag is still on it
+
+    // The drag leaves: the mark goes, and nothing switches any more.
+    QDragLeaveEvent leave;
+    QCoreApplication::sendEvent(bar, &leave);
+    QCOMPARE(bar->property("dropping").toBool(), false);
+    QTest::qWait(50);
+    QCOMPARE(bar->currentIndex(), 1);
+}
+
+// AC-013, second face: the drag moving to another tab inside the wait starts
+// the wait over, so only the last tab is switched to, and only once.
+void TestPaneWidget::aDragMovingToAnotherTabRestartsTheWait()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.pane.addTab(f.path("a/b"));    // tab 1
+    f.pane.addTab(f.path("other"));  // tab 2
+    QVERIFY(f.settle());
+    auto *bar = qobject_cast<TabBar *>(f.pane.findChild<QTabBar *>());
+    QVERIFY(bar);
+    bar->setCurrentIndex(0);  // tab 1 is the current one
+    // Long enough for the move to land inside the wait: tab 1's wait is
+    // restarted before it can fire, and tab 1 is skipped.
+    bar->setHoverSwitchInterval(std::chrono::milliseconds(200));
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(f.path("other/dropped.txt"))});
+    QSignalSpy switched(bar, &QTabBar::currentChanged);
+
+    QVERIFY(dragOverTab(f, mime, 1));
+    QTest::qWait(100);                      // half of the wait
+    QCOMPARE(bar->currentIndex(), 0);       // tab 1 is not switched to
+    QDragMoveEvent over(bar->tabRect(2).center(), Qt::CopyAction | Qt::MoveAction, &mime,
+                        Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(bar, &over);
+    QVERIFY(over.isAccepted());
+    QTRY_COMPARE_WITH_TIMEOUT(bar->currentIndex(), 2, 5000);
+    QCOMPARE(switched.count(), 1);  // only tab 2, and once
+    QCOMPARE(switched.at(0).at(0).toInt(), 2);
+    QTest::qWait(400);  // more than two waits: nothing further
+    QCOMPARE(bar->currentIndex(), 2);
+    QCOMPARE(switched.count(), 1);
 }
 
 QTEST_MAIN(TestPaneWidget)
