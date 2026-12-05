@@ -137,10 +137,6 @@ QString statusOf(const MultiRenameWindow::Row &row)
         return tr("Renamed");
     case State::Failed:
         return tr("Could not be renamed: %1").arg(row.message);
-    case State::Restored:
-        return tr("Renamed back");
-    case State::RestoreFailed:
-        return tr("Could not be renamed back: %1").arg(row.message);
     }
     return QString();
 }
@@ -234,10 +230,8 @@ public:
                 return QVariant(Theme::muted());  // dimmed: nothing happens to it
             case State::Problem:
             case State::Failed:
-            case State::RestoreFailed:
                 return column == StatusColumn || column == NewNameColumn ? QVariant(problemColor()) : QVariant();
             case State::Renamed:
-            case State::Restored:
                 return column == StatusColumn ? QVariant(doneColor()) : QVariant();
             default:
                 return QVariant();
@@ -793,8 +787,6 @@ QString MultiRenameWindow::statusText() const
     int withAProblem = 0;
     int renamed = 0;
     int failed = 0;
-    int restored = 0;
-    int notRestored = 0;
     for (const Row &row : m_rows) {
         switch (row.state) {
         case State::Rename:
@@ -812,27 +804,16 @@ QString MultiRenameWindow::statusText() const
         case State::Failed:
             ++failed;
             break;
-        case State::Restored:
-            ++restored;
-            break;
-        case State::RestoreFailed:
-            ++notRestored;
-            break;
         }
     }
 
     QStringList sentences;
-    // How the last rename or Undo went.
+    // How the last rename went.
     if (renamed + failed > 0) {
         sentences << (failed > 0 ? tr("%1 renamed, %2 could not be").arg(countFiles(renamed), countFiles(failed))
                                  : tr("%1 renamed").arg(countFiles(renamed)));
     }
-    if (restored + notRestored > 0) {
-        sentences << (notRestored > 0 ? tr("%1 given back their names, %2 could not be")
-                                            .arg(countFiles(restored), countFiles(notRestored))
-                                      : tr("%1 given back their names").arg(countFiles(restored)));
-    }
-    // What the rules would do now; after a rename or an Undo only when there is something left to do.
+    // What the rules would do now; after a rename only when there is something left to do.
     if (rename > 0 || sentences.isEmpty()) {
         QString preview;
         if (rename == 0) {

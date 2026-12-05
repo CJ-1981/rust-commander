@@ -39,22 +39,20 @@ class MultiRenameWindow : public QDialog {
 public:
     // What the table says about a file.
     enum class State {
-        Rename,         // it will be renamed
-        Unchanged,      // the rules leave its name as it is
-        Problem,        // it can't be renamed; `message` says why
-        Renamed,        // it was renamed
-        Failed,         // renaming it failed; `message` says why
-        Restored,       // Undo gave it its old name back
-        RestoreFailed,  // that failed; `message` says why
+        Rename,     // it will be renamed
+        Unchanged,  // the rules leave its name as it is
+        Problem,    // it can't be renamed; `message` says why
+        Renamed,    // it was renamed
+        Failed,     // renaming it failed; `message` says why
     };
 
     // One row of the table.
     struct Row {
-        QString name;     // the file's name; after a rename or an Undo: the one it had before
+        QString name;     // the file's name; after a rename: the one it had before
         QString path;     // where the file is now
         QString newName;  // what the rules make of its name, or what it was renamed to
         State state = State::Problem;
-        QString message;  // Problem, Failed and RestoreFailed: why
+        QString message;  // Problem and Failed: why
     };
 
     // Opens a window for `files`; it closes itself once the user is done.
@@ -154,7 +152,7 @@ private:
 
     void buildUi();
     // Reads the rules from the fields and works out every row. The outcomes
-    // of a rename or an Undo are then shown on their rows, until the rules change.
+    // of a rename are then shown on their rows, until the rules change.
     void rebuild(const QHash<int, Outcome> &outcomes = {});
     // The fields changed: follow shortly.
     void scheduleUpdate();
