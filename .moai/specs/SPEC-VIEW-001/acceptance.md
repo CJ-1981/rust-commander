@@ -1,7 +1,9 @@
 # SPEC-VIEW-001 — Acceptance Criteria
 
 Format: Given-When-Then, binary-testable. Requirements (GEARS) live in
-`spec.md` §C. Draft of 2026-11-29; no criterion has been run yet.
+`spec.md` §C. Draft of 2026-11-29. Every criterion ran on 2026-12-05 in the run phase
+(`test_viewer` 25 passed, 0 failed, on the offscreen platform); the evidence
+lives in `progress.md` §E.2.
 
 All commands run from the repository root. The scope check for this SPEC:
 
@@ -46,10 +48,11 @@ int b;
   resolved, then each resolves to its language (case does not matter;
   the name wins over the `.txt` extension).
 - **AC-009a** (REQ-VIEW-009) inside `malformedInputIsColoredWithoutHarm`:
-  given a line that ends in a lone `\` (a shell line continuation) or an
-  odd number of `"""`, when highlighted, then the next line is colored by
-  its own text (a broken construct never colors the rest of the file
-  unless the language says it spans lines).
+  given a shell line that ends in a lone `\` and a shell line holding an
+  odd number of `"` (neither spans lines in shell), when highlighted,
+  then the next line is colored by its own text (a broken construct
+  never colors the rest of the file unless the language says it spans
+  lines; a Python `"""` does span, per REQ-VIEW-006 and AC-011).
 
 ## §D.2 Severity
 
@@ -79,8 +82,9 @@ int b;
 - How the colors look to the eye on each scheme is not visible
   offscreen; AC-008 checks the numbers (contrast), AC-001/AC-007 the
   wiring. A manual look on macOS in light and dark belongs to the review.
-- AC-014's 5 s is a liveness bound: `rehighlight()` goes through a zero
-  timer and then colors the whole document in one pass. The measured
+- AC-014's 5 s is a liveness bound: attaching a highlighter starts an
+  initial pass over the whole document through a zero timer (an
+  explicit `rehighlight()` is synchronous). The measured
   time is recorded in `progress.md` and judged in the review; the bound
   is lowered if the time is far below it.
 - A theme change while a window is open is out of scope (`spec.md` §G);
@@ -104,9 +108,8 @@ int b;
 ## §D.6 Definition of Done
 
 - [ ] AC-001..AC-014 pass with recorded evidence in `progress.md` §E.2.
-- [ ] Expected total holds on macOS: `test_viewer` 23 passed, 0 failed,
-  0 skipped (the figure before this SPEC, read from the source and not
-  run in the plan phase: 9).
+- [ ] Expected total holds on macOS: `test_viewer` 25 passed, 0 failed,
+  0 skipped (the figure before this SPEC: 11).
 - [ ] `RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120`
   reports `100% tests passed, 0 tests failed out of 17`.
 - [ ] `CMakeLists.txt` gained exactly two lines for this SPEC.

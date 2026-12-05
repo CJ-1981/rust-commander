@@ -67,7 +67,7 @@ The text widget's `document()` is reached with `m_text->document()`.
   reads `g_dark` directly. The new accessor has to live in `Theme.cpp`.
 - `:293-324` — `apply(mode, scheme)` sets `g_dark` (`:297`), picks the
   colors (`:298-305`), applies the Fusion style, the palette
-  (`makePalette`, `:59-85`; `Base` is `c.base` at `:65`) and the style
+  (`makePalette`, `:59-85`; `Base` is `c.base` at `:64`) and the style
   sheet. `Icons::reload()` (`:323`) is how the icons follow a theme
   change.
 - `:340-351` — `refreshSystem()` re-applies when the system flips between
@@ -77,7 +77,7 @@ The text widget's `document()` is reached with `m_text->document()`.
 - `src/app/Theme.h:38-42` — their declarations: "Colors of the current
   theme, for code that paints by hand." The `SyntaxColors` struct goes
   above, the declaration below `hover()`.
-- `Theme.h:4` already includes `<QColor>`.
+- `Theme.h:3` already includes `<QColor>`.
 
 Finding against the brief: the brief lists the dark schemes as Monokai,
 Dracula, Nord, One Dark, Gruvbox and default-dark. `solarized-dark`
@@ -115,8 +115,9 @@ correctly; the light set goes to `default` and `solarized-light` only.
   (`src/viewer/ViewerWindow.cpp` / `.h` at `:58-59`). The two new files
   go right before them.
 - `:83` — `target_link_libraries(app_core PUBLIC Qt6::Widgets ...)`.
-  `QSyntaxHighlighter` is part of Qt Widgets, so nothing is added here
-  and no `find_package` changes (`:17`).
+  `QSyntaxHighlighter` is part of Qt GUI, which `Qt6::Widgets`
+  interface-links publicly, so nothing is added here and no
+  `find_package` changes (`:17`).
 - `:143-144` — `APP_TESTS`, 17 names with `clipboard`; `viewer` is in
   it. No new test program.
 - `:140` — `CTEST_TEST_TIMEOUT 60`; `:149` offscreen.
@@ -135,13 +136,16 @@ correctly; the light set goes to `default` and `solarized-light` only.
 Recorded here as the basis of the design. None of it was run in the plan
 phase; §9 says what has to be confirmed first in the run phase.
 
-- `QSyntaxHighlighter` is in Qt Widgets (module `QtWidgets`, header
-  `<QSyntaxHighlighter>`), already linked through `Qt6::Widgets`. It
+- `QSyntaxHighlighter` is in Qt GUI (module `QtGui`, header
+  `<QSyntaxHighlighter>`), reached through `Qt6::Widgets`, which
+  interface-links `Qt6::Gui`; headers and symbols arrive transitively,
+  so nothing is added to the link line. It
   requires a `QTextDocument`; `QPlainTextEdit::document()` is one, and
   Qt's own syntax highlighter example uses a `QPlainTextEdit`.
 - It is attached with `setDocument(QTextDocument *)` or by constructing
-  it with the document as parent. One document has one highlighter: a
-  second `setDocument` on the document replaces the first.
+  it with the document as parent. A highlighter serves one document at
+  a time; a second highlighter on the same document is not supported
+  and is not done here (the MX WARN in `plan.md` §K forbids it).
 - The subclass reimplements `highlightBlock(const QString &text)`, which
   Qt calls once per text block (per line, for plain text), when the block
   is laid out and when it changes.
@@ -204,8 +208,9 @@ Not confirmed (no build, no run, in the plan phase):
   instance for a block's background). To be probed in M1 before the tests
   are written; if plain text shows foreign ranges, the tests count only
   ranges whose color is one of the five syntax colors.
-- Whether `rehighlight()` is synchronous: it is taken to go through a
-  zero timer and then color the whole document in one pass. The tests
+- Whether `rehighlight()` is synchronous: an explicit call is taken to
+  color the whole document in one pass, synchronously; the zero-timer
+  pass is the initial highlight after attaching. The tests
   call it and then `QCoreApplication::processEvents()` (or a `QTRY_*`)
   before reading; M0 confirms.
 - Whether attaching a highlighter leaves the document unmodified. The
