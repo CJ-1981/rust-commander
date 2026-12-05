@@ -286,6 +286,101 @@ behaviour and all pass):
 **Nothing left for M0; the milestone is green and committed.** M1+ own
 the engine, viewer, previews, switch, wheel and CI.
 
+### M1 — Engine: detection, store (REQ-001..005; AC-001..006) — DONE
+
+Phase 4 mode: solo (`--solo`), serial, one implementer; worktree
+`WT-thumb-images` on top of M0 (`3896b61`).
+
+**Built.**
+
+- `src/ops/Thumbnails.{h,cpp}` (new, in `app_core`): `namespace
+  Thumbnails` — `readableSuffixes()` (the process's
+  `QImageReader::supportedImageFormats()`, lower-case, `svg` added, read
+  once), `isImagePath(path)` and `isImagePath(path, suffixes)` (suffix,
+  case forgotten; a folder is never an image; the two-argument form is
+  the handed-in list of AC-002a), `keyFor` (SHA-256 over path, size,
+  modification time, edge, ratio — numbers as decimal text, the ratio
+  with 17 significant digits so it round-trips), `render` (M1's decode:
+  `QImageReader` on the file, `setDecideFormatFromContent`,
+  `setAutoTransform`, read, square-fitted with `KeepAspectRatio` onto a
+  transparent `edge * ratio` canvas; false with `out` left null for a
+  file that cannot be read or decoded) — and `ThumbnailStore` (memory
+  `QCache` bounded by `QImage::sizeInBytes()`; `find` takes and
+  re-inserts, so the entry becomes the most recently used; the disk
+  folder is made at the first write, never earlier, and the user's
+  `CacheLocation` is only asked for when a root is needed and none was
+  set; `QSaveFile` atomic PNG writes named `<sha256>.png`; a failed
+  write sets a flag and the session writes nothing more and reports
+  nothing; the byte total is one scan, the first time it is needed, kept
+  in an atomic so `readDisk` (any thread) can correct it when a corrupt
+  file is removed as a miss; above the cap, one batch scan sheds the
+  oldest files to the 90 % line; `shared()` with `setSharedRoot` for the
+  tests, on the pattern of `Settings::storeIn`).
+- `tests/thumbnails.cpp` (new; `thumbnails` appended to `APP_TESTS` →
+  18 programs): the six slots of M1.
+- The scan counter (`scanCount()`) and the memory total
+  (`memoryCost()`) are the test hooks AC-006 and AC-003 assert through.
+
+**RED evidence** (captured before any implementation existed; the two
+first REDs the plan's rules allow):
+
+- with the program registered but no source pair:
+  `CMake Error at CMakeLists.txt:21 (add_library): Cannot find source
+  file: src/ops/Thumbnails.cpp`.
+- with the header declared and the .cpp empty: `FAILED: bin/test_thumbnails`;
+  `ld: symbol(s) not found for architecture arm64` — 10 undefined
+  symbols, among them `Thumbnails::isImagePath(QString const&)`,
+  `Thumbnails::readableSuffixes()`, `Thumbnails::keyFor(Thumbnails::Request
+  const&)`, `Thumbnails::render(Thumbnails::Request const&, QImage*)`,
+  `ThumbnailStore::insert(QString const&, QImage const&)`,
+  `ThumbnailStore::find(QString const&) const`,
+  `ThumbnailStore::readDisk(QString const&) const`,
+  `ThumbnailStore::diskBytes() const`.
+
+**Test totals.** `test_thumbnails` — (new) → **6 slots** `Totals: 8
+passed, 0 failed, 0 skipped` (6 slots + `initTestCase` +
+`cleanupTestCase`). Full suite:
+`RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120`
+→ `100% tests passed, 0 tests failed out of 18` (exit 0).
+
+**Per-AC** (observed lines from `QT_QPA_PLATFORM=offscreen
+build/bin/test_thumbnails`):
+
+- AC-001 PASS — `PASS : TestThumbnails::imagesAreFoundByTheReadersFormats()`
+- AC-002 PASS (with edge AC-002a inside; AC-002b's non-Windows branch ran)
+  — `PASS : TestThumbnails::aBrokenImageGivesNoThumbnail()` (Qt's own
+  reader warns `Invalid JPEG file structure` / `libpng error: Read Error`
+  on the truncated fixtures; the engine reports nothing, returns false)
+- AC-003 PASS — `PASS : TestThumbnails::memoryStaysWithinItsBound()`
+- AC-004 PASS (edge AC-004b inside; AC-004a and the provider step of the
+  second store are M2's — the provider does not exist yet) — `PASS :
+  TestThumbnails::thumbnailsAreKeptOnDisk()`
+- AC-005 PASS — `PASS : TestThumbnails::aChangedFileGetsANewThumbnail()`
+- AC-006 PASS — `PASS : TestThumbnails::theDiskCacheShedsItsOldestFiles()`
+
+**Clarification recorded.** AC-003's When column reads "D is inserted;
+then A is asked for, then B", and its Then column calls C "the least
+recently used" that D's insertion sheds while A and B stay. Under any
+oldest-first policy those two cannot both hold if the asks come after
+the insert (A would be the least recently used and the one shed). The
+test asks for A and B **before** D, which is the only reading in which
+C is the least recently used as the Then column says; the store keeps
+plain least-recently-used behaviour (REQ-003). No requirement wording
+changed; the AC's behaviour (C shed, A and B kept, bound respected) is
+asserted as written.
+
+**M1 step 1.** `git status --porcelain` recorded (only
+`.moai/state/config-cache.json`, untracked telemetry);
+`shasum -a 256` of the 12 files under `.moai/specs/SPEC-PATH-001/` and
+`.moai/specs/SPEC-VIEW-001/` saved outside the repository as
+`/tmp/moai-thumb-run/other-specs.sha256`.
+
+**Deviation from plan.md.** The §E sketch's `isImagePath(const QString
+&)` grew the overload `isImagePath(const QString &, const QStringList
+&)` — AC-002a asks the detection with a suffix list the test hands in
+("png, jpeg only"); without it the missing-plugin case of AC-002a has no
+seam. Additive; the one-argument form keeps its plan signature.
+
 ## §E.3 Run-phase Audit-Ready Signal
 
 _<pending run-phase>_
