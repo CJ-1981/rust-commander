@@ -29,11 +29,12 @@ work sits in the main checkout.
 
 | SPEC | Phase | Started | Branch | Session note |
 |---|---|---|---|---|
-| SPEC-OPS-001 | run | 2026-12-05 | WT-ops-pause | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-ops-001` |
-| CLASH-001 | run | 2026-12-05 | WT-clash-choices | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-clash-001`, cut from `main`. Planned as `SPEC-CLASH-001` (Tier M), plan audit PASS at 0.91 |
-| SPEC-WORK-001 | run | 2026-12-05 | WT-work-spaces | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-work-001`, cut from `main` (not from PATH-001's branch, by the owner's choice) |
-| OPS-002 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet |
+| CLASH-001 | run | 2026-12-05 | WT-clash-choices | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-clash-001`, cut from `main`. Planned as `SPEC-CLASH-001` (Tier M), plan audit PASS at 0.91. Run complete on the branch (`7f49fed`, four commits, one per milestone; 26 of 26 acceptance criteria pass, the suite is 17 of 17), evidence in `progress.md`; sync and merge not done yet |
+| SPEC-OPS-002 | run | 2026-12-05 | WT-ops-window | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-ops-002`, cut from `main` after SPEC-OPS-001 was merged |
 | SPEC-THUMB-001 | run | 2026-12-05 | WT-thumb-images | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-thumb-001`, cut from `main` by the owner's request while SPEC-VIEW-001 (also on the F3/F4 path) is still being run |
+| SPEC-SESS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; a follow-up to SPEC-WORK-001 asked for by the owner after trying it: tab names survive a restart. Planned in `WT-work-spaces`'s worktree, on top of the workspaces code |
+| UNDO-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. Its dependencies `SPEC-OPS-001` and `SPEC-CLASH-001` are still being run in their worktrees, so the plan reads their branches |
+| TABS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. The first roadmap item without a SPEC or a row when the session started |
 
 ## State when this was written
 
@@ -72,7 +73,7 @@ comments, iCloud sync of connections, the license).
 | Views and sorting | Four columns, sort by column, live filter, folder sizes, nine colour schemes, text size | Tile view with thumbnails, tile zoom | Date created, kind, extension, tags and other columns; choose and reorder columns; in-list tree; column view; pin to top; flat view; find big files; natural sort and folders-first as settings; empty-folder message; fonts; custom theme |
 | Previews | Text viewer | Image viewer with fit and zoom, more image formats | Quick Look, a preview in the other pane, a preview pane, hover preview, folder preview, hex viewer, slideshow |
 | Working with files | Copy, cut, paste, F5 and F6, new folder and file, trash, delete for good, checksums, duplicates, multi-rename, compare, keyboard marking | Copy path and name | Undo, Duplicate, Keep both and Rename on a clash, Move To and Copy To with recent folders, new folder with selection, paste text as a file, hide or unhide, permissions, Put Back, folder tree as text, Open With several files |
-| Copying | Progress window with Stop, jobs queued one at a time | — | Pause and resume, speed graph and time left, a visible queue, close the window and keep copying, instant same-disk copies |
+| Copying | Progress window with Stop, Pause, Pause all and Resume, jobs queued one at a time | Speed and time left, a visible queue, close the window and keep copying (OPS-002) | Speed graph, instant same-disk copies |
 | Clipboard history | — | — | All of it |
 | Organize Automatically | — | — | All of it |
 | Batch Rename | Masks, counters, dates, find and replace with regex, case, preview | — | Swap names, all-or-nothing on error, undo, saved settings |
@@ -122,7 +123,8 @@ to be decided or checked first.
 
 #### OPS-001 — Pause and resume for file operations (S)
 
-Planned on 2026-12-05 as `SPEC-OPS-001` (Tier S). Not run yet.
+Planned, run and merged on 2026-12-05 as `SPEC-OPS-001` (Tier S),
+`main` at `9f479c0`.
 
 - **Closes:** Pause and Resume for the running job, and Pause all, which
   also starts the waiting jobs held.
@@ -138,6 +140,10 @@ Planned on 2026-12-05 as `SPEC-OPS-001` (Tier S). Not run yet.
   job cannot be paused and shows no window today.
 
 #### OPS-002 — Operations window: the queue, speed and time left (M)
+
+Planned on 2026-12-05 as `SPEC-OPS-002` (Tier M). Audit passed on
+iteration 2 (0.94). Not run: it waits for `SPEC-OPS-001` to reach
+`main`.
 
 - **Closes:** speed and time left, a visible list of the waiting jobs,
   cancelling one waiting job without stopping the running one, a progress

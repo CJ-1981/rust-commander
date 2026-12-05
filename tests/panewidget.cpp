@@ -263,6 +263,11 @@ private slots:
     void escapeClearsACutButNotACopy();
     void aCutIsOverWhenItsPasteIsStopped();
 
+    // ---- the text copies: Copy path and name, Copy name, Copy path ----
+    void copyPathsPutsThePathsOfTheMarkedRowsOnTheClipboard();
+    void theRowUnderTheCursorStandsInForTheMarks();
+    void copyNamesPutsOnlyTheNamesOnTheClipboard();
+
 private:
     QTemporaryDir m_settings;
 };
@@ -1306,6 +1311,72 @@ void TestPaneWidget::aCutIsOverWhenItsPasteIsStopped()
     QVERIFY(!f.runner.isBusy());
     QTest::qWait(200);
     QCOMPARE(f.operations.count(), before + 1);
+    clearClipboard();
+}
+
+// ---------------------------------------------------------------------------
+// The text copies: Copy path and name, Copy name, Copy path. They write the
+// system clipboard and leave the file clipboard alone.
+// ---------------------------------------------------------------------------
+
+// AC-001 (and AC-001a): Copy path and name puts the full path of every marked
+// row on the system clipboard, one to a line, in the order of the rows
+// whatever order they were marked in; a marked folder is named by its own path.
+void TestPaneWidget::copyPathsPutsThePathsOfTheMarkedRowsOnTheClipboard()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    clearClipboard();
+    f.select("two.txt");
+    markAlso(f, "one.txt");
+    f.pane.copyPaths();
+    QCOMPARE(QGuiApplication::clipboard()->text(),
+             f.path("a/one.txt") + '\n' + f.path("a/two.txt"));
+    const QMimeData *mime = QGuiApplication::clipboard()->mimeData();
+    QVERIFY(!mime || mime->urls().isEmpty());
+
+    // A folder counts as an item: its own path, not its contents.
+    f.select("b");
+    f.pane.copyPaths();
+    QCOMPARE(QGuiApplication::clipboard()->text(), f.path("a/b"));
+    clearClipboard();
+}
+
+// AC-002: with nothing marked, the row under the cursor stands in for the
+// marks, for the paths and for the names alike.
+void TestPaneWidget::theRowUnderTheCursorStandsInForTheMarks()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    clearClipboard();
+    f.select("two.txt");
+    f.pane.files()->clearSelection();  // the cursor stays on the row
+    f.pane.copyPaths();
+    QCOMPARE(QGuiApplication::clipboard()->text(), f.path("a/two.txt"));
+    f.pane.copyNames();
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("two.txt"));
+    clearClipboard();
+}
+
+// AC-003: Copy name puts the names only, nothing of their folders; a name
+// with a space in it is pasted as it is, without quotes.
+void TestPaneWidget::copyNamesPutsOnlyTheNamesOnTheClipboard()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    clearClipboard();
+    f.select("one.txt");
+    markAlso(f, "b");
+    f.pane.copyNames();
+    // The rows, not the marking, give the order, and the folder row comes first.
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("b\none.txt"));
+
+    writeFile(f.path("a/my file.txt"), "m");
+    f.pane.refresh();
+    QVERIFY(f.settle());
+    f.select("my file.txt");
+    f.pane.copyNames();
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("my file.txt"));
     clearClipboard();
 }
 

@@ -76,7 +76,7 @@ The tools — Compare files, Multi-rename with its preview, Checksums:
 - Drag and drop between the panes, in both directions, to copy or to move. Release and choose *Copy here* or *Move here*, or hold `Ctrl` to copy and `Shift` or `Alt` to move. Dropping onto a folder row puts the files into that folder.
 - Files dragged in from Finder or Explorer are copied. Dragging out to Finder or Explorer copies too: nothing is ever taken away from where it was. A folder cannot be dropped into itself or into its own contents.
 - `F5` copies and `F6` moves the selection to the other pane. `F7` creates a folder, `Ctrl+N` a file, and `F2` renames.
-- File operations run on a worker thread, with a progress window that has a *Stop* button. One operation runs at a time and the others wait their turn. When something with that name is already there, the choice is *Replace*, *Skip*, *Replace all*, *Skip all* or *Cancel*. Copying a folder onto a folder of the same name merges them. A move within one volume is a rename; across volumes it is a copy and a delete.
+- File operations run on a worker thread, with a progress window that has a *Stop* button. One operation runs at a time and the others wait their turn. *Pause* holds the operation and *Resume* lets it go on; *Pause all* also starts the operations that are waiting held, and *Resume all* releases them. *Stop*, `Esc` and closing the window stop the operation, held or not. A move to the Trash reports no progress, so it shows no window and cannot be paused. When something with that name is already there, the choice is *Replace*, *Skip*, *Replace all*, *Skip all* or *Cancel*. Copying a folder onto a folder of the same name merges them. A move within one volume is a rename; across volumes it is a copy and a delete.
 - `F8` or `Del` moves the selection to the Trash, after a confirmation. `Shift+Del` deletes it for good, also after a confirmation. The home folder, and everything above it up to the root of the volume, are never deleted.
 - When an operation is over, both panes show what is there now.
 
@@ -86,6 +86,12 @@ The tools — Compare files, Multi-rename with its preview, Checksums:
 - The three keys act on the active pane, and only while the keyboard is in a file list. In a text field they edit text, as they do everywhere. The same commands are in the Edit menu (Cut, Copy, Paste), in the context menu of a file list, and *Paste* is a button in each pane's tool bar.
 - A Copy stays on the clipboard and can be pasted again and again, until something else is copied or cut. A Cut is over once it is pasted, whatever becomes of the move, and cannot be pasted a second time. `Esc` in a file list calls a cut off; a copy it leaves as it is.
 - Files copied in Finder or Explorer can be pasted in. A Copy made here can be pasted into Finder or Explorer as well. A Cut works inside the app only: no system agrees on what a cut file is.
+### Copying a path as text
+
+- The Edit menu has three more commands, which have no key: *Copy path and name* puts the full path of each marked item on the clipboard as text, one to a line, or of the row under the cursor when nothing is marked; *Copy name* puts only the names; *Copy path* puts the folder shown in the active pane. They are also in the context menu of a file list, under *Copy to clipboard*.
+- The text is pasted into a terminal, an editor or a message as it is: paths as the app spells them, names without quotes around them.
+- The clipboard holds one thing. After `Ctrl+C` on files, a *Copy path and name* ends that copy, and there is nothing to paste until `Ctrl+C` is pressed again. A cut is not affected.
+
 - A paste runs like `F5` and `F6`: on a worker thread, with the progress window, its *Stop* button and the choice of *Replace*, *Skip*, *Replace all*, *Skip all* or *Cancel* when something with that name is already there. A folder is never pasted into itself or into its own contents. What has vanished since it was copied, or is already in the folder, is left out, and a message says how many; when everything was left out, nothing runs.
 
 ### Looking at files
