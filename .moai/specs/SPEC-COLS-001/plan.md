@@ -304,8 +304,11 @@ correction note):
   `init()` at `:172` are fixtures, `init()` is not counted) ->
   `Totals: 51 passed` — OPS-001's measured `38/0/0` predates the four
   review slots and the tests WORK-001/SESS-001 appended, so it is no
-  cross-check. **After: 51 slots -> `Totals: 53 passed, 0 failed, 0
-  skipped`.**
+  cross-check. **After: 52 slots -> `Totals: 54 passed, 0 failed, 0
+  skipped`** (51 slots -> 53 by this SPEC's eight AC slots; the
+  fifty-second is the run-review regression slot
+  `aHandEditedColumnListCannotPutNameSecond`, fixing F1/F4, see
+  progress.md §E.2).
 - Unchanged by this SPEC, re-measured at run start: `test_filemodel`
   11 slots -> 13; `test_panewidget` 47 declarations
   (`tests/panewidget.cpp:232-290`, `initTestCase` at `:232` the only
@@ -335,7 +338,7 @@ the menu (defaults); M2 is the feature; M3 is the remembering.
 |---|---|---|
 | Build | `cmake --build build` | exit 0 |
 | fileview | `QT_QPA_PLATFORM=offscreen ./build/bin/test_fileview 2>&1 \| grep Totals` | `24 passed, 0 failed, 0 skipped` |
-| mainwindow | `QT_QPA_PLATFORM=offscreen ./build/bin/test_mainwindow 2>&1 \| grep Totals` | `53 passed, 0 failed, 0 skipped` |
+| mainwindow | `QT_QPA_PLATFORM=offscreen ./build/bin/test_mainwindow 2>&1 \| grep Totals` | `54 passed, 0 failed, 0 skipped` |
 | Neighbours | `test_filemodel`, `test_panewidget` | 13/0/0 and 48/0/0, re-measured at M0 |
 | Suite | `RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120` | `0 tests failed out of 17` |
 | Scope | `git diff --name-only -- src tests CMakeLists.txt resources` | exactly the files of §N |

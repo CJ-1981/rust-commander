@@ -181,6 +181,45 @@ Scope check `git diff --name-only 89d5be4~1..HEAD -- src tests
 CMakeLists.txt resources`: exactly the ten §N files. Frozen code
 `git diff --stat -- src/ops src/tools src/viewer resources`: empty.
 
+**Run-phase review (sync-audit iteration 1) and the fix commit
+`c32ef92`.** The independent review of `89d5be4..3ed1649` passed at
+89/100 with no critical or security finding
+(`.moai/reports/sync-audit/SPEC-COLS-001-run-review-1.md`); F1
+(warning, blocking class) taken as required, F3 and F4 as the small
+optionals, F2 (move left/right crossing hidden-by-choice sections) left
+as the plan's accepted consequence, not taken.
+
+- **F1 (required) — Name forced first in both normalisers, test
+  first.** New mainwindow slot `aHandEditedColumnListCannotPutNameSecond`:
+  a hand-edited `panes/0/columns=created,name,extension,size` must read
+  back and come up as `name,created,extension,size` with the Name section
+  at visual index 0. RED captured in two legs: solo run 1 failed at the
+  reader assertion (`Compared lists differ at index 0`,
+  `Totals: 2 passed, 1 failed` — Name stayed second); after the reader
+  fix, solo run 2 failed at the view's empty-list leg (`Compared lists
+  have different sizes`, same Totals line). GREEN: `Settings::columns`
+  and `FileView::setColumnsShown` now `removeAll` the name id and
+  `prepend` it once — the position is forced, not just the presence —
+  full program `Totals: 54 passed, 0 failed, 0 skipped`.
+- **F3 (optional, taken)** — the Move-right edge assertion in
+  `theHeaderMenuChoosesHidesAndOrders` now chooses all six columns first
+  (asserting `!isColumnHidden(ExtensionColumn)`), so the edge menu is
+  built over a shown section and cannot pass through a hidden section's
+  zero width; the `columnsChanged` spy expectation moved 4 -> 5 (the
+  choosing is itself a choice).
+- **F4 (optional, taken — agreement, not just comments)** — the two
+  normalisers now agree that an empty list reads as today's four:
+  `setColumnsShown` maps empty to `fileColumnIds().mid(0, 4)` before the
+  forced Name prepend, the same meaning `Settings::columns` gives a store
+  without the key; both sites carry the sentence saying so. The slot's
+  last assertion pins the view side.
+- Post-fix verification: `cmake --build build` exit 0; suite
+  `100% tests passed, 0 tests failed out of 17`; fileview `Totals: 24
+  passed` (unchanged), mainwindow `Totals: 54 passed` (+1), filemodel
+  `Totals: 13 passed`, panewidget `Totals: 48 passed`. plan.md §I and §K
+  and spec-compact.md updated to the 52-slot / 54-passed mainwindow
+  figures in the same pass.
+
 **Drift check — planned vs actually touched files.** Planned (§N): the
 ten files. Touched: the same ten, no more (`git diff --name-only
 89d5be4~1..HEAD` names exactly `src/app/MainWindow.cpp`,
@@ -230,8 +269,9 @@ resources, `README.md`.
 
 ```yaml
 run_complete_at: 2026-12-05
-run_commit_sha: 3ed1649
+run_commit_sha: c32ef92
 run_status: complete
+run_review: {verdict: PASS, score: "89/100", report: .moai/reports/sync-audit/SPEC-COLS-001-run-review-1.md, findings_taken: "F1 (required), F3, F4", findings_declined: "F2 stays the plan's accepted consequence", fix_commit: c32ef92}
 run_branch: WT-cols-columns (worktree rust-commander-spec-cols-001)
 run_base: 89d5be4
 cycle_type: tdd
@@ -250,19 +290,20 @@ ac_matrix:
   AC-008: {status: PASS, requirement: REQ-COLS-008, slot: theNewColumnsSortThroughTheProxy, program: test_fileview, note: "folders first, files by moment oldest first, descending flips the files, extension sort groups jpg with JPG case-insensitively, ties fall back to name order"}
 final_counts:
   test_fileview: "24 passed, 0 failed, 0 skipped (planned 24)"
-  test_mainwindow: "53 passed, 0 failed, 0 skipped (planned 53)"
+  test_mainwindow: "54 passed, 0 failed, 0 skipped (53 by §I + the run-review regression slot)"
   test_filemodel: "13 passed, 0 failed, 0 skipped (unchanged)"
   test_panewidget: "48 passed, 0 failed, 0 skipped (unchanged)"
   suite: "0 tests failed out of 17 (RC_TEST_TRASH=1 ctest --output-on-failure --timeout 120)"
-scope_check: "exactly the ten §N files changed; frozen code (src/ops, src/tools, src/viewer, resources) untouched"
+scope_check: "the ten §N files changed by the milestones, plus the review-fix commit touching Settings.cpp, FileView.cpp and the two test programs (all §N members)"
 new_warnings_or_lints_introduced: none
 cross_platform_build: {os: macOS 27.2.1 arm64, qt: 6.10.3, notes: "offscreen platform only; no Windows/Linux build run"}
 total_run_phase_files: 10
-m1_to_mN_commit_strategy: "one commit per finished milestone (M1 e0ccd45, M2 8dcdce3, M3 2aec2b7) plus M4 for the §O anchor tag (3ed1649)"
+m1_to_mN_commit_strategy: "one commit per finished milestone (M1 e0ccd45, M2 8dcdce3, M3 2aec2b7), M4 for the §O anchor tag (3ed1649), and the review-fix commit (c32ef92)"
 person_checks_pending:
   - "H-2: the Created column's empty cell and the invalid-first sort order on a storage without birth times — needs a look on an exFAT/FAT volume; offscreen APFS always answers (the code path is shared with Modified, which is tested)"
   - "H-4: one real right-click on a pane's header on macOS — the menu itself is never exec'ed offscreen by design (the builder seam is what the tests drive)"
 known_deviations: 4 (see §E.2 — QCommonStyle capture instead of QProxyStyle; save connection after the restore; column-id vocabulary in FileModel.h; AC-008 descending expectation corrected)
+review_fixes: "F1 Name-forced-first in both normalisers (RED x2 legs -> GREEN, slot aHandEditedColumnListCannotPutNameSecond); F3 edge menu over a shown section; F4 empty list means today's four on both sides; F2 declined, stays the plan's accepted consequence"
 ```
 
 ## §E.4 Sync-phase Audit-Ready Signal
