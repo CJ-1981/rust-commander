@@ -39,22 +39,20 @@ run waits for `SPEC-THUMB-001`. Full form: `spec.md`, `plan.md`,
 
 AC-001 locked tab opens another folder in a new tab (002) · AC-002 lock
 keeps one folder, unlock records again (002) · AC-003 kept tab refuses
-to close; pin and lock buttons (003) · AC-004 the tab menu toggles lock
-and keep (001/002/003) · AC-005 the tab menu greys what it cannot (001)
-· AC-006 close others spares kept tabs (004) · AC-007 a closed tab comes
-back with name and ticks (004) · AC-008 the closed list holds ten (004)
-· AC-009 a workspace apply leaves the closed list (004) · AC-010 reopen
-has its key, in the File menu (004/001) · AC-011 ticks survive a
-restart (002/003) · AC-012 an old settings file has no ticks (002/003)
-· AC-013 the drop rule is one function (005) · AC-014 a file drop on a
-tab lands in its folder (005) · AC-015 a tab drop follows the modifiers
-(005) · AC-016 a folder dropped on its own tab does nothing (005) ·
-AC-017 a drag held over a tab switches to it (006) · AC-018 moving to
-another tab restarts the wait (006) · AC-019 a tab dropped on the other
-pane moves there (007) · AC-020 with Ctrl it is copied (007) · AC-021 the
-last tab is not moved, the copy still works (007) · AC-022 the tab mime
-carries no urls (007) · AC-023 a drop on its own pane or elsewhere
-changes nothing (007).
+to close; pin and lock buttons (003) · AC-004 the tab menu: items,
+ticks, greyed where it can do nothing (001/002/003) · AC-005 close
+others spares kept tabs (004) · AC-006 reopen closed tab: name and
+ticks, ten deep, a workspace apply leaves the list (004) · AC-007 reopen
+has its key, in the File menu (004/001) · AC-008 ticks survive a
+restart, an old settings file has none (002/003) · AC-009 the drop rule
+is one function (005) · AC-010 a file drop on a tab lands in its folder
+(005) · AC-011 a tab drop follows the modifiers (005) · AC-012 a folder
+dropped on its own tab does nothing (005) · AC-013 a drag held over a
+tab switches to it; moving to another tab restarts the wait (006) ·
+AC-014 a tab dropped on the other pane moves there; its mime carries no
+urls (007) · AC-015 with Ctrl it is copied (007) · AC-016 the last tab
+is not moved, the copy still works; own pane and elsewhere change
+nothing (007).
 
 ## Files to modify
 

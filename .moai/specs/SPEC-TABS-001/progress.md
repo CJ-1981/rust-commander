@@ -6,10 +6,10 @@
   `.moai/plans/roadmap.md` with neither a SPEC folder nor an "In
   progress" row (stage A merged or in run; every stage B item taken;
   WORK-001 committed). The row was added and committed first (`cce646d`).
-- **Tier:** M. The roadmap's own sizing, and the owner's decision at the
-  plan review. **The file count says L** (the L rule is three milestones
-  and ten files; `plan.md` §L lists eight and fourteen); the owner kept M
-  on the argument that the count is carried by small edits.
+- **Tier:** M. The roadmap's own sizing, the owner's decision at the
+  plan review, and the table of `spec-workflow.md`: M is 5 to 15 files
+  and 300 to 1000 lines. `plan.md` §L lists fourteen files; about 450
+  source lines and 500 test lines are planned.
 - **Route:** A (main-direct, late-branch). Nothing created at plan time.
 - **Mode:** tdd (RED -> GREEN -> REFACTOR, requirement by requirement).
 - **Interview:** skipped. Clarity 8/10 — the brief names the behaviours
@@ -28,7 +28,7 @@
   20.5 s; `test_panewidget` `Totals: 44 passed, 0 failed`;
   `test_mainwindow` `42 passed, 0 failed`; `test_fileview`
   `18 passed, 0 failed`. Expected after the run: 61 / 45 / 19 (+17, +3,
-  +1; one AC per test, AC-001 to AC-023), suite 17/17 — re-measured at
+  +1; sixteen criteria over 21 tests, AC-001 to AC-016), suite 17/17 — re-measured at
   the start of the run, because the branches below add tests first.
 - **Other SPECs in flight, and why the run waits**
   (`plan.md` §0, `research.md` §8):
@@ -67,4 +67,13 @@
 - **Phase 4 mode selection, re-stated:** solo. Tier L by file count was
   not chosen, so `manager-lead` is not the route; the milestones of
   `plan.md` §I are run by one implementer.
+- **Corrections made by reading the tier table** (`spec-workflow.md`)
+  before the audit, all the orchestrator's own: (1) the plan review's
+  tier question told the owner that three milestones and ten files make
+  a Tier L; the table says L is more than 15 files, and this SPEC has
+  fourteen — it is Tier M by the rule, so the owner's "keep M" and the
+  table agree; (2) the draft's plan named 0.75 as the pass mark; Tier M
+  is **0.80**; (3) a Tier M SPEC carries **at most 16 acceptance
+  criteria** — the draft had one per test, 23; they were grouped into
+  sixteen over the same 21 tests, and no test was dropped.
 - **Plan audit:** not run yet at the time of this line.

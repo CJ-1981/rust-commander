@@ -1,16 +1,16 @@
 # SPEC-TABS-001 — Implementation Plan
 
-Tier M — the owner's decision at the plan review (2026-12-05), against
-the roadmap's own sizing too. **The file count says L**: the L rule is
-three milestones and ten files, and §L lists eight milestones and
-fourteen files. The
-count is carried by small edits (one line in `CMakeLists.txt`, one rule
-in `Theme.cpp`, two list entries, two icons, about ten lines each in
-`Settings`, `MainWindow` and `FileView`); the code that is really written
-is in two modules, `PaneWidget` and the new `TabBar`, about 450 source
-lines and 500 test lines by §G-§H. If the plan audit reads it as L, that is
-recorded in `progress.md` and put to the owner again. Nothing is split to dodge the rule: the two halves of §D are the
-natural split if one is wanted.
+Tier M, by the table of `spec-workflow.md` and by the owner's decision
+at the plan review (2026-12-05). The table: M is 5 to 15 files and 300
+to 1000 lines, L is more than 15 files. This plan touches fourteen
+files (§L) and writes about 450 source lines and 500 test lines, in two
+modules — `PaneWidget` and the new `TabBar`. An earlier draft of this
+paragraph cited a "three milestones and ten files" rule for L; no such
+rule is in the table, and the count was never over it.
+
+A Tier M SPEC carries at most 16 acceptance criteria; `acceptance.md`
+has sixteen, over 21 tests. The Tier M pass mark of the plan audit is
+0.80.
 
 Route A (main-direct, late-branch: nothing created at plan time; the run
 may be ordered into a worktree). Development mode: `tdd`
@@ -340,8 +340,8 @@ re-measures and the "after" figures below shift by what has landed.
 
 Expected after the run: **panewidget 44 -> 61 (+17), mainwindow 42 -> 45
 (+3), fileview 18 -> 19 (+1)**, suite still 17/17 — plus whatever
-WORK-001 and the others added before. `acceptance.md` §D has one AC per
-test, AC-001 to AC-023. Tests per milestone: M1 3, M2 7, M3 2, M4 4,
+WORK-001 and the others added before. `acceptance.md` §D has sixteen
+criteria (the Tier M ceiling) over those 21 tests, AC-001 to AC-016. Tests per milestone: M1 3, M2 7, M3 2, M4 4,
 M5 2, M6 3. Every new test is written first and seen to fail
 (RED) on the reason it names, not on a missing symbol.
 
