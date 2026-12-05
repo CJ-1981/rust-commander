@@ -44,10 +44,10 @@ Reasons:
 - The label "Copy to clipboard" is the wording of Total Commander's
   Edit menu entry for the group.
 
-[NEEDS CLARIFICATION: context menu shape] The owner may prefer the three
-flat in the context menu too, each one click away. Then no submenu is
-made, the three go into `menuActions` after `a.paste`, and AC-006 reads
-their positions directly. Everything else is the same.
+Decided by the owner on 2026-12-05, before the run: the recommended
+shape, a submenu in the context menu. (The alternative, the three flat in
+the context menu too, was not taken; where the documents mention it, it
+is kept only as the record of what was considered.)
 
 Rejected: a submenu in both menus (two clicks in the Edit menu for
 nothing); a dialog with the form to choose (Total Commander asks by

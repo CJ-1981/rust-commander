@@ -7,8 +7,9 @@
   REFACTOR, requirement by requirement).
 - **Interview:** one round. The owner's scope was given in the answer to
   one question: "Copy path and name", "Copy name" and "Copy path", as
-  Total Commander has them. One topic is open for Decision Point 1 (the
-  shape in the context menu, `plan.md` §B).
+  Total Commander has them. The one topic of Decision Point 1 (the shape in the
+  context menu, `plan.md` §B) was decided by the owner on 2026-12-05:
+  the recommended submenu.
 - **Design:** skipped (no new screen, no new icon, no new widget).
 - **Worktree / branch:** none created. Plan runs in the main checkout per
   the worktree rule (plan phase must execute in the main checkout).
@@ -50,8 +51,8 @@
 - Requirements: 6 (REQ-PATH-001..006); ceiling 16 for Tier M.
 - Acceptance criteria: 7 (+3 edge cases: AC-001a, AC-005a, AC-007a);
   ceiling 16.
-- `[NEEDS CLARIFICATION]` markers: one, `plan.md` §B (context menu
-  shape), for Decision Point 1.
+- `[NEEDS CLARIFICATION]` markers: none (the context menu shape was
+  decided on 2026-12-05).
 - Audit: two iterations; verdict of iteration 2 **audit-ready** (the
   record is under "Plan audit" below).
 
