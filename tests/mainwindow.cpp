@@ -1525,6 +1525,8 @@ void TestMainWindow::ctrl1SwapsTheActivePaneAndTheViewMenuHoldsTiles()
     QVERIFY(viewMenu);
     QVERIFY2(viewMenu->actions().contains(f.window->actions().tiles),
              "the View menu holds no Tiles entry");
+    QVERIFY2(viewMenu->actions().contains(f.window->actions().thumbnails),
+             "the View menu holds no Thumbnails entry");
     QVERIFY(viewMenu->actions().contains(f.window->actions().folderSizes));
     QVERIFY(viewMenu->actions().contains(f.window->actions().folderTree));
 
