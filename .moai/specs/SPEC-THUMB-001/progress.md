@@ -1146,9 +1146,176 @@ macdeployqt half holds for the SVG plugin and is a recorded finding
 steps are in place but only a CI run can confirm them. Reported NOT
 FULLY MET rather than passed.
 
+### M7 — Build and verification — DONE (AC-022's CI half excepted, see M6)
+
+Solo, serial; on top of M6 (`edd606d`); the closure commit is
+**`8a0e364`**, the signal rides the commit after it.
+
+**The per-AC table, all 22 primaries and the 14 edge cases** (observed
+lines from `QT_QPA_PLATFORM=offscreen build/bin/test_<name>`; every
+program run again for this table after the last code change):
+
+| AC | Test | Verdict | Observed line / note |
+|---|---|---|---|
+| AC-001 | test_thumbnails `imagesAreFoundByTheReadersFormats` | PASS | `PASS : TestThumbnails::imagesAreFoundByTheReadersFormats()` |
+| AC-002 | test_thumbnails `aBrokenImageGivesNoThumbnail` | PASS | `PASS : TestThumbnails::aBrokenImageGivesNoThumbnail()` |
+| AC-002a | inside AC-002 (the handed-in suffix list) | PASS | inside the slot (M1/M2 evidence) |
+| AC-002b | inside AC-002 (`lock.png` unreadable) | PASS here | the non-Windows branch ran on macOS; its Windows half is `QSKIP`ped there by `Q_OS_WIN` |
+| AC-003 | test_thumbnails `memoryStaysWithinItsBound` | PASS | `PASS : TestThumbnails::memoryStaysWithinItsBound()` |
+| AC-004 | test_thumbnails `thumbnailsAreKeptOnDisk` | PASS | `PASS : TestThumbnails::thumbnailsAreKeptOnDisk()` |
+| AC-004a | corrupt cache file is a miss | PASS | through the provider's disk-hit flow (M2) |
+| AC-004b | unwritable root (under a regular file) | PASS | inside the slot (M1) |
+| AC-005 | test_thumbnails `aChangedFileGetsANewThumbnail` | PASS | `PASS : TestThumbnails::aChangedFileGetsANewThumbnail()` |
+| AC-006 | test_thumbnails `theDiskCacheShedsItsOldestFiles` | PASS | `PASS : TestThumbnails::theDiskCacheShedsItsOldestFiles()` |
+| AC-007 | test_thumbnails `onlyVisibleRowsAreMadeAndStaleOnesDropped` | PASS | `PASS : TestThumbnails::onlyVisibleRowsAreMadeAndStaleOnesDropped()` (re-run green after the AC-011a fix) |
+| AC-008 | test_thumbnails `aListingDoesNotWaitForThumbnails` | PASS | `PASS : TestThumbnails::aListingDoesNotWaitForThumbnails()` |
+| AC-009 | test_thumbnails `picturesAreDecodedSmallUprightAndBounded` | PASS | `PASS : TestThumbnails::picturesAreDecodedSmallUprightAndBounded()` |
+| AC-009a | HEIC/RAW documented | PASS (documented) | `AC-009a (documented): heic.heic detected = false / img.nef detected = false` |
+| AC-009b | WebP/TIFF | SKIP (expected here) | `SKIP : TestThumbnails::webpAndTiffAreDecodedLikeTheOtherFormats() the WebP and TIFF image format plugin is not installed on this machine` |
+| AC-009c | no size | PASS | inside the slot |
+| AC-009d | outside reference in an SVG | PASS | inside the slot |
+| AC-010 | test_fileview `theListShowsThumbnailsInPlaceOfTypeIcons` | PASS | `PASS : TestFileView::theListShowsThumbnailsInPlaceOfTypeIcons()` |
+| AC-010a | hidden and symlink | PASS | inside the slot (M4) |
+| AC-010b | cut | PASS | inside the slot (M4) |
+| AC-011 | test_fileview `aLateThumbnailLeavesCursorAndMarksAlone` | PASS | `PASS : TestFileView::aLateThumbnailLeavesCursorAndMarksAlone()` |
+| AC-011a | modified while shown, refresh | PASS | `PASS : TestPaneWidget::aRefreshedFolderShowsTheNewPicture()` (new, see below) |
+| AC-012 | test_panewidget `everyPaneStartsWithoutThumbnails` + the window switch | PASS | `PASS : TestPaneWidget::everyPaneStartsWithoutThumbnails()` and `PASS : TestMainWindow::theThumbnailsSwitchFollowsTheActivePane()` (M4); the tile steps (`Ctrl+1` inert, off from tiles) in AC-014's slot (M5) |
+| AC-013 | test_fileview `tilesAreAGridOfPicturesWithNames` | PASS | `PASS : TestFileView::tilesAreAGridOfPicturesWithNames()` |
+| AC-013a | narrow pane, RTL, Unicode | PASS | inside the slot |
+| AC-013b | theme switch | PASS | inside the slot |
+| AC-014 | test_panewidget `ctrl1SwapsListAndTilesAndKeepsTheCursor` | PASS | `PASS : TestPaneWidget::ctrl1SwapsListAndTilesAndKeepsTheCursor()` |
+| AC-015 | test_fileview `everythingWorksInTheTileView` + `navigationRestoresInTheTileView` + `liveFilterWorksInTheTileView` | PASS | the three `PASS` lines (M0), re-run green over the M5 delegate |
+| AC-016 | test_fileview `ctrlWheelSizesTheTiles` + test_mainwindow `theTileEdgeIsRemembered` | PASS | both `PASS` lines |
+| AC-017 | test_mainwindow `f3OpensAnImageInTheViewerEnterStillTheApp` | PASS | `PASS : TestMainWindow::f3OpensAnImageInTheViewerEnterStillTheApp()` (AC-018a's typed path inside) |
+| AC-018 | test_imageviewer `fitsZoomsAndPans` | PASS | `PASS : TestImageViewer::fitsZoomsAndPans()` |
+| AC-018a | typed path by name | PASS | `PASS : TestImageViewer::aTypedPathWalksTheFolderByName()` |
+| AC-019 | test_imageviewer `nextAndPreviousWalkTheFoldersImages` | PASS | `PASS : TestImageViewer::nextAndPreviousWalkTheFoldersImages()` |
+| AC-020 | test_imageviewer `anAnimatedGifPlays` | PASS | `PASS : TestImageViewer::anAnimatedGifPlays()` (QMovie ticks offscreen — M0's answer; no QSKIP) |
+| AC-021 | test_imageviewer `escClosesAndTheStatusTellsThePicture` + test_mainwindow `theViewerClosesWithTheWindow` | PASS | both `PASS` lines (the 257 MiB sparse file included) |
+| AC-022 | macdeployqt + CI | **PARTIAL / NOT FULLY MET** | the local listing holds the SVG plugin only — WebP and TIFF are absent because this machine's Qt lacks `qtimageformats` (M6's recorded finding); the CI install form and both listing steps are in place but **only a CI run can confirm them**; the Windows half is a pre-merge gate |
+
+Count: 21 of the 22 primaries PASS; AC-022 partial with the reason
+above. Edge cases: 12 PASS, AC-009a documented, AC-009b SKIP (expected
+on this machine; on a machine with the plugins the slot renders both
+formats — R-8's honest skip).
+
+**The AC-011a closure (commit `8a0e364`).** Writing the final table left
+AC-011a without an asserting test, and the slot written for it
+(`TestPaneWidget::aRefreshedFolderShowsTheNewPicture`: the store warmed
+with the old red picture, the row showing it, the file rewritten blue
+and `setModified` one second on, `refresh()`, the row must show the new
+picture and never the old one) **failed against the committed code**: a
+changed file's row kept its old picture for ever. The cause: the view
+skipped asking when `cached(path)` answered — and `cached()` maps the
+path to the key of its **last ask**, so after a change the stale key
+kept answering and no ask for the new key ever went out. The fix keeps
+REQ-007's economy where it belongs: the view now **always** asks, and
+the provider's own in-memory short-circuit (a key lookup, no read, no
+decode, no signal) answers unchanged files; the ask itself ties the
+path to the key of the file as it is now, so the old picture can
+neither stop the new ask nor be painted for it again (REQ-005). The
+slot is a characterisation test for behaviour that exists from M4's
+wiring plus this fix — it did not drive new API. AC-007's
+second-ask-stays-silent assertion still passes (the short-circuit is
+the provider's own).
+
+**The plan's M7 list, verbatim results:**
+
+1. `cmake --build build` — exit 0.
+2. The programs off screen: `test_thumbnails` **11 passed, 1 skipped**
+   (AC-009b), `test_imageviewer` **7 passed**, `test_fileview` **25
+   passed** (25 slots + the two fixture slots), `test_panewidget` **44
+   passed** (42 slots — 40 + the M5 slot + the AC-011a closure slot —
+   plus the two fixture slots), `test_mainwindow` **42 passed** (40
+   slots + the two fixture slots), `test_viewer` **11 passed**.
+3. `RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout
+   120` — `100% tests passed, 0 tests failed out of 19` (exit 0), run
+   twice after the last code change.
+4. `shasum -a 256 -c /tmp/moai-thumb-run/other-specs.sha256` — all 12
+   files of `.moai/specs/SPEC-PATH-001/` and `.moai/specs/SPEC-VIEW-001/`
+   OK (exit 0).
+5. `git diff --name-only 8dc3603 HEAD -- src tests CMakeLists.txt .github
+   README.md resources` — the 25 tracked files of plan §J and nothing
+   else (`README.md` untouched, the sync phase's; `FileProxyModel` never
+   needed, as M0 recorded).
+6. `git diff 8dc3603 HEAD -- src/panels/FileModel.cpp src/panels/FileModel.h
+   src/viewer/ViewerWindow.cpp` — empty; and `CMakeLists.txt`'s only
+   rewritten line is the `APP_TESTS` append the plan §H itself specifies
+   (`thumbnails imageviewer`), all other lines added.
+7. This section and §E.3.
+
+**Not met / not verifiable here** (honesty over completeness):
+AC-022's WebP and TIFF plugin listing locally (the finding is recorded
+in M6); the CI install form (`modules:` beside `archives:`) and both
+listing steps await a CI run; the Windows half is the PR's pre-merge
+gate. The on-screen look beyond the `--tiles` render pictures, and the
+real hardware handling of `Ctrl+1` / `Ctrl+wheel` on macOS, belong to
+the review (acceptance.md §D.4, R-7).
+
 ## §E.3 Run-phase Audit-Ready Signal
 
-_<pending run-phase>_
+```yaml
+run_complete_at: 2026-12-05T15:18:04Z
+run_commit_sha: 8a0e364   # the last code commit of the run (the AC-011a
+                          # closure); this signal itself rides the commit
+                          # after it, together with the M7 evidence above
+run_status: complete_with_one_partial_ac   # M0-M5, M7 done; AC-022 partial
+ac_pass_count: 21          # of the 22 primary ACs
+ac_fail_count: 0           # none failed; AC-022 is PARTIAL (not passed,
+                           # not failed): the local bundle holds the SVG
+                           # plugin, WebP and TIFF await the CI listing
+edge_case_counts: {pass: 12, documented: 1, skip: 1}   # AC-009a documented,
+                           # AC-009b skipped (no WebP/TIFF plugin locally)
+preserve_list_post_run_count: 27   # 26 tracked paths (the 25 of the scope
+                           # check + this progress.md) + the branch's
+                           # uncommitted telemetry file .moai/state/config-cache.json,
+                           # which is never committed
+l44_pre_commit_fetch: not_performed   # the worktree branch WT-thumb-images
+                           # is local-only; nothing was fetched, nothing
+                           # pulled (the SPEC documents ride the branch
+                           # commits and reach main at the merge)
+l44_post_push_fetch: n/a   # nothing was pushed, per the run rules
+new_warnings_or_lints_introduced: none  # the only compiler warning in the
+                           # range is the pre-existing -Wmultichar at
+                           # tests/mainwindow.cpp:493 (present at 8dc3603);
+                           # no lint toolchain exists in the repository
+cross_platform_build:
+  macos_local: pass        # arm64, Qt 6.10.3, Release; full suite green
+  windows_local: n/a       # no Windows machine; the Windows half of AC-022
+                           # is the PR's pre-merge CI gate
+  linux: n/a               # not built or tested (CI has no Linux job)
+total_run_phase_files: 26  # tracked: the 25 paths of the §J scope check
+                           # + progress.md; render/probe artifacts live
+                           # outside the repository under /tmp/moai-thumb-run/
+m1_to_mN_commit_strategy: one commit per milestone on WT-thumb-images
+                           # (code + its evidence together, the evidence
+                           # written before its commit): M0 3896b61, M1
+                           # 710c834 (+ the draft->in-progress frontmatter
+                           # flip), M2 4181b72, M3 b1d6c9c, M4 ec9455a,
+                           # M3+M4 evidence d8fdaf1 (written after those
+                           # commits, by the earlier pass), M5 f4d4c8d,
+                           # M6 edd606d, M7 closure 8a0e364, signal next
+test_totals_final:
+  test_thumbnails: "11 passed, 0 failed, 1 skipped"   # the AC-009b skip
+  test_imageviewer: "7 passed, 0 failed, 0 skipped"
+  test_fileview: "25 passed, 0 failed, 0 skipped"     # 25 slots incl. fixtures
+  test_panewidget: "44 passed, 0 failed, 0 skipped"   # 42 slots incl. fixtures
+  test_mainwindow: "42 passed, 0 failed, 0 skipped"   # 40 slots incl. fixtures
+  test_viewer: "11 passed, 0 failed, 0 skipped"
+  ctest: "100% tests passed, 0 tests failed out of 19"  # exit 0
+hand_checks_for_the_review:          # acceptance.md §D.4, R-7
+  - the on-screen look beyond the --tiles render pictures
+    (/tmp/moai-thumb-run/renders/tiles-{48,128,256}-{light,dark}.png)
+  - real Ctrl+1 / Ctrl+wheel on macOS hardware (the offscreen QTest press
+    of Ctrl+1 does not reach the action inside a QMainWindow; the plain
+    QWidget pane test carries the key behaviour)
+  - the WebP/TIFF listing of a CI bundle (AC-022) and the install form
+    (modules: 'qtimageformats' beside archives:)
+sync_phase_notes: >
+  The status stays in-progress for the sync phase (manager-docs owns the
+  close). README.md and .moai/project/{product,structure,tech}.md are
+  untouched ("17" -> "19" and the feature lines are the sync phase's).
+```
 
 ## §E.4 Sync-phase Audit-Ready Signal
 
