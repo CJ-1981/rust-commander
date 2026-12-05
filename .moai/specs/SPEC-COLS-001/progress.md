@@ -1,0 +1,75 @@
+# SPEC-COLS-001 — Progress
+
+## Plan-phase record
+
+- **Tier:** S, chosen by the owner on 2026-12-05 against the roadmap's
+  M estimate; nothing cut from the brief to fit. **Route:** A
+  (main-direct). **Mode:** tdd (RED -> GREEN -> REFACTOR, test by
+  test).
+- **Origin:** the roadmap's Stage C item COLS-001 ("Column chooser");
+  a row in the roadmap's "In progress" table was added by this
+  session before the artifacts were written. The SPEC ID is the
+  proposed one; nothing to add to the roadmap's "Crossing out"
+  section.
+- **Interview:** skipped — the owner's research (2026-12-05) and its
+  binding decisions answered the brief's open questions (tier, the
+  kind column, auto-hide, per-pane scope, planned against `main`).
+- **Decisions of the owner (binding, 2026-12-05):** Tier S; the
+  existing Type column is the kind column, no new one; auto-hide
+  stays; the plan is written against `main` with line numbers re-read
+  at run time after SPEC-THUMB-001 merges; the choice is per pane,
+  not per tab.
+- **Decisions of this plan (owner may overrule; plan.md §B-§G):** the
+  extension is cut in the paint path, DisplayRole keeps the full name;
+  the order changes by Move left / Move right in the header menu, not
+  by dragging sections; the chooser is a context menu on each pane's
+  header; keys `panes/<n>/columns` (id list in display order) and
+  `panes/<n>/hideExtensions`, written on change; the auto-hide chain
+  keeps today's order, extended with the new columns giving way first;
+  widths stay unpersisted.
+- **Where the research and the code disagreed, the code won:** the
+  cited SearchWindow menu is a row menu, not a header menu (no header
+  menu exists in the app); the narrow-pane give-away hides Type before
+  Modified, which is not "right to left"; the selection ranges ending
+  at the last column survive reordering (they span logical columns);
+  `test_mainwindow` counts 36 test slots (Totals 38), not 40.
+- **Worktree / branch:** none created. Plan runs in the main
+  checkout. The run waits for SPEC-THUMB-001 to merge (it reworks
+  `FileView`); THUMB-001's own out-of-scope note ("other column
+  layouts") keeps the two SPECs apart.
+- **Design route:** not triggered — no new screen, no frontend
+  deliverable beyond the existing pane surface.
+
+## §E.1 Plan-phase Audit-Ready Signal
+
+- Artifact set (Tier S): spec.md, plan.md (AC inline in spec.md §F),
+  spec-compact.md, progress.md.
+- SPEC ID check (Bash): `SPEC-COLS-001` -> `PASS` (regex run verbatim
+  on 2026-12-05; directory `.moai/specs/SPEC-COLS-001/`, unique in
+  `.moai/specs/`).
+- Frontmatter: 12 canonical fields in schema order, `tier: S`,
+  `depends_on: [SPEC-THUMB-001]`; `phase` names the release target
+  ("v0.3.1 target", the same unreleased version the sibling panel
+  SPECs carry).
+- Requirements: 8 (REQ-COLS-001..008); ceiling 8 for Tier S.
+- Acceptance criteria: 8 (AC-001..008, inline Given-When-Then in
+  spec.md §F); ceiling 8.
+- `[NEEDS CLARIFICATION]` markers: none. The two judgement calls a
+  reviewer may want to reopen are recorded as decisions, not
+  questions: the give-away order (plan.md §F, with the note that the
+  brief's "right to left" differs from today's chain) and the Tier-fit
+  file count (plan.md §Q, stated for the owner).
+- **Status: draft — awaiting the plan audit and the owner's review;
+  `plan_status` becomes audit-ready only after both.**
+
+## §E.2 Run-phase Evidence
+
+_<pending run-phase>_
+
+## §E.3 Run-phase Audit-Ready Signal
+
+_<pending run-phase>_
+
+## §E.4 Sync-phase Audit-Ready Signal
+
+_<pending sync-phase>_
