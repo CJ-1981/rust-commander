@@ -127,7 +127,7 @@ The File menu gathers the tools. Each works on the folder shown and the selectio
 - A terminal in the folder shown: `Ctrl+Alt+T` or the *Terminal* button. On Windows it starts Windows Terminal when that is installed, and Command Prompt otherwise.
 - A command line in the bottom row (`Ctrl+K` brings the cursor there): `cd` goes to a folder, `view` and `edit` open the viewer and the editor, a path that is there is opened or entered, and anything else starts as a program with the rest as its arguments. `~` and relative paths are understood, names complete while typing, the arrow keys walk what was run, and `Esc` gives the keyboard back to the files.
 - The function keys as buttons along the bottom of the window, for anyone who would rather click: `F3` View, `F4` Edit, `F5` Copy, `F6` Move, `F7` New folder, `Shift+F6` Rename, `F8` Delete and `Shift+F8` Delete for good.
-- The window size and position, the divider, the theme, the favorites, the tabs and their names, and the workspaces are remembered between starts. A tab you named keeps its name after a restart.
+- The window size and position, the divider, the theme, the favorites, the tabs with their names and their Lock and Keep tab open ticks, and the workspaces are remembered between starts. A tab you named keeps its name after a restart.
 
 ## Keyboard reference
 
