@@ -25,7 +25,7 @@ class QLineEdit;
 class QModelIndex;
 class OperationRunner;
 class PathBar;
-class QTabBar;
+class TabBar;
 class QToolBar;
 class QToolButton;
 class QTimer;
@@ -86,6 +86,10 @@ public:
     // Fills `menu` with what the pane's context menu holds: its own two
     // actions and the window's, with separators between the groups.
     void fillContextMenu(QMenu *menu);
+    // Fills `menu` with what the tab at `index` can do: New tab, Rename…,
+    // Lock tab, Keep tab open, Reopen closed tab, Close tab, Close other
+    // tabs, ticked and enabled as the tab and the pane allow.
+    void fillTabMenu(QMenu *menu, int index);
     // The button in this pane's row for one of the window's actions; null when there is none.
     QToolButton *buttonFor(const QAction *action) const;
     // The next tab round, the one before; closing the last one does nothing.
@@ -126,6 +130,14 @@ public:
     void setTabKept(int index, bool kept);
     bool isTabLocked(int index) const;
     bool isTabKept(int index) const;
+    // Closes every other tab; the current one stays current, and a kept one
+    // refuses by itself.
+    void closeOtherTabs();
+    // The last tab this pane closed comes back, right after the current one,
+    // with its folder, name and ticks; it becomes current. The list is in
+    // memory only and holds ten.
+    void reopenClosedTab();
+    bool canReopenClosedTab() const;
 
     // Going places
     // A folder; a file is selected in its folder.
@@ -217,6 +229,15 @@ private:
         Ready ready;
     };
 
+    // What a tab closed by the user carried, for "Reopen closed tab"; in
+    // memory only, newest last, at most ten.
+    struct ClosedTab {
+        QString path;
+        QString title;
+        bool locked = false;
+        bool kept = false;
+    };
+
     void buildUi();
     // Puts `action` in the row of buttons.
     void addButton(QAction *action, QAction *window, Ready ready);
@@ -237,6 +258,7 @@ private:
     // The name to offer for something new: `base`, or "base 2", "base 3", ...
     QString unusedName(const QString &base) const;
     void renameTab(int index);
+    void showTabMenu(int index, const QPoint &globalPos);
     QToolButton *closeButton();
     // The lock of a locked tab (left side) and the pin of a kept one (where
     // the "×" stands); the close button stays as it is.
@@ -271,7 +293,8 @@ private:
     QMenu *m_themeMenu = nullptr;  // shown under the toolbar's theme button
     bool m_folderTree = false;
     QString m_treeSyncPath;  // the folder the tree is being walked towards
-    QTabBar *m_tabs;
+    TabBar *m_tabs;
+    QList<ClosedTab> m_closed;  // tabs closed in this pane, newest last
     PathBar *m_path;
     QToolBar *m_toolbar;
     QLineEdit *m_filter;

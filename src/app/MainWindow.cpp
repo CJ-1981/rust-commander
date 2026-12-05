@@ -387,6 +387,8 @@ void MainWindow::createActions()
     make(&a.previousTab, "chevrons-left", tr("Previous tab"), {key(previousTabKeys)},
          [pane] { pane()->previousTab(); });
     make(&a.closeTab, "x", tr("Close tab"), {key("Ctrl+W")}, [pane] { pane()->closeCurrentTab(); });
+    make(&a.reopenTab, "refresh-cw", tr("Reopen closed tab"), {key("Ctrl+Shift+W")},
+         [pane] { pane()->reopenClosedTab(); });
     make(&a.swapPanes, "arrow-left-right", tr("Swap panes"), {key("Ctrl+U")}, [this] {
         // The first pane goes to the end, which makes it the right one.
         m_splitter->addWidget(m_splitter->widget(0));
@@ -557,6 +559,7 @@ void MainWindow::createMenus()
     file->addAction(a.properties);
     file->addSeparator();
     file->addAction(a.closeTab);
+    file->addAction(a.reopenTab);
     file->addAction(m_quit);
 
     QMenu *edit = menuBar()->addMenu(tr("&Edit"));

@@ -1,6 +1,7 @@
 #include <QAbstractProxyModel>
 #include <QApplication>
 #include <QClipboard>
+#include <QContextMenuEvent>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QImage>
@@ -162,6 +163,31 @@ void nameTab(Fixture &f, int index, const QString &name)
     f.dialogs.textAnswer = std::nullopt;
 }
 
+// Right-clicks the tab at `index` the way the window layer delivers it, and
+// answers the pane's menu; null when none opened. The caller closes it.
+QMenu *openTabMenu(Fixture &f, int index)
+{
+    QTabBar *bar = f.pane.findChild<QTabBar *>();
+    if (!bar) {
+        return nullptr;
+    }
+    const QPoint at = bar->tabRect(index).center();
+    QContextMenuEvent request(QContextMenuEvent::Mouse, at, bar->mapToGlobal(at));
+    QCoreApplication::sendEvent(bar, &request);
+    return qobject_cast<QMenu *>(QApplication::activePopupWidget());
+}
+
+// The menu's action with this text; null when there is none.
+QAction *menuAction(QMenu *menu, const QString &text)
+{
+    for (QAction *action : menu->actions()) {
+        if (action->text() == text) {
+            return action;
+        }
+    }
+    return nullptr;
+}
+
 // The test process is its own clipboard: nothing of the test before is to remain.
 void clearClipboard()
 {
@@ -288,6 +314,14 @@ private slots:
     void aLockedTabOpensAnotherFolderInANewTab();
     void lockingKeepsTheTabOnOneFolder();
     void aKeptTabRefusesToClose();
+
+    // ---- the tab's menu, close others, reopen a closed tab (SPEC-TABS-001) ----
+    void theTabMenuTogglesLockAndKeep();
+    void theTabMenuGreysWhatItCannot();
+    void closeOthersSparesTheKeptTabs();
+    void aClosedTabComesBackWithItsNameAndTicks();
+    void theClosedListHoldsTen();
+    void aWorkspaceApplyLeavesTheClosedList();
 
 // ---------------------------------------------------------------------------
     // ---- the text copies: Copy path and name, Copy name, Copy path ----
@@ -1641,6 +1675,178 @@ void TestPaneWidget::aKeptTabRefusesToClose()
     QCOMPARE(closeAgain->objectName(), QStringLiteral("tabClose"));
     f.pane.closeTab(1);
     QCOMPARE(f.pane.tabPaths(), QStringList({f.path("a"), f.path("other")}));
+}
+
+// ---------------------------------------------------------------------------
+// The tab's menu, close others, reopen a closed tab (SPEC-TABS-001).
+// ---------------------------------------------------------------------------
+
+// AC-004: the menu offers the seven commands in order, for the tab under the
+// pointer; Lock tab and Keep tab open tick and untick the two flags.
+void TestPaneWidget::theTabMenuTogglesLockAndKeep()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.pane.addTab(f.path("a/b"));
+    QVERIFY(f.settle());
+
+    QMenu *menu = openTabMenu(f, 0);
+    QVERIFY(menu);
+    QStringList texts;
+    for (QAction *action : menu->actions()) {
+        if (!action->isSeparator()) {
+            texts << action->text();
+        }
+    }
+    QCOMPARE(texts, QStringList({QStringLiteral("New tab"), QStringLiteral("Rename…"),
+                                 QStringLiteral("Lock tab"), QStringLiteral("Keep tab open"),
+                                 QStringLiteral("Reopen closed tab"), QStringLiteral("Close tab"),
+                                 QStringLiteral("Close other tabs")}));
+    // Nothing is ticked yet, and with two tabs the closing commands are on.
+    QVERIFY(!menuAction(menu, QStringLiteral("Lock tab"))->isChecked());
+    QVERIFY(!menuAction(menu, QStringLiteral("Keep tab open"))->isChecked());
+    QVERIFY(menuAction(menu, QStringLiteral("Close other tabs"))->isEnabled());
+
+    // They act on the tab under the pointer, and they tick.
+    menuAction(menu, QStringLiteral("Lock tab"))->trigger();
+    menuAction(menu, QStringLiteral("Keep tab open"))->trigger();
+    menu->close();
+    QVERIFY(f.pane.isTabLocked(0));
+    QVERIFY(f.pane.isTabKept(0));
+    QVERIFY(!f.pane.isTabLocked(1));
+    QVERIFY(!f.pane.isTabKept(1));
+
+    // A second round reads the ticks and unticks both.
+    menu = openTabMenu(f, 0);
+    QVERIFY(menu);
+    QVERIFY(menuAction(menu, QStringLiteral("Lock tab"))->isChecked());
+    QVERIFY(menuAction(menu, QStringLiteral("Keep tab open"))->isChecked());
+    menuAction(menu, QStringLiteral("Lock tab"))->trigger();
+    menuAction(menu, QStringLiteral("Keep tab open"))->trigger();
+    menu->close();
+    QVERIFY(!f.pane.isTabLocked(0));
+    QVERIFY(!f.pane.isTabKept(0));
+}
+
+// AC-004: with one tab, the three commands the pane cannot do are greyed.
+void TestPaneWidget::theTabMenuGreysWhatItCannot()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    QMenu *menu = openTabMenu(f, 0);
+    QVERIFY(menu);
+    QVERIFY(!menuAction(menu, QStringLiteral("Reopen closed tab"))->isEnabled());
+    QVERIFY(!menuAction(menu, QStringLiteral("Close tab"))->isEnabled());
+    QVERIFY(!menuAction(menu, QStringLiteral("Close other tabs"))->isEnabled());
+    QVERIFY(menuAction(menu, QStringLiteral("New tab"))->isEnabled());
+    QVERIFY(menuAction(menu, QStringLiteral("Rename…"))->isEnabled());
+    QVERIFY(menuAction(menu, QStringLiteral("Lock tab"))->isEnabled());
+    QVERIFY(menuAction(menu, QStringLiteral("Keep tab open"))->isEnabled());
+    menu->close();
+}
+
+// AC-005: Close other tabs spares the kept ones and leaves the current tab
+// current.
+void TestPaneWidget::closeOthersSparesTheKeptTabs()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    QTabBar *bar = f.pane.findChild<QTabBar *>();
+    QVERIFY(bar);
+    f.pane.addTab(f.path("a/b"));    // 1
+    f.pane.addTab(f.path("other"));  // 2
+    f.pane.addTab(f.path("a/b/c"));  // 3
+    QVERIFY(f.settle());
+    f.pane.setTabKept(1, true);
+    bar->setCurrentIndex(2);
+
+    f.pane.closeOtherTabs();
+    QCOMPARE(f.pane.tabPaths(), QStringList({f.path("a/b"), f.path("other")}));
+    QCOMPARE(bar->currentIndex(), 1);  // the same tab, still current
+    QVERIFY(f.pane.isTabKept(0));
+}
+
+// AC-006: the last closed tab comes back right after the current one, with
+// its name and its ticks, and becomes current.
+void TestPaneWidget::aClosedTabComesBackWithItsNameAndTicks()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    QTabBar *bar = f.pane.findChild<QTabBar *>();
+    QVERIFY(bar);
+    f.pane.addTab(f.path("a/b"));
+    QVERIFY(f.settle());
+    nameTab(f, 0, QStringLiteral("Project"));
+    f.pane.setTabLocked(0, true);
+    bar->setCurrentIndex(1);
+    f.pane.closeTab(0);
+    QCOMPARE(f.pane.tabPaths(), QStringList({f.path("a/b")}));
+    QVERIFY(f.pane.canReopenClosedTab());
+
+    f.pane.reopenClosedTab();
+    QVERIFY(f.settle());
+    QCOMPARE(f.pane.tabPaths(), QStringList({f.path("a/b"), f.path("a")}));
+    QCOMPARE(bar->currentIndex(), 1);  // right after the current one, and current
+    QCOMPARE(bar->tabText(1), QStringLiteral("Project"));
+    QVERIFY(f.pane.isTabLocked(1));
+    QVERIFY(!f.pane.isTabKept(1));
+    QVERIFY(bar->tabButton(1, QTabBar::LeftSide));  // the lock icon came back
+    QVERIFY(!f.pane.canReopenClosedTab());  // the list is empty
+}
+
+// AC-006: the list holds ten, the newest; what it holds comes back in
+// reverse order of closing, and nothing comes back once it is empty.
+void TestPaneWidget::theClosedListHoldsTen()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    QStringList closed;
+    for (int i = 2; i <= 13; ++i) {
+        const QString folder = f.path(QStringLiteral("t%1").arg(i));
+        makeFolder(folder);
+        f.pane.addTab(folder);
+        QVERIFY(f.settle());
+        f.pane.closeTab(f.pane.tabPaths().size() - 1);
+        closed << folder;
+    }
+    QCOMPARE(closed.size(), 12);
+    QVERIFY(f.pane.canReopenClosedTab());
+
+    // The ten held are the newest: t13 comes back first, t4 last.
+    for (int i = closed.size() - 1; i >= 2; --i) {
+        f.pane.reopenClosedTab();
+        QCOMPARE(f.pane.directory(), closed.at(i));
+    }
+    QVERIFY(!f.pane.canReopenClosedTab());
+
+    // The eleventh and the twelfth reopen add nothing.
+    f.pane.reopenClosedTab();
+    f.pane.reopenClosedTab();
+    QCOMPARE(f.pane.tabPaths().size(), 11);  // the base tab and the ten back
+}
+
+// AC-006: a workspace apply replaces the tabs but leaves the closed list.
+void TestPaneWidget::aWorkspaceApplyLeavesTheClosedList()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.pane.addTab(f.path("a/b"));
+    QVERIFY(f.settle());
+    QTabBar *bar = f.pane.findChild<QTabBar *>();
+    QVERIFY(bar);
+    bar->setCurrentIndex(1);
+    f.pane.closeTab(0);  // /a is on the closed list
+    QVERIFY(f.pane.canReopenClosedTab());
+
+    f.pane.setTabStates({{QStringLiteral("/x"), QString()}});
+    QVERIFY(f.settle());
+    QVERIFY(f.pane.canReopenClosedTab());  // the list survived the apply
+    QVERIFY(!f.pane.isTabLocked(0));
+    QVERIFY(!f.pane.isTabKept(0));  // the applied tab is plain
+
+    f.pane.reopenClosedTab();
+    QCOMPARE(f.pane.directory(), f.path("a"));
+    QCOMPARE(f.pane.tabPaths(), QStringList({QStringLiteral("/x"), f.path("a")}));
 }
 
 QTEST_MAIN(TestPaneWidget)

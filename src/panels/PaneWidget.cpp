@@ -4,6 +4,7 @@
 #include "FileProxyModel.h"
 #include "FileView.h"
 #include "PathBar.h"
+#include "TabBar.h"
 #include "app/Dialogs.h"
 #include "app/Icons.h"
 #include "app/Settings.h"
@@ -242,7 +243,7 @@ void PaneWidget::buildUi()
     auto *tabRow = new QHBoxLayout;
     tabRow->setContentsMargins(0, 0, 0, 0);
     tabRow->setSpacing(0);
-    m_tabs = new QTabBar;
+    m_tabs = new TabBar;
     m_tabs->setTabsClosable(false);
     m_tabs->setMovable(true);
     m_tabs->setExpanding(false);
@@ -349,6 +350,7 @@ void PaneWidget::buildUi()
         emit stateChanged();
     });
     connect(m_tabs, &QTabBar::tabCloseRequested, this, &PaneWidget::closeTab);
+    connect(m_tabs, &TabBar::tabContextMenuRequested, this, &PaneWidget::showTabMenu);
     connect(m_tabs, &QTabBar::tabBarDoubleClicked, this, &PaneWidget::renameTab);
     connect(m_tabs, &QTabBar::tabMoved, this, [this](int from, int to) {
         m_tabList.move(from, to);
@@ -842,6 +844,12 @@ void PaneWidget::closeTab(int index)
     if (m_tabList.at(index).kept) {
         return;
     }
+    // Remembered for "Reopen closed tab", newest last, ten deep.
+    const Tab &gone = m_tabList.at(index);
+    m_closed.append({gone.path, gone.title, gone.locked, gone.kept});
+    while (m_closed.size() > 10) {
+        m_closed.removeFirst();
+    }
     const bool current = index == m_tabs->currentIndex();
     m_tabList.removeAt(index);
     {
@@ -927,6 +935,78 @@ void PaneWidget::setTabTitle(int index, const QString &title)
     m_tabList[index].title = title;
     m_tabs->setTabText(index, tabTitle(index));
     emit stateChanged();
+}
+
+// From the top down, so an index stays an index while the tabs before it
+// close; a kept tab refuses itself, and the current one is not asked.
+void PaneWidget::closeOtherTabs()
+{
+    const int current = m_tabs->currentIndex();
+    for (int index = m_tabList.size() - 1; index >= 0; --index) {
+        if (index != current) {
+            closeTab(index);
+        }
+    }
+}
+
+bool PaneWidget::canReopenClosedTab() const
+{
+    return !m_closed.isEmpty();
+}
+
+// The last tab closed in this pane comes back right after the current one,
+// with its folder, name and ticks, and becomes current. The folder is not
+// tested for existence — a restart opens what was open the same way.
+void PaneWidget::reopenClosedTab()
+{
+    if (m_closed.isEmpty()) {
+        return;
+    }
+    const ClosedTab back = m_closed.takeLast();
+    const int index = qBound(0, m_tabs->currentIndex() + 1, m_tabList.size());
+    insertTab(index, back.path, back.title);
+    setTabLocked(index, back.locked);
+    setTabKept(index, back.kept);
+}
+
+// The tab's menu, built on request. The menu lives until it is closed; it
+// is popped up, not exec'd, so it does not hold a nested event loop open.
+// A right-click beside the tabs opens nothing.
+void PaneWidget::showTabMenu(int index, const QPoint &globalPos)
+{
+    if (index < 0) {
+        return;
+    }
+    auto *menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    fillTabMenu(menu, index);
+    menu->popup(globalPos);
+}
+
+void PaneWidget::fillTabMenu(QMenu *menu, int index)
+{
+    const bool oneTab = m_tabList.size() < 2;
+    menu->addAction(tr("New tab"), this, [this] { addTab(); });
+    menu->addAction(tr("Rename…"), this, [this, index] { renameTab(index); });
+    QAction *lock = menu->addAction(tr("Lock tab"), this, [this, index] {
+        setTabLocked(index, !isTabLocked(index));
+    });
+    lock->setCheckable(true);
+    lock->setChecked(isTabLocked(index));
+    QAction *keep = menu->addAction(tr("Keep tab open"), this, [this, index] {
+        setTabKept(index, !isTabKept(index));
+    });
+    keep->setCheckable(true);
+    keep->setChecked(isTabKept(index));
+    QAction *reopen = menu->addAction(tr("Reopen closed tab"), this, &PaneWidget::reopenClosedTab);
+    reopen->setEnabled(canReopenClosedTab());
+    menu->addSeparator();
+    QAction *close = menu->addAction(tr("Close tab"), this, [this, index] { closeTab(index); });
+    // The last tab stays, so the closing commands have nothing to do.
+    close->setEnabled(!oneTab);
+    QAction *closeOthers =
+            menu->addAction(tr("Close other tabs"), this, &PaneWidget::closeOtherTabs);
+    closeOthers->setEnabled(!oneTab);
 }
 
 void PaneWidget::navigateTo(const QString &path)

@@ -309,3 +309,46 @@ IgnoreAction) — it does not hang, and it does not leave the bar stuck.**
     this run's file list, so the note went into `resources.qrc` beside
     the two entries instead.
 - **Commit:** see the next line of this file.
+
+### M2 — the tab's menu, close others, reopen a closed tab (2026-12-05)
+
+- **RED.** The six panewidget tests and the one mainwindow test of plan
+  §H added first. Build:
+  `error: no member named 'closeOtherTabs' in 'PaneWidget'` (and
+  `reopenClosedTab`, `canReopenClosedTab`; the mainwindow build stops on
+  `reopenTab` not being an `Actions` member) — the missing-symbol RED.
+- **GREEN.** `test_panewidget` `Totals: 57 passed, 0 failed` (`48 + 9`);
+  `test_mainwindow` `Totals: 52 passed, 0 failed` (`51 + 1`); suite
+  **17/17**; `test_fileview` 18 unchanged. All seven went green on the
+  first run of the built implementation, including the ten-deep list and
+  the workspace apply.
+- **What went in** (plan §G.1, §G.2, §F): `src/panels/TabBar.{h,cpp}` —
+  a `QTabBar` subclass with `Qt::CustomContextMenu` and the
+  `tabContextMenuRequested(int, QPoint)` signal only (the drops and the
+  drag-out are M4-M6 and are not stubbed); PaneWidget's bar is a `TabBar`;
+  `fillTabMenu`/`showTabMenu` with the seven commands — New tab, Rename…,
+  Lock tab (ticked), Keep tab open (ticked), Reopen closed tab, a
+  separator, Close tab, Close other tabs (plan §F's "—") — the closing
+  commands disabled under two tabs and Reopen disabled when the pane's
+  list is empty; `closeOtherTabs()` from the top down;
+  `ClosedTab`/`m_closed` in memory, newest last, trimmed to ten in
+  `closeTab`; `reopenClosedTab()`/`canReopenClosedTab()` inserting right
+  after the current tab with its ticks; `MainWindow`'s `reopenTab`
+  "Reopen closed tab" `Ctrl+Shift+W`, in the File menu right after Close
+  tab.
+- **Deviations from plan.md / acceptance.md, recorded:**
+  - The menu is `popup()`ed, not `exec()`ed (heap `QMenu` with
+    `WA_DeleteOnClose`), so AC-004's read-and-trigger test does not have
+    to fight a nested event loop; the pane's file-list context menu keeps
+    its `exec()`.
+  - A right-click beside the tabs (`tabAt` -1) opens nothing; REQ-TABS-001
+    only speaks of a right-click on a tab.
+  - AC-006's parenthetical "`/t11` down to `/t2`" cannot hold with twelve
+    closes and the oldest dropped: naming the twelve `/t2../t13`, the ten
+    held are `/t4../t13` and they reopen `/t13` down to `/t4`. The test
+    pins the requirement's own words (newest ten held, reverse order of
+    closing, then nothing and `canReopenClosedTab()` false); the
+    parenthetical names look drifted from an earlier count.
+  - The reopen action's icon is `refresh-cw` (an existing icon); the plan
+    names none.
+- **Commit:** see the next line of this file.

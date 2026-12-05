@@ -47,6 +47,8 @@ add_library(app_core STATIC
     src/panels/SelectGroupDialog.h
     src/panels/PathBar.cpp
     src/panels/PathBar.h
+    src/panels/TabBar.cpp
+    src/panels/TabBar.h
     src/ops/Clipboard.cpp
     src/ops/Clipboard.h
     src/ops/FileOps.cpp
