@@ -660,3 +660,62 @@ carries the drift to the run's start. These are the ones this half met:
 - The hand checks above are owed by the owner on macOS; nothing in the
   tests claims them.
 
+### Orchestrator's review: the drop highlight was never drawn (2026-12-05)
+
+- **Finding.** After M6, in a review of the diff: `plan.md` §G.5's rule
+  `QTabBar::tab[dropping="true"]` looks for the property on a tab, and the
+  code of M4 set it on the bar (`TabBar::markDropping`). A `QTabBar::tab`
+  selector reads the bar's properties only, so the rule could not match:
+  nothing was highlighted, against REQ-TABS-005. The test of AC-013
+  passed because it read the property, not the pixels.
+- **RED.** A new test, `aFileDragHighlightsTheTabUnderIt`
+  (`tests/panewidget.cpp`), reads pixels off a `grab()` of the bar: tab 2's
+  background against tab 3's. First run: `FAIL! 'tabDuring != tabBefore'
+  returned FALSE` — the tab under the drag did not change. The same line
+  failed again after the fix was written, with the painting switched off,
+  so the test passes for the reason it names.
+- **GREEN.** `TabBar::paintEvent` fills the tab under a drag with
+  `Theme::hover()` in the tab's shape and then lets the bar paint over it.
+  The dead rule is removed from `Theme.cpp`. A selected tab's own
+  background covers the wash, so it shows no second highlight.
+- **Two things learnt on the way.** Drawing the tab "as hovered" through
+  the style showed nothing: that needs the sheet's `:hover` rule, and the
+  pane test program applies no theme. And a plain fill showed nothing
+  either, for the same reason: without the sheet the platform style paints
+  every unselected tab opaque. The test now applies `Theme::apply(Light)`
+  first, as the window does, so it looks at what users see.
+- **Coupling left in place:** the wash rounds the top corners by 6, the
+  number the sheet gives `QTabBar::tab` (`Theme.cpp`). Changing one means
+  changing the other.
+- **Who wrote it.** The implementer agent wrote the test and stopped on the
+  account's usage limit before the fix; the orchestrator wrote the fix.
+  Not an independent pair of hands for this one.
+- **After the fix:** suite `17/17`; `test_panewidget` `Totals: 66 passed, 0
+  failed` (+18 against the run's baseline, one over the planned +17: the
+  pixel test), `test_mainwindow` `54 passed, 0 failed`, `test_fileview`
+  `19 passed, 0 failed`; five runs each of the pane and window programs,
+  none failing. Commit `135b469`.
+
+## F. The run as it stands (M0-M7)
+
+- **Branch:** `WT-tab-menus`, cut from `main` at `a8dfc2c`. Commits:
+  `48acdbf` (M1), `e6135d0` (M2), `85f2cd1` (M3), `25508c6` (M4),
+  `7f1d9c2` (M5), `fd4e211` (M6), `03fec72` (record), `135b469` (the
+  highlight fix). Not merged, not pushed.
+- **Criteria:** AC-001 to AC-016 each have a passing test; the totals
+  above are the evidence. AC-013's look is the pixel test.
+- **Not verified by any test, to be checked by hand on macOS before the
+  merge** (the offscreen platform cannot show them):
+  - a real tab dragged out of its bar and dropped on the other pane, and
+    a cancelled one (the bar's health, the tab left where the bar's own
+    move put it);
+  - the drag's cursor: no drag image is set for a tab drag;
+  - the hover switch on a drag held perfectly still;
+  - tab widths with two side buttons when the bar is full, and the lock
+    and pin icons at 16 px in the light and the dark theme;
+  - the tab menu, which is popped up rather than run as a nested loop
+    (the file list's menu is run as one).
+- **Not merged because of SPEC-THUMB-001:** it edits `addTab`, `closeTab`
+  and `showFolder` in `PaneWidget.cpp` and rewrites `FileView`'s drag code
+  in its own worktree. Whichever of the two lands second takes a small
+  rebase.
