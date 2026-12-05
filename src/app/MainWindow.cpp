@@ -156,6 +156,13 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     connect(m_clipboard, &FileClipboard::changed, this, &MainWindow::refreshActions);
     connect(m_undoJournal, &UndoJournal::changed, this, &MainWindow::refreshActions);
 
+    // Every finished job's records become one step of the history, before
+    // anything hears of the job's end.
+    m_runner->setStepSink([this](const QString &title, UndoJournal::Step::Kind kind,
+                                 QList<UndoJournal::Record> items) {
+        m_undoJournal->pushStep(title, kind, std::move(items));
+    });
+
     // After a copy, a move or a delete, both panes show what is there now.
     connect(m_runner, &OperationRunner::finished, this, [this] {
         m_left->refresh();
@@ -888,7 +895,7 @@ void MainWindow::undoLast()
     auto result = std::make_shared<UndoJournal::Result>();
     m_runner->run(step.title,
                   [this, worked, result](FileOps::Progress &progress, FileOps::OverwritePrompt &,
-                                         QString *) {
+                                         QString *, FileOps::Recorder *) {
                       *result = m_undoJournal->reverse(*worked, progress);
                       // False with an empty error: stopped by the user.
                       return !result->stopped;
@@ -919,7 +926,7 @@ void MainWindow::redoLast()
     auto result = std::make_shared<UndoJournal::Result>();
     m_runner->run(step.title,
                   [this, worked, result](FileOps::Progress &progress, FileOps::OverwritePrompt &,
-                                         QString *) {
+                                         QString *, FileOps::Recorder *) {
                       *result = m_undoJournal->reapply(*worked, progress);
                       return !result->stopped;
                   },

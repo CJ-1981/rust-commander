@@ -18,6 +18,7 @@
 #include "helpers.h"
 #include "ops/OperationRunner.h"
 #include "ops/OperationsWindow.h"
+#include "ops/UndoJournal.h"
 
 namespace {
 
@@ -177,6 +178,9 @@ private slots:
     // ---- SPEC-OPS-002: the operations window ----
     void goingAwayWithTheWindowOpenDoesNotHang();
     void enqueueingFromDoneHandsTheRowOverFirst();
+
+    // ---- SPEC-UNDO-001: the step a composed job pushes ----
+    void aStepStopsWhereAComposedJobStops();
 };
 
 // The user presses F6 (or the Move button) twice before the pane shows that
@@ -788,6 +792,82 @@ void TestOperationRunner::enqueueingFromDoneHandsTheRowOverFirst()
     QVERIFY(!QFileInfo::exists(f.source() + "/gone.txt"));
     QTRY_VERIFY_WITH_TIMEOUT(f.window.findChild<OperationsWindow *>() == nullptr, 15000);
     QVERIFY(!f.runner.isBusy());
+}
+
+// ---- SPEC-UNDO-001: the step a composed job pushes ----
+
+// A composed job through run(title, work, done) — its work wraps the
+// Bridge's progress in a counting stopper (the shape of tests/fileops.cpp's
+// Recorder) and copies many files into an empty target. The job runs to its
+// stop, and the pushed step holds exactly the records of the finished items:
+// one Copied record per file written, and nothing for the rest. A composed
+// job carries no step kind of its own (an undo and a redo push nothing only
+// because their work never calls the recorder).
+void TestOperationRunner::aStepStopsWhereAComposedJobStops()
+{
+    Fixture f;
+    f.files(20, false);
+
+    // The composed job's stop, counting reports like the fileops Recorder.
+    class Stopper : public FileOps::Progress {
+    public:
+        explicit Stopper(FileOps::Progress &inner)
+            : m_inner(inner)
+        {
+        }
+        bool tick(qint64 done, qint64 total, const QString &current) override
+        {
+            ++ticks;
+            return m_inner.tick(done, total, current) && ticks < stopAfter;
+        }
+        FileOps::Progress &m_inner;
+        int ticks = 0;
+        int stopAfter = 5;
+    };
+
+    QString pushedTitle;
+    UndoJournal::Step::Kind pushedKind = UndoJournal::Step::Kind::Other;
+    QList<UndoJournal::Record> pushed;
+    f.runner.setStepSink([&](const QString &title, UndoJournal::Step::Kind kind,
+                             QList<UndoJournal::Record> items) {
+        pushedTitle = title;
+        pushedKind = kind;
+        pushed = std::move(items);
+    });
+
+    int done = 0;
+    QString error = QStringLiteral("not done");
+    const QStringList paths = f.paths(20);
+    const QString target = f.target();
+    f.runner.run(QStringLiteral("Copying"),
+                 [paths, target](FileOps::Progress &progress, FileOps::OverwritePrompt &prompt,
+                                 QString *workError, FileOps::Recorder *recorder) {
+                     Stopper stopper(progress);
+                     stopper.stopAfter = 5;
+                     return FileOps::copy(paths, target, prompt, stopper, workError, nullptr,
+                                          recorder);
+                 },
+                 [&](const QString &why) {
+                     ++done;
+                     error = why;
+                 });
+    QTRY_COMPARE_WITH_TIMEOUT(done, 1, 15000);
+
+    QCOMPARE(error, QString());  // stopping is not a failure
+    // Stop landed on the fifth report: the first report and four files. Four
+    // files were written, the rest was never touched.
+    QCOMPARE(QDir(f.target()).entryList(QDir::Files).size(), 4);
+    QVERIFY(!QFileInfo::exists(f.target() + "/f004.txt"));
+    QCOMPARE(pushedTitle, QStringLiteral("Copying"));
+    // A composed job supplies no kind of its own.
+    QCOMPARE(pushedKind, UndoJournal::Step::Kind::Other);
+    QCOMPARE(pushed.size(), 4);
+    for (int i = 0; i < pushed.size(); ++i) {
+        QCOMPARE(pushed.at(i).kind, UndoJournal::Record::Kind::Copied);
+        QCOMPARE(QDir::fromNativeSeparators(pushed.at(i).b),
+                 f.target() + QString("/f%1.txt").arg(i, 3, 10, QLatin1Char('0')));
+        QVERIFY(QFileInfo::exists(pushed.at(i).b));
+    }
 }
 
 QTEST_MAIN(TestOperationRunner)

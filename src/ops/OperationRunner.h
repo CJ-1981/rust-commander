@@ -8,9 +8,11 @@
 #include <atomic>
 #include <condition_variable>
 #include <functional>
+#include <memory>
 #include <mutex>
 
 #include "ops/FileOps.h"
+#include "ops/UndoJournal.h"
 
 class Dialogs;
 class OperationsWindow;
@@ -34,9 +36,11 @@ public:
     // Called on the GUI thread when the work is over. `error` is empty when
     // all is done, and when the user stopped it.
     using Done = std::function<void(const QString &error)>;
-    // The work itself, as the built-in operations build it.
+    // The work itself, as the built-in operations build it. The recorder is
+    // the job's own, never null: the work hands it to the FileOps call it
+    // makes, and what the work writes is reported there.
     using Work = std::function<bool(FileOps::Progress &progress, FileOps::OverwritePrompt &prompt,
-                                    QString *error)>;
+                                    QString *error, FileOps::Recorder *recorder)>;
 
     OperationRunner(Dialogs &dialogs, QWidget *parent);
     ~OperationRunner() override;
@@ -64,6 +68,11 @@ public:
     // the show delay; this is what the Window menu item calls. Nothing to
     // show when no job exists.
     void showOperationsWindow();
+    // Where finished jobs hand what they recorded, as one step: the window
+    // sets this once, wired to its journal's pushStep. A job whose recorder
+    // holds nothing — a delete for good, an undo, a redo — pushes nothing.
+    void setStepSink(std::function<void(const QString &title, UndoJournal::Step::Kind kind,
+                                        QList<UndoJournal::Record> items)> sink);
     // Holds the running operation at its next progress report, and lets it go
     // on from there when it is released; `pauseAll` also starts every queued
     // operation held, and `resumeAll` releases the job and the queue.
@@ -87,6 +96,12 @@ private:
         QString title;
         Work work;
         Done done;
+        // The step kind this job would push, and where its records gather
+        // while the work runs: the four built-in operations know their kind,
+        // a composed job answers with Other. The recorder is built by
+        // enqueue and is never null.
+        UndoJournal::Step::Kind kind = UndoJournal::Step::Kind::Other;
+        std::shared_ptr<FileOps::Recorder> recorder;
         quint64 id = 0;  // assigned by enqueue; it never repeats
     };
 
@@ -148,6 +163,13 @@ private:
     std::condition_variable m_released;
     bool m_held = false;     // the running operation is held
     bool m_holdAll = false;  // every operation that starts is held, until the queue ends
+
+    // Where finished jobs hand their records, as one step. Set once by the
+    // window; not part of either mutex group above — journal code takes
+    // neither m_mutex nor m_holdMutex, it only reads the job's own recorder.
+    std::function<void(const QString &title, UndoJournal::Step::Kind kind,
+                       QList<UndoJournal::Record> items)>
+            m_stepSink;
 
     // Both questions cross this one hand-off; which question it is decides
     // which dialog the GUI thread puts up. Declared after the group above so

@@ -82,6 +82,31 @@ public:
     virtual Existing askMerge(const QString &folder) = 0;
 };
 
+// Reports every completed write of an operation, as it happens, so that a
+// step of the undo history can be built from them (see UndoJournal). The
+// bulk functions take a recorder beside Progress and OverwritePrompt, null
+// by default: a caller that passes none changes nothing.
+class Recorder {
+public:
+    virtual ~Recorder() = default;
+
+    // An item was moved to the Trash: where it was, and the path it has
+    // there now (empty when it is not known).
+    virtual void trashed(const QString &original, const QString &inTrash) = 0;
+    // A link or a file was written, under the name it actually carries — a
+    // Keep-both or Rename answer rewrites the target before the write.
+    virtual void copied(const QString &from, const QString &to) = 0;
+    // An item arrived at its target as a move.
+    virtual void moved(const QString &from, const QString &to) = 0;
+    virtual void renamed(const QString &path, const QString &oldName,
+                         const QString &newName) = 0;
+    // A folder was made.
+    virtual void created(const QString &path) = 0;
+    // A write happened that undo cannot give back; the step it lands in is
+    // marked not undoable, with this as the why.
+    virtual void notUndoable(const QString &why) = 0;
+};
+
 // How much was done.
 struct Totals {
     int files = 0;
@@ -99,17 +124,18 @@ struct Totals {
 // already exists is asked about, unless "all" was chosen before.
 
 bool copy(const QStringList &sources, const QString &targetFolder, OverwritePrompt &prompt,
-          Progress &progress, QString *error, Totals *totals = nullptr);
+          Progress &progress, QString *error, Totals *totals = nullptr,
+          Recorder *recorder = nullptr);
 bool move(const QStringList &sources, const QString &targetFolder, OverwritePrompt &prompt,
           Progress &progress, QString *error, Totals *totals = nullptr,
-          const MoveOptions &options = MoveOptions());
+          const MoveOptions &options = MoveOptions(), Recorder *recorder = nullptr);
 
 // Deletes for good. `home` is never deleted, nor is any folder above it up to
 // the root of its volume; that is decided before anything else is done.
 bool remove(const QStringList &paths, Progress &progress, QString *error, Totals *totals = nullptr,
-            const QString &home = QDir::homePath());
+            const QString &home = QDir::homePath(), Recorder *recorder = nullptr);
 bool trash(const QStringList &paths, QString *error, Totals *totals = nullptr,
-           const QString &home = QDir::homePath());
+           const QString &home = QDir::homePath(), Recorder *recorder = nullptr);
 
 // Quick operations, fine to call on the GUI thread.
 bool makeFolder(const QString &path, QString *error);

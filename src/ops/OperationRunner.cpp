@@ -22,13 +22,52 @@ QString tr(const char *text)
     return QCoreApplication::translate("OperationRunner", text);
 }
 
+// Gathers the records of one job, in the order its work did them; the
+// finished handler hands them to the step sink as one step.
+class StepRecorder : public FileOps::Recorder {
+public:
+    bool isEmpty() const { return m_items.isEmpty(); }
+    QList<UndoJournal::Record> records() const { return m_items; }
+
+    void trashed(const QString &original, const QString &inTrash) override
+    {
+        m_items.append(UndoJournal::Record::trashed(original, inTrash));
+    }
+    void copied(const QString &from, const QString &to) override
+    {
+        m_items.append(UndoJournal::Record::copied(from, to));
+    }
+    void moved(const QString &from, const QString &to) override
+    {
+        m_items.append(UndoJournal::Record::moved(from, to));
+    }
+    void renamed(const QString &path, const QString &oldName, const QString &newName) override
+    {
+        m_items.append(UndoJournal::Record::renamed(path, oldName, newName));
+    }
+    void created(const QString &path) override
+    {
+        m_items.append(UndoJournal::Record::created(path));
+    }
+    void notUndoable(const QString &why) override
+    {
+        m_items.append(UndoJournal::Record::notUndoable(why));
+    }
+
+private:
+    QList<UndoJournal::Record> m_items;
+};
+
 }  // namespace
 
 // The worker thread's report and question while an operation runs.
-class OperationRunner::Bridge : public FileOps::Progress, public FileOps::OverwritePrompt {
+class OperationRunner::Bridge : public FileOps::Progress,
+                                public FileOps::OverwritePrompt,
+                                public FileOps::Recorder {
 public:
-    explicit Bridge(OperationRunner *runner)
+    Bridge(OperationRunner *runner, FileOps::Recorder *recorder)
         : m_runner(runner)
+        , m_recorder(recorder)
         , m_started(std::chrono::steady_clock::now())
     {
     }
@@ -88,8 +127,48 @@ public:
         return m_runner->askMergeOnGuiThread(folder);
     }
 
+    // The recorder seam, forwarded to the job's own recorder (null-safe): a
+    // composed work may hand the Bridge itself as all three seams at once.
+    void trashed(const QString &original, const QString &inTrash) override
+    {
+        if (m_recorder) {
+            m_recorder->trashed(original, inTrash);
+        }
+    }
+    void copied(const QString &from, const QString &to) override
+    {
+        if (m_recorder) {
+            m_recorder->copied(from, to);
+        }
+    }
+    void moved(const QString &from, const QString &to) override
+    {
+        if (m_recorder) {
+            m_recorder->moved(from, to);
+        }
+    }
+    void renamed(const QString &path, const QString &oldName, const QString &newName) override
+    {
+        if (m_recorder) {
+            m_recorder->renamed(path, oldName, newName);
+        }
+    }
+    void created(const QString &path) override
+    {
+        if (m_recorder) {
+            m_recorder->created(path);
+        }
+    }
+    void notUndoable(const QString &why) override
+    {
+        if (m_recorder) {
+            m_recorder->notUndoable(why);
+        }
+    }
+
 private:
     OperationRunner *m_runner;
+    FileOps::Recorder *m_recorder;
     std::chrono::steady_clock::time_point m_started;
     std::chrono::steady_clock::time_point m_lastUpdate;
     bool m_shown = false;
@@ -133,46 +212,58 @@ void OperationRunner::copy(const QStringList &sources, const QString &targetFold
 {
     enqueue(Job{tr("Copying"),
                 [sources, targetFolder](FileOps::Progress &progress, FileOps::OverwritePrompt &prompt,
-                                        QString *error) {
-                    return FileOps::copy(sources, targetFolder, prompt, progress, error);
+                                        QString *error, FileOps::Recorder *recorder) {
+                    return FileOps::copy(sources, targetFolder, prompt, progress, error, nullptr,
+                                         recorder);
                 },
-                std::move(done)});
+                std::move(done), UndoJournal::Step::Kind::Copy});
 }
 
 void OperationRunner::move(const QStringList &sources, const QString &targetFolder, Done done)
 {
     enqueue(Job{tr("Moving"),
                 [sources, targetFolder](FileOps::Progress &progress, FileOps::OverwritePrompt &prompt,
-                                        QString *error) {
-                    return FileOps::move(sources, targetFolder, prompt, progress, error);
+                                        QString *error, FileOps::Recorder *recorder) {
+                    return FileOps::move(sources, targetFolder, prompt, progress, error, nullptr,
+                                         FileOps::MoveOptions(), recorder);
                 },
-                std::move(done)});
+                std::move(done), UndoJournal::Step::Kind::Move});
 }
 
 void OperationRunner::remove(const QStringList &paths, Done done)
 {
     enqueue(Job{tr("Deleting"),
-                [paths](FileOps::Progress &progress, FileOps::OverwritePrompt &, QString *error) {
+                [paths](FileOps::Progress &progress, FileOps::OverwritePrompt &, QString *error,
+                        FileOps::Recorder *) {
                     return FileOps::remove(paths, progress, error);
                 },
-                std::move(done)});
+                std::move(done), UndoJournal::Step::Kind::Other});
 }
 
 void OperationRunner::trash(const QStringList &paths, Done done)
 {
     enqueue(Job{tr("Moving to the Trash"),
-                [paths](FileOps::Progress &, FileOps::OverwritePrompt &, QString *error) {
-                    return FileOps::trash(paths, error);
+                [paths](FileOps::Progress &, FileOps::OverwritePrompt &, QString *error,
+                        FileOps::Recorder *recorder) {
+                    return FileOps::trash(paths, error, nullptr, QDir::homePath(), recorder);
                 },
-                std::move(done)});
+                std::move(done), UndoJournal::Step::Kind::Trash});
 }
 
 // The composed job's door: the enqueue path, callable for work the window
-// puts together itself. What such a job records is its own business; the
-// runner knows no step kind for it.
+// puts together itself. It carries a recorder like any job; what such a job
+// records is its own business, and the runner knows no step kind for it.
+// @MX:NOTE: [SPEC-UNDO-001] run(title, work, done) — it carries a recorder like any job; an undo or a redo pushes no step only because its work never calls the recorder (the executor's copy-back through FileOps::copy omits it)
 void OperationRunner::run(const QString &title, Work work, Done done)
 {
     enqueue(Job{title, std::move(work), std::move(done)});
+}
+
+void OperationRunner::setStepSink(
+        std::function<void(const QString &, UndoJournal::Step::Kind, QList<UndoJournal::Record>)>
+                sink)
+{
+    m_stepSink = std::move(sink);
 }
 
 void OperationRunner::cancel()
@@ -313,6 +404,11 @@ bool OperationRunner::holdIfHeld(qint64 done, qint64 total, qint64 bytesDone, qi
 void OperationRunner::enqueue(Job job)
 {
     job.id = m_nextJobId++;
+    if (!job.recorder) {
+        // Every job can record, so the work never checks: the four built-in
+        // operations pass it on, and a composed job's records are its own.
+        job.recorder = std::make_shared<StepRecorder>();
+    }
     if (isBusy()) {
         m_queue.append(job);
         if (m_window) {
@@ -391,6 +487,14 @@ void OperationRunner::run(Job job)
         if (job.done) {
             job.done(error);
         }
+        // The step the job recorded is in the history before anything hears
+        // of the end: the panes must refresh after the step exists. A job
+        // whose recorder holds nothing — a delete for good, an undo, a redo
+        // — pushes nothing.
+        auto *recorded = static_cast<StepRecorder *>(job.recorder.get());
+        if (m_stepSink && !m_closing && recorded && !recorded->isEmpty()) {
+            m_stepSink(job.title, job.kind, recorded->records());
+        }
         emit finished();
         {
             // The job's hold ends with it; Pause all ends with the queue.
@@ -406,9 +510,9 @@ void OperationRunner::run(Job job)
     });
 
     watcher->setFuture(QtConcurrent::run([this, job]() -> QString {
-        Bridge bridge(this);
+        Bridge bridge(this, job.recorder.get());
         QString error;
-        if (job.work(bridge, bridge, &error)) {
+        if (job.work(bridge, bridge, &error, job.recorder.get())) {
             error.clear();
         }
         return error;
