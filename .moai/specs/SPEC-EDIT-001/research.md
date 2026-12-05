@@ -9,6 +9,16 @@ run (plan.md §J M0). The lines are re-read at the start of the run: one SPEC
 is running on a branch that touches `src/app` and `src/viewer` (§8), and
 four more plans are live in this checkout.
 
+Revision re-pin, 2026-12-05 (after plan audit iteration 1): every
+citation was re-opened on the day's `main`. `ViewerWindow.{h,cpp}`,
+`Theme.{h,cpp}`, `Highlighter.h`, `CommandLine.cpp`,
+`tests/viewer.cpp` and `tests/helpers.h` are unchanged since `5316d24`
+(`git diff` empty) and their lines stand as written;
+`PaneWidget.{h,cpp}`, `MainWindow.cpp`, `CMakeLists.txt` and
+`README.md` moved under them (the TABS merge and its neighbours) and
+are re-pinned below. `SPEC-THUMB-001`'s lines are read on its branch
+`WT-thumb-images` and each citation says so.
+
 Brief (`.moai/plans/roadmap.md`, "EDIT-001 — Editor: line numbers, find and
 replace, reload on change (M)"): line numbers, find and replace, a file
 changed in another app shows the new version (asking when there are unsaved
@@ -71,24 +81,25 @@ kind** (§2).
   (`ViewerWindow.cpp:73`); nothing paints in a margin.
 - **No file watching in the window.** Grepped the tree for
   `QFileSystemWatcher`: the only user is `PaneWidget`, which watches the
-  shown **directory** (`PaneWidget.h:259`, `PaneWidget.cpp:177`) and
+  shown **directory** (`PaneWidget.h:351`, `PaneWidget.cpp:221`) and
   debounces through a single-shot `QTimer` — `kChangeDelay = 150` ms
-  ("changes come in bursts; one refresh is enough",
-  `PaneWidget.cpp:124`, `:186-189`). That is the house precedent this
-  SPEC follows for the file itself: 150 ms, single-shot, no polling.
-- `README.md:99` — the `F3`/`F4` bullet names view, edit, save, closing,
+  ("changes come in bursts; one refresh is enough", `PaneWidget.h:352`;
+  the constant at `PaneWidget.cpp:129`, the wiring `:230-235`). That is
+  the house precedent this SPEC follows for the file itself: 150 ms,
+  single-shot, no polling.
+- `README.md:102` — the `F3`/`F4` bullet names view, edit, save, closing,
   Tab, encodings, line endings, non-text files, colors — no find, no
   numbers, no reload. The README's silence and the code agree.
 
 ## §3 How the window is opened (the F3/F4 path)
 
-- `MainWindow.cpp:240-241` — `a.view` / `a.edit` carry `F3` / `F4` and
+- `MainWindow.cpp:281-282` — `a.view` / `a.edit` carry `F3` / `F4` and
   call `showViewer(pane()->cursorPath(), false / true)`.
-- `showViewer` (`MainWindow.cpp:854-861`) opens `ViewerWindow::open(path,
+- `showViewer` (`MainWindow.cpp:898-905`) opens `ViewerWindow::open(path,
   mode, *m_dialogs, this)` for an existing file. The command line's
-  `view` / `edit` words land there too (`MainWindow.cpp:761-765`).
+  `view` / `edit` words land there too (`MainWindow.cpp:804-809`).
 - Closing: `MainWindow::closeEvent` closes every open viewer first and
-  stays open if one refuses (`MainWindow.cpp:1091-1095`,
+  stays open if one refuses (`MainWindow.cpp:1132-1140`,
   `findChildren<ViewerWindow *>()`).
 - This SPEC opens no window and changes no path; everything happens
   inside the window that already exists.
@@ -133,22 +144,23 @@ kind** (§2).
   bar's own list, and each `ExtraSelection` carries its `cursor`.
 - Neighbours, measured today offscreen (same binaries):
   `test_mainwindow` `52 passed`; `test_fileview` `18 passed`. The suite
-  is **18 programs** (`CMakeLists.txt:147-149`: OPS-002's
+  is **18 programs** (`CMakeLists.txt:149-151`: OPS-002's
   `operationswindow` joined on `5316d24`; the roadmap's "17" is stale).
-- `RC_TEST_TRASH=1`, 60 s timeout (`CMakeLists.txt:144`), offscreen
-  (`:154`).
+- `RC_TEST_TRASH=1`, 60 s timeout (`CMakeLists.txt:146`), offscreen
+  (`:156`).
 
 ## §6 Build and README
 
-- `CMakeLists.txt:60-63` — the `src/viewer` block of `app_core`
+- `CMakeLists.txt:62-65` — the `src/viewer` block of `app_core`
   (`Highlighter.{h,cpp}`, `ViewerWindow.{h,cpp}`); the two new files are
-  two added lines in this block, additive only.
-- `:87` — `target_link_libraries(app_core PUBLIC Qt6::Widgets
+  two added lines in this block, additive only (the gap sits between
+  `Highlighter.h` `:63` and `ViewerWindow.cpp` `:64`).
+- `:89` — `target_link_libraries(app_core PUBLIC Qt6::Widgets
   Qt6::Concurrent Qt6::Svg Qt6::Network)`. `QFileSystemWatcher` and
   `QTimer` are Qt Core, carried by every one of these; nothing is added
   to the link line. Qt floor 6.5 (`:17`); the local Qt is 6.10.3
   (`build/CMakeCache.txt:176`).
-- `README.md:99` — the viewer bullet; the sync phase adds the find key,
+- `README.md:102` — the viewer bullet; the sync phase adds the find key,
   the numbers and the reload to it (and the roadmap gap row closes).
 
 ## §7 The SPECs in flight, and the coexistence answer
@@ -157,7 +169,8 @@ kind** (§2).
   branch (`git diff main...WT-thumb-images --stat`) adds
   `src/viewer/ImageViewerWindow.{h,cpp}` (a sibling window for images,
   opened by a new branch in `MainWindow::showViewer` — its
-  `MainWindow.cpp:766-780`, on the branch) and reworks the panes
+  `MainWindow.cpp:919-935`, the image branch at `:929-932`, read on
+  `WT-thumb-images`) and reworks the panes
   (`FileView`, `PaneWidget`, `GridProxyModel`, `ops/Thumbnails`) and the
   tests `fileview`, `imageviewer` (new), `mainwindow`, `panewidget`,
   `thumbnails` (new), `CMakeLists.txt`.
@@ -166,16 +179,17 @@ kind** (§2).
   the branch diff, not assumed from the roadmap (the roadmap's "may touch
   `ViewerWindow`" is stale). The only shared file is `CMakeLists.txt`:
   THUMB adds its viewer sources in the same alphabetical gap this SPEC
-  uses (between `Highlighter.h` `:61` and `ViewerWindow.cpp` `:62`) —
-  adjacent lines, one textual conflict, resolved by whoever merges
-  second (no semantic overlap). **No `depends_on`:** this SPEC touches
-  no line THUMB touches.
+  uses (between `Highlighter.h` `:63` and `ViewerWindow.cpp` `:64` on
+  today's `main`; on the branch the gap sits after THUMB's own
+  `ImageViewerWindow.h`) — adjacent lines, one textual conflict,
+  resolved by whoever merges second (no semantic overlap).
+  **No `depends_on`:** this SPEC touches no line THUMB touches.
 - **`SPEC-HEX-001`** (not planned yet; stage D after this one) wants a
   third presentation of a file. Nothing here designs it; the notes that
   keep the door open: `Mode` stays the window's own two values, the new
   features attach to the text widget (a gutter subclass and a bar) that
   a hex view would not share, and `showViewer`'s branch point
-  (`MainWindow.cpp:854`) is where a third branch would go — outside the
+  (`MainWindow.cpp:898`) is where a third branch would go — outside the
   files this SPEC changes.
 - `SPEC-UNDO-001`, `SPEC-SORT-001`, `SPEC-PANELS-001`, `SPEC-DIRCMP-001`,
   `SPEC-CLIPHIST-001`, `SPEC-FLAT-001` (plans live in this checkout):
@@ -222,7 +236,7 @@ stated fallback (plan.md §J M0, §L).
 5. **Shortcut context.** `Ctrl+F` (`QKeySequence::Find`) on a `QAction`
    added to the viewer window fires while the viewer has the keyboard and
    does not fire for the main window's `Ctrl+F` Filter action
-   (`MainWindow.cpp:364`): shortcut contexts are per top-level window,
+   (`MainWindow.cpp:405`): shortcut contexts are per top-level window,
    and the viewer is its own `Qt::Window` (**Qt fact**; AC-004 is itself
    the confirmation — a mismatch fails the test loudly).
 6. **Esc delivery to a `QLineEdit`.** A plain field ignores Esc
@@ -246,8 +260,8 @@ Also recorded, not verified here:
 
 - How `QFileSystemWatcher` behaves when the watched file is deleted
   (the window keeps the text it shows and stops asking; the handler
-  ignores a file that can no longer be opened — plan.md §D3). Not a
-  criterion.
+  ignores a file that can no longer be opened — plan.md §D step 1). Not
+  a criterion.
 - The cost of re-computing the match washes per keystroke on a large
   file (every match of a short query in 10,000 lines: the same order as
   the highlighter's initial pass, measured at 70 ms there —

@@ -1,7 +1,7 @@
 ---
 id: SPEC-EDIT-001
 title: "Editor: line numbers, find and replace, reload on change"
-version: "0.1.0"
+version: "0.2.0"
 status: planned
 created: 2026-12-05
 updated: 2026-12-05
@@ -21,6 +21,7 @@ tags: "viewer, editor, line-numbers, find, replace, reload, qfilesystemwatcher, 
 | Date | Author | Change |
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase), from the roadmap brief and this session's research; the interview could not be run in this session, so the brief's open questions carry recommended defaults marked in `plan.md` |
+| 2026-12-05 | MoAI (orchestrator) | 0.2.0: plan audit iteration 1 (FAIL at 0.81 against the 0.80 a Tier M SPEC needs) findings applied in place — AC-007's inverted case column rewritten; the reload's own-save comparison rebuilt on the bytes `save()` would write (a CRLF file used to miss it); the margin's visibility switch designed; the reload question's No/Cancel marked for the owner; citations re-pinned to the day's `main`; see `progress.md` |
 
 ## §A Overview
 
@@ -83,7 +84,7 @@ that the editor is usable on real files without leaving the app.
   (`:142-145`).
 - **There is no find, no replace, no line numbers and no file watching
   in the window today** — grepped and read (`research.md` §2); the
-  README's `F3`/`F4` bullet (`README.md:99`) names none either.
+  README's `F3`/`F4` bullet (`README.md:102`) names none either.
 - The window takes keys through inline `QAction`s (`ViewerWindow.cpp:133-136`
   is the pattern: Save on `QKeySequence::Save`). Esc closes the window
   from `keyPressEvent` (`:210-217`), so the find field must take Esc
@@ -96,10 +97,10 @@ that the editor is usable on real files without leaving the app.
   scripted in the tests (`tests/helpers.h:101-105`).
 - The house precedent for watching the file system is `PaneWidget`'s
   directory watcher debounced by a 150 ms single-shot timer
-  (`PaneWidget.cpp:124`, `:177-189`) — this SPEC watches the file
+  (`PaneWidget.cpp:129`, `:230-235`) — this SPEC watches the file
   itself, same shape.
-- The F3/F4 path opens this window (`MainWindow.cpp:240-241`,
-  `showViewer` `:854-861`) and is not changed. `SPEC-THUMB-001`
+- The F3/F4 path opens this window (`MainWindow.cpp:281-282`,
+  `showViewer` `:898-905`) and is not changed. `SPEC-THUMB-001`
   (running) adds an image window beside it and touches no file this
   SPEC touches except two adjacent lines of `CMakeLists.txt`
   (`research.md` §7). `SPEC-HEX-001` (not planned) would add a third
@@ -206,26 +207,27 @@ criteria over twelve tests; none run yet):
 - Qt 6.5+, C++20, no new library: the gutter is a `QPlainTextEdit`
   subclass, the washes are `extraSelections`, the find is
   `QTextDocument::find`, the watching is `QFileSystemWatcher` — all in
-  the modules already linked (`CMakeLists.txt:87`).
+  the modules already linked (`CMakeLists.txt:89`).
 - The features live in the window that exists; `MainWindow`, the panes
   and the F3/F4 path are not touched. The window's mode stays two
   values; a third presentation (`SPEC-HEX-001`) is not designed here.
 - No new setting is stored (`Settings` untouched); the only question
   asked is the one REQ-EDIT-009 names, through the `Dialogs` the window
-  already holds — no dialog code changes.
+  already holds — no dialog code changes; how its three answers map is
+  recorded for the owner in `plan.md` §D.
 - Tests stay in the existing `tests/viewer.cpp` and run offscreen; the
   reload tests write the file through their own truncating helper (the
   shared `writeFile` does not truncate, `tests/helpers.h:22-26`).
 - The run starts from a `main` that may already carry `SPEC-THUMB-001`;
   the only shared file is `CMakeLists.txt`, adjacent lines (plan.md §0).
-- CTest times out at 60 s per program (`CMakeLists.txt:144`); the
+- CTest times out at 60 s per program (`CMakeLists.txt:146`); the
   watcher's 150 ms debounce fits it with room.
 
 ## §E Non-Functional Requirements
 
 - Everything runs on the GUI thread; the only asynchronous pieces are
   the watcher's signal and one 150 ms single-shot timer before a reload
-  is decided (the house debounce, `PaneWidget.cpp:124`). No polling, no
+  is decided (the house debounce, `PaneWidget.cpp:129`). No polling, no
   thread.
 - The match washes are computed only while the bar is open, once per
   keystroke or per document change while it is open — the same order of
@@ -261,7 +263,7 @@ Detailed Given-When-Then scenarios: `acceptance.md`.
 ### Out of Scope — regular expressions and search power
 - A regular-expression mode for the find field. Plain text is the whole
   of the search here; the choice is recorded for the owner with the
-  alternative in `plan.md` §E.
+  alternative in `plan.md` §F.
 - Wildcards, a "find in selection" scope, replace with match parts
   (`\1`), a match counter ("n of m"), search history remembered between
   runs, and any persistence of the case or whole-word choices: the
@@ -269,7 +271,7 @@ Detailed Given-When-Then scenarios: `acceptance.md`.
 
 ### Out of Scope — settings and switches
 - A setting for the line numbers (they are always on for text files —
-  the choice is recorded for the owner in `plan.md` §D), a setting for
+  the choice is recorded for the owner in `plan.md` §E), a setting for
   the find key, or any new key in `Settings`.
 
 ### Out of Scope — reload beyond the brief

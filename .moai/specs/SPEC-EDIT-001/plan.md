@@ -20,15 +20,28 @@ probed at M0 before any edit.
 ## §0 Precondition: which `main`, and the SPECs in flight
 
 - **`SPEC-THUMB-001`** (running, `WT-thumb-images`, `research.md` §7):
-  no `depends_on` — its branch touches no line this SPEC touches
-  (`ViewerWindow.{h,cpp}`, `Theme.{h,cpp}`, `tests/viewer.cpp` are all
-  absent from its diff; verified by reading the branch, not assumed).
-  The only shared file is `CMakeLists.txt`: THUMB adds
-  `src/viewer/ImageViewerWindow.{h,cpp}` after `Highlighter.h` (`:61`)
-  and this SPEC adds its two lines in the same gap (`:61-62`) —
-  adjacent, textual, resolved by whoever merges second. The run may
-  start before or after THUMB merges; it re-reads
-  every cited line of §H first either way.
+  no `depends_on`, for two reasons read from the tree, not assumed.
+  First, the brief's own dependency, `SPEC-VIEW-001`, is merged and
+  complete — satisfied by history, as the roadmap's row concedes.
+  Second, THUMB reworks the F3/F4 path by branching
+  `MainWindow::showViewer` for images (its `MainWindow.cpp:929-932`,
+  read on `WT-thumb-images`) and reworks the panes for thumbnails —
+  but `MainWindow.cpp` and `PaneWidget.cpp` are not files this SPEC
+  modifies, so there is no line-level overlap:
+  `ViewerWindow.{h,cpp}`, `Theme.{h,cpp}` and `tests/viewer.cpp` are
+  all absent from `git diff main...WT-thumb-images` (verified by
+  reading the branch). The one shared file is `CMakeLists.txt`, and
+  only as adjacent lines: THUMB inserts
+  `src/viewer/ImageViewerWindow.{h,cpp}` in the alphabetical gap
+  between `Highlighter.h` (`:63`) and `ViewerWindow.cpp` (`:64`) on
+  today's `main` — the same gap this SPEC's two lines use. A shared
+  insertion point is a merge-order note (resolved textually by whoever
+  merges second), not a build or semantic dependency. The run may
+  start before or after THUMB merges; if THUMB lands first, the gap
+  sits after its `ImageViewerWindow.h`; the run re-reads every cited
+  line of §H first either way, and a landed THUMB brings two test
+  programs of its own (`imageviewer`, `thumbnails`) that M0's suite
+  count takes in.
 - **`SPEC-HEX-001`** (not planned): nothing shared; the door stays open
   (`spec.md` §G; this plan adds no branch and no mode).
 - `SPEC-UNDO-001` and the four other plans live in this checkout: none
@@ -53,6 +66,7 @@ class NumberedTextEdit : public QPlainTextEdit {   // src/viewer/NumberedTextEdi
 public:
     explicit NumberedTextEdit(QWidget *parent = nullptr);
     int lineNumberAreaWidth() const;               // the margin's width, in pixels
+    void setNumbersVisible(bool on);               // off for a file that is not text: area hidden, width 0
     QColor numberColorForLine(int blockNumber) const;  // accent on the cursor's line, muted elsewhere
 protected:
     void resizeEvent(QResizeEvent *event) override;
@@ -70,6 +84,23 @@ protected:
   `new QPlainTextEdit` — `m_text` stays declared `QPlainTextEdit *`
   (`ViewerWindow.h:54`), `editor()` keeps its type, nothing else in the
   window notices.
+- **The margin and a file that is not text.** The widget is built
+  before the window knows whether the file is text — the swap sits at
+  `ViewerWindow.cpp:73`, the read at `:95-98` — so visibility is a
+  switch, not a construction choice: after the read, beside
+  `setReadOnly` (`:124`), the constructor calls
+  `setNumbersVisible(m_isText)`. Off, the area widget is hidden and
+  `lineNumberAreaWidth()` returns 0 — no numbers for the placeholder
+  and no reserved gutter (REQ-EDIT-001's last clause). The constructor
+  keeps a `NumberedTextEdit *` local beside the `QPlainTextEdit *`
+  member for that call; the tests reach the subclass by
+  `static_cast<NumberedTextEdit *>(window->editor())` — the
+  constructor is the only maker of `m_text`, so the cast cannot miss.
+- **Wrapped lines.** Wrap is on by default in the viewer
+  (`ViewerWindow.cpp:83`), so one logical line often spans several
+  visual rows: the margin numbers each block once, at its first visual
+  row, right-aligned there — one number per logical line is the stated
+  behavior (the Code Editor shape, which does the same).
 - The colors are read at paint time (`Theme::muted()` /
   `Theme::accent()`); nothing stores them, so a scheme change shows on
   the next repaint. Different from the highlighter's copied-once colors
@@ -108,7 +139,12 @@ instead. Moves use `QTextDocument::find(text, from, flags)` —
 `FindCaseSensitively` and `FindWholeWords` added by the two choices —
 and wrap by restarting from the document's start (or end, backward) when
 the search from the cursor returns a null cursor (**Qt fact**,
-research.md §8-3). The washes are recomputed on every keystroke and
+research.md §8-3). A query cannot span a line ending: the field is a
+single-line `QLineEdit` and the document holds `\n`-normalized text, so
+no match — and no replacement — ever straddles one. Regex characters
+typed into the field are plain characters: `QTextDocument::find` with
+no regex flag takes them literally (`a.c` matches the letters `a.c`,
+never `abc`); AC-005 pins it. The washes are recomputed on every keystroke and
 after every document edit while the bar is open, and cleared when the
 field empties. Replace edits through `QTextCursor::insertText` — the
 modified flag and `save()` follow the document, REQ-EDIT-007's whole
@@ -127,7 +163,7 @@ the list reads back); the moves are asserted through
 **The key**: the find action is an inline `QAction` with
 `QKeySequence::Find` (`Ctrl+F`), `addAction`ed beside Save
 (`ViewerWindow.cpp:133-136` is the pattern). Inside this window it is
-free: the main window's own `Ctrl+F` (Filter, `MainWindow.cpp:364`)
+free: the main window's own `Ctrl+F` (Filter, `MainWindow.cpp:405`)
 belongs to that window's shortcut context and cannot fire while the
 viewer has the keyboard (**Qt fact** §8-5; AC-004 is the loud
 confirmation).
@@ -149,18 +185,38 @@ space and exist in the viewer too).
 The window holds a `QFileSystemWatcher` on `m_path` — created and
 `addPath`ed in the constructor only when `m_isText` — and a single-shot
 150 ms timer between `fileChanged` and any decision (the house
-debounce: "changes come in bursts", `PaneWidget.cpp:124`, `:186-189`;
-this window repeats the constant for itself rather than reaching into
-`PaneWidget`). When the timer fires, the handler is:
+debounce: "changes come in bursts", `PaneWidget.h:352`; the constant
+`PaneWidget.cpp:129`, the wiring `:230-235`; this window repeats the
+constant for itself rather than reaching into `PaneWidget`). When the
+timer fires, the handler is:
 
 1. Re-read the file and decode it exactly as at open (`decode()`,
    `ViewerWindow.cpp:41-54`; the `\r\n` sniff of `:101-103`). If it can
    no longer be opened, keep the text shown and stop — no question, no
    placeholder (deletion is out of scope, `spec.md` §G).
-2. If the decoded text equals the shown text and the encoding and line
-   ending did not change: nothing to do — **this is the path the
-   window's own `save()` takes** (REQ-EDIT-010: save writes, the
-   watcher fires, the text is already the file's).
+2. Compare in **one direction only**: the bytes the window would save
+   for the text it shows now, against the file's bytes just read.
+   Build the would-save bytes through the same rules `save()` applies —
+   the encoding switch as the members stand, including its UTF-8
+   fallback for a character the encoding cannot hold, computed without
+   mutating anything (`ViewerWindow.cpp:154-165`), then the remembered
+   line ending restored (`:167-169`) — and compare those bytes with the
+   file's. Equal: nothing to do — **this is the path the window's own
+   `save()` takes** (REQ-EDIT-010: save writes, the watcher fires, the
+   bytes on disk are the ones the window left; its own save is never
+   treated as an outside change, asks nothing, and clears no undo
+   history). The direction is the point: `decode()` does no
+   end-of-line conversion (`:41-54`), so a CRLF file decodes to a
+   QString still holding `\r\n` while the document holds `\n` —
+   `save()`'s own `bytes.replace("\n", "\r\n")` (`:167-169`) is the
+   proof the document never carries `\r\n`, for it would double every
+   `\r` if it did. A decoded-versus-shown equality therefore never
+   holds for a CRLF file, and the window's own save would take step 3,
+   reset the document and wipe its own undo stack on exactly the files
+   where endings matter. Comparing save-side bytes against file bytes
+   is encoding- and ending-faithful in one step: an outside change of
+   the text, of the encoding or of the line endings all fail the
+   compare and reload.
 3. If the text has no unsaved change (`isModified()` false): `setPlainText`
    the new text, clear the modified flag (the constructor's own order:
    `:125`), put the cursor on the line it stood on — the block number
@@ -169,8 +225,27 @@ this window repeats the constant for itself rather than reaching into
    `setPlainText`; nothing is re-attached).
 4. Otherwise ask through the `Dialogs` the window holds: Yes loads the
    new version (step 3), No and Cancel keep the user's text and the
-   flag (Cancel exists in `Dialogs::ask` and means "not now"; a later
-   change asks again — REQ-EDIT-009's last clause).
+   flag, and a later change asks again (REQ-EDIT-009's last clause
+   covers both answers). **[NEEDS CLARIFICATION: the reload question's
+   No and Cancel are one answer, not two]** — recommended default:
+   both keep the text and both re-ask on the next change (the vacuous
+   pair stated plainly); alternative for the owner: Cancel also
+   silences re-asking until the window closes, so the question that
+   can end in destroyed work carries a real "leave me alone" answer.
+   Deciding it costs one branch in the handler and one test either
+   way; the production `Dialogs::ask` renders both answers
+   (`QMessageBox::exec()`, Esc mapped to Cancel, `Dialogs.cpp:47-73`),
+   so the difference is user-visible whichever way it goes.
+   Re-entrancy: `QMessageBox::exec()` pumps events, so a `fileChanged`
+   can arrive while the question is open — the handler guards itself:
+   a change seen while the question is up marks the decision stale and
+   re-arms the 150 ms timer once the modal returns, and the next
+   decision is a fresh one (REQ-EDIT-009's once-per-change guarantee).
+   Offscreen the scripted dialogs answer synchronously, so what the
+   tests pin is the collapse of two changes inside one debounce window
+   into a single question about the newest bytes (AC-010); the
+   mid-modal delivery itself is a code-read item
+   (`acceptance.md` §D.4).
 5. In every case that touched the file: if the path fell out of the
    watcher (`files()`), `addPath` it again — editors that save by
    replace-and-rename drop the watch (**Qt fact** §8-4), and the
@@ -196,16 +271,18 @@ setting" as the recommended default of the roadmap's note);
 is the one that takes them on; a margin of a few tens of pixels costs
 nothing on either platform; and every editor this app's users know
 shows numbers by default. The alternative for the owner: a setting
-beside `folderTree` (`Settings.h:54-55`) with a default of on — one
+beside `folderTree` (`Settings.h:61`) with a default of on — one
 more key, one more row in a future settings dialog, and one more test.
-The tests read nothing from `Settings`, so the owner's choice changes
-one constructor line, not a criterion.
+The tests read nothing from `Settings`, but the owner's choice changes
+one constructor line **and the requirement text with it** — REQ-EDIT-001's
+"always and with no setting deciding it" (`spec.md` §C) and AC-001's
+expectations carry the same default, so an overrule rewrites both.
 
 ## §F Decision 5 [NEEDS CLARIFICATION: regular expressions out]
 
 **Recommended: plain text only** (REQ-EDIT-004/006). Reasons: the brief
 names regex as "an alternative to decide"; the app's one regex find
-lives in the file-search tool (`Search files`, `README.md:112`), where
+lives in the file-search tool (`Search files`, `README.md:115`), where
 the user asked for regex by reaching for a search tool; a regex toggle
 doubles the bar's states and its test matrix; and a mis-typed pattern
 needs an error surface this bar does not want. The alternative for the
@@ -230,15 +307,16 @@ contained in Decision 2's seams, one more milestone. Out of scope here
 
 | File | Site | Change |
 |---|---|---|
-| `src/viewer/NumberedTextEdit.h` [ADD] | — | the subclass of §B: `lineNumberAreaWidth()`, `numberColorForLine(int)`, the area widget and its paint, the wiring; no `Q_OBJECT` needed (no signals of its own) |
-| `src/viewer/NumberedTextEdit.cpp` [ADD] | — | the margin: numbers from 1, right-aligned, `muted()`/`accent()` at paint time, width from the digit count of `blockCount()` |
+| `src/viewer/NumberedTextEdit.h` [ADD] | — | the subclass of §B: `lineNumberAreaWidth()`, `setNumbersVisible(bool)`, `numberColorForLine(int)`, the area widget and its paint, the wiring; no `Q_OBJECT` needed (no signals of its own) |
+| `src/viewer/NumberedTextEdit.cpp` [ADD] | — | the margin: numbers from 1, right-aligned, `muted()`/`accent()` at paint time, width from the digit count of `blockCount()`; `setNumbersVisible(false)` hides the area and zeroes the width |
 | `src/viewer/ViewerWindow.h` [MODIFY] | members `:51-58` | forward-declare the new pieces; `m_text` stays `QPlainTextEdit *`; add the bar's members (`m_findBar`, field, choices, replace row), `m_watcher`, `m_changeTimer`, the handler and the wash-recompute slots |
-| `src/viewer/ViewerWindow.cpp` [MODIFY] | `:73` | `new NumberedTextEdit` (include added) |
-| | after `:92` | the bar row (hidden), built once; shown by the find action |
+| `src/viewer/ViewerWindow.cpp` [MODIFY] | `:73` | `new NumberedTextEdit`, kept in a `NumberedTextEdit *` local that `m_text` is pointed at (include added) |
+| | between `:77` (`layout->addWidget(m_text, 1)`) and the row block `:79-92` | the bar row (hidden), built once; shown by the find action — under the text edit, above the wrap/note row (§C, §G) |
+| | beside `setReadOnly` (`:124`) | `setNumbersVisible(m_isText)` through the local — no numbers for a file that is not text (§B) |
 | | beside `:133-136` | the find action, `QKeySequence::Find` |
 | | inside `if (m_isText)` | the watcher + timer + connect, after the highlighter call `:107` |
 | | new | the reload handler of §D and the wash recomputation |
-| `CMakeLists.txt` [MODIFY] | `:61-62` | the two `NumberedTextEdit` lines inserted between `Highlighter.h` (`:61`) and `ViewerWindow.cpp` (`:62`), alphabetical inside the viewer block; additive only, nothing moved |
+| `CMakeLists.txt` [MODIFY] | `:63-64` | the two `NumberedTextEdit` lines inserted between `Highlighter.h` (`:63`) and `ViewerWindow.cpp` (`:64`), alphabetical inside the viewer block; additive only, nothing moved |
 | `tests/viewer.cpp` [MODIFY] | slots `:111-141` | twelve new slots (§I) and the local helpers (the truncating rewriter of §L H-1, a find-bar opener) |
 
 Not modified: `ViewerWindow::save()`, `decode()`, the non-text branch,
@@ -264,28 +342,34 @@ and waiting out the 150 ms debounce with `QTRY_VERIFY_WITH_TIMEOUT`
 | M1 | AC-002 | `theCursorLinesNumberIsBrighter` — `numberColorForLine(cursor block)` is `Theme::accent()`, the others `Theme::muted()`; the cursor moved to another line, the accent follows |
 | M1 | AC-003 | `aFileThatIsNotTextShowsNoNumbersAndNoBar` — the `photo.cpp` zero-byte pattern (`:791-807`): placeholder shown, `lineNumberAreaWidth() == 0` (or no area widget), no `QFileSystemWatcher` child, `Ctrl+F` opens no bar |
 | M2 | AC-004 | `findOpensAndEscapeGivesTheKeyboardBack` — `Ctrl+F` opens the bar in the viewer and in the editor, the field has the focus; typing goes into the field; Esc closes the bar, runs nothing, the focus is on the text; Esc again closes the window (the second ask only when the editor has changes) |
-| M2 | AC-005 | `typingHighlightsEveryMatchAndClearingClearsThem` — a file with `needle` three times in one case, mixed case and inside a word: typing `needle` washes all three (positions read from `extraSelections()`); `NEEDLE` the same (insensitive default); clearing the field leaves none; an empty document and a gibberish query wash none and the buttons do nothing |
+| M2 | AC-005 | `typingHighlightsEveryMatchAndClearingClearsThem` — a file with `needle` three times in one case, mixed case and inside a word, plus a literal `a.c` standing beside an `abc`: typing `needle` washes all three (positions read from `extraSelections()`); `NEEDLE` the same (insensitive default); `a.c` washes only the literal `a.c`, never `abc` (regex characters are plain text); clearing the field leaves none and Return and the buttons do nothing on the emptied field; an empty document and a gibberish query wash none and the buttons do nothing |
 | M2 | AC-006 | `nextAndPreviousMoveAndWrap` — three matches, the cursor at the top: Return walks 1st, 2nd, 3rd, then wraps to the 1st; Shift+Return walks back past the 1st to the 3rd; the washed selection whose cursor is the text cursor is the current one and it is washed in the accent, the others in `hover()` |
-| M2 | AC-007 | `caseAndWholeWordsChoicesNarrowTheMatches` — a text with `Word`, `word` and `wordy`: `word` washes all three; the case choice on leaves `word`'s own two; the whole-word choice on leaves them; both on or off in any combination as the table of the slot says; the choices survive a later keystroke |
+| M2 | AC-007 | `caseAndWholeWordsChoicesNarrowTheMatches` — a text with `Word`, `word` and `wordy`: `word` washes all three; the case choice on leaves `word` and the `word` inside `wordy`, not `Word`; whole words on (case off) leaves `Word` and `word`, not `wordy`; both on leaves `word` only; both off returns all three; the choices survive a later keystroke |
 | M3 | AC-008 | `replaceKeepsTheEncodingAndTheEndings` — the editor: Replace changes the current match and steps on; Replace All changes every match in one undo step (Ctrl+Z once restores the whole text); the modified flag is set; `save()` writes the bytes expected with the file's `\r\n` endings; the Latin-1 + CRLF edge (`aHighlightedFileSavesTheSameBytes` `:762-788`'s pattern): the `\xE9` kept, no `\xEF`; the viewer's bar has no `findReplace` and no replace buttons; a replacement that contains the query replaces exactly the original matches |
 | M4 | AC-009 | `aFileChangedOutsideReloadsAndKeepsThePlace` — the editor, nothing modified, the cursor on line 1 of 3: the file rewritten outside (new text, 5 lines); the window shows the new text, the cursor is still on line 1, nothing was asked, `isModified()` false; the clamp: a rewrite to 1 line puts the cursor on that last line; the same in the viewer |
-| M4 | AC-010 | `aChangeOutsideAsksWhenThereAreUnsavedChanges` — the editor with a typed change: the file rewritten outside; the question arrives (one, scripted); Yes loads the new text and clears the flag; again with No — the user's text stays, the flag stays true; again with Cancel — the text stays and no second question for the same change |
-| M4 | AC-011 | `theWindowsOwnSaveAsksNothing` — the editor, a typed change, `save()`: the events waited out, no question asked, the text the save wrote, `isModified()` false; the file rewritten to the same content outside after the save raises nothing either |
+| M4 | AC-010 | `aChangeOutsideAsksWhenThereAreUnsavedChanges` — the editor with a typed change: the file rewritten outside; the question arrives (one, scripted); Yes loads the new text and clears the flag; again with No — the user's text stays, the flag stays true; again with Cancel — the text stays and no second question for the same change; then two rewrites land inside one debounce window — one question, about the newest text |
+| M4 | AC-011 | `theWindowsOwnSaveAsksNothing` — the editor with a typed change, three windows on a plain `\n` file, a `\r\n` file and a Latin-1 file: `save()` in each, the events waited out; no question asked, the text the save wrote and nothing replaced behind it, `isModified()` false, one Ctrl+Z still undoes the typed change after the save (no cleared undo history); the disk bytes are `save()`'s — the `\r\n` endings kept, the Latin-1 `\xE9` kept with no `\xEF`; the same content written outside after the save raises nothing either |
 | M5 | AC-012 | `theViewerProtectionsHold` — a `code.cpp` in the editor, bar open with a query washing matches, numbers on: `toPlainText()` is the decoded file text and `isModified()` is false; an insert of `x` at position 5 saves the bytes expected (the `int ax;` pattern of `:727-760`); a reload outside keeps the highlighter working (a keyword-colored range on line 0 after it); the washes recomputed for the new text (or gone when the query no longer matches) |
 
-Baselines, measured 2026-12-05 offscreen (binaries of `build/bin`,
-built 15:29 from `main` at `5316d24`; QtTest's `Totals` counts the two
+Baselines, measured 2026-12-05 offscreen (first on the `build/bin`
+binaries built 15:29 from `main` at `5316d24`; re-measured on the
+revision session's binaries after the TABS merge — the viewer
+unchanged, the neighbours moved; QtTest's `Totals` counts the two
 implicit case functions beyond the slots, the arithmetic
 `SPEC-OPS-001` first recorded by measurement):
 
 - `test_viewer`: **`Totals: 25 passed, 0 failed, 0 skipped`** (23
-  slots, `:111-141`). **After: 35 slots -> `Totals: 37 passed, 0
-  failed, 0 skipped`.** The delta +12 is the claim; the absolute is
-  re-measured at M0.
-- Unchanged by this SPEC, re-measured at M0: `test_mainwindow` 52,
-  `test_fileview` 18 (today). No other program touches these files.
-- Suite: **18 programs** (`CMakeLists.txt:147-149`; the roadmap's 17 is
-  stale since OPS-002 merged).
+  slots, `:111-141`), unchanged on the re-measure. **After: 35 slots
+  -> `Totals: 37 passed, 0 failed, 0 skipped`.** The delta +12 is the
+  claim; the absolute is re-measured at M0.
+- Unchanged by this SPEC, re-measured at M0: `test_mainwindow` 58,
+  `test_fileview` 25 (today's binaries; the first snapshot's 52 and 18
+  predate the TABS merge's new tests). No other program touches these
+  files.
+- Suite: **18 programs** on today's `main` (`CMakeLists.txt:149-151`;
+  the roadmap's 17 is stale since OPS-002 merged; a landed THUMB-001
+  adds its `imageviewer` and `thumbnails` programs before the count
+  M0 takes).
 
 RED per slot: written against the new API; M1's slots fail first on the
 compile error (no `NumberedTextEdit`), then a stub with a zero-width
@@ -320,7 +404,7 @@ carries; no milestone starts before the previous one is green.
 | Build | `cmake --build build` | exit 0 |
 | Viewer | `QT_QPA_PLATFORM=offscreen ./build/bin/test_viewer 2>&1 \| grep Totals` | `37 passed, 0 failed, 0 skipped` (25 + 12; re-measured at M0) |
 | Suite | `RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 60` | `0 tests failed` out of 18 |
-| Neighbours | `test_mainwindow`, `test_fileview` | 52 and 18 as measured today, or M0's numbers, unchanged by this SPEC |
+| Neighbours | `test_mainwindow`, `test_fileview` | 58 and 25 as measured today, or M0's numbers, unchanged by this SPEC |
 | Scope | `git diff --name-only -- src tests CMakeLists.txt` | exactly the files of §N |
 | Frozen code | `git diff --stat -- src/app src/panels src/ops src/tools` | empty |
 | Viewer edit shape | `git diff -- src/viewer/ViewerWindow.cpp \| grep '^-[^-]'` | exactly one removed line — `m_text = new QPlainTextEdit;` (the constructor swap of §B); nothing else removed |
@@ -343,7 +427,7 @@ carries; no milestone starts before the previous one is green.
   macOS, recorded in `progress.md`.
 - **H-3 The debounce in tests.** 150 ms + `QTRY` (3 s) per wait, three
   slots with a handful of waits: seconds against a 60 s program budget
-  (`CMakeLists.txt:144`). No flake room taken from the suite.
+  (`CMakeLists.txt:146`). No flake room taken from the suite.
 - **H-4 Esc ordering.** The field must see Esc before the window's
   handler (`ViewerWindow.cpp:210-217`). The CommandLine shape
   (`CommandLine.cpp:85-89`) is proven offscreen by `test_commandline`;
@@ -361,8 +445,11 @@ carries; no milestone starts before the previous one is green.
   re-reads every §H citation on the run's `main`. The deltas (+12
   viewer) are the claim, not the absolutes.
 - **H-8 Reload of a Latin-1 file.** Step 3 of §D decodes again — the
-  same `decode()`, so a Latin-1 file reloaded byte-faithfully; AC-008's
-  edge already proves the save side, AC-012 the reload side.
+  same `decode()`, so a Latin-1 file reloaded byte-faithfully; the
+  step 2 compare reads the encoding as the members stand, so the
+  window's own save of a Latin-1 file stays a no-op (AC-011's Latin-1
+  window pins it); AC-008's edge already proves the save side, AC-012
+  the reload side.
 - **H-9 `m_text`'s type.** `editor()` returns `QPlainTextEdit *`; every
   existing test keeps compiling. The one risk is code that
   `qobject_cast<QPlainTextEdit *>`s — grepped: none outside the viewer's
@@ -387,7 +474,7 @@ carries; no milestone starts before the previous one is green.
 - `[ADD] src/viewer/NumberedTextEdit.cpp`
 - `[MODIFY] src/viewer/ViewerWindow.h`
 - `[MODIFY] src/viewer/ViewerWindow.cpp`
-- `[MODIFY] CMakeLists.txt` (`:60`, two added lines)
+- `[MODIFY] CMakeLists.txt` (`:63-64`, two added lines)
 - `[MODIFY] tests/viewer.cpp` (+12)
 - Not modified: `Highlighter.{h,cpp}`, `Theme.{h,cpp}`, `MainWindow`,
   the panes, `Settings`, `Dialogs`, `src/ops`, `src/tools`,
@@ -407,10 +494,18 @@ Depth: lightweight (one small class, one bar, one handler).
   `// @MX:REASON:` the ranges are computed first and replaced
   back-to-front inside one edit block; replacing forward through live
   searches loops when the replacement contains the query.
+- `// @MX:WARN: [SPEC-EDIT-001]` on the reload handler's would-save
+  compare — `// @MX:REASON:` the encode/ending rules mirror `save()`'s
+  (`ViewerWindow.cpp:154-169`) because `save()` is frozen and is not
+  called for a comparison; if `save()`'s rules ever change, both
+  places change together — one compare built on rules that drifted
+  silently treats the window's own save as an outside change.
 - `// @MX:ANCHOR: [SPEC-EDIT-001]` on the reload handler —
   `// @MX:REASON:` the order of its steps is the contract: decode
-  first, own-save equals shown text is a no-op, ask only when modified,
-  re-add the watch in every case that touched the file.
+  first, the would-save bytes equal to the file's bytes is the no-op
+  the window's own save takes, ask only when modified, never re-enter
+  while the question is open, re-add the watch in every case that
+  touched the file.
 - `// @MX:NOTE: [SPEC-EDIT-001]` on the find field — Esc here belongs
   to the bar, and only when the bar is closed does the key reach the
   window's close-on-Esc.

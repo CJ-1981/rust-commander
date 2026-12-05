@@ -43,16 +43,18 @@ its slot and milestone. Scope check:
 
 Expected totals (the delta is the claim; absolutes re-measured at M0):
 `test_viewer` +12 slots -> `Totals: 37 passed, 0 failed, 0 skipped`
-(measured before on 2026-12-05: 25); `test_mainwindow` 52 and
-`test_fileview` 18 unchanged; suite 18 programs.
+(measured before on 2026-12-05, re-measured unchanged: 25);
+`test_mainwindow` 58 and `test_fileview` 25 unchanged (re-measured
+2026-12-05 after the TABS merge); suite 18 programs on today's
+`main`.
 
 ## Files to modify
 
 - `[ADD] src/viewer/NumberedTextEdit.h` — the text edit with the margin.
 - `[ADD] src/viewer/NumberedTextEdit.cpp`
 - `[MODIFY] src/viewer/ViewerWindow.h` — the bar, watcher, timer, handler members.
-- `[MODIFY] src/viewer/ViewerWindow.cpp` — the constructor swap, the bar, the find key, the reload handler.
-- `[MODIFY] CMakeLists.txt` (`:61-62`, two added lines).
+- `[MODIFY] src/viewer/ViewerWindow.cpp` — the constructor swap, the margin's visibility switch, the bar, the find key, the reload handler.
+- `[MODIFY] CMakeLists.txt` (`:63-64`, two added lines).
 - `[MODIFY] tests/viewer.cpp` (+12).
 
 Not modified: `Highlighter.{h,cpp}`, `Theme.{h,cpp}`, `MainWindow`, the
@@ -65,14 +67,20 @@ other test programs, `README.md` (sync phase).
   the owner's open question; alternative: a `Settings` key, default on).
 - Regular expressions out of the find bar (`plan.md` §F — the owner's
   open question; alternative: a third toggle in the bar).
+- The reload question's No and Cancel both keep the text and both
+  re-ask (`plan.md` §D — the owner's open question; alternative:
+  Cancel silences re-asking until the window closes).
 - Washes: matches in `Theme::hover()`, the current match in
   `Theme::accent()`; margin in `muted()`/`accent()` at paint time
   (`plan.md` §B, §G).
 - The bar sits under the text edit; the key is `Ctrl+F`
   (`QKeySequence::Find`), free inside this window (`plan.md` §C, §G).
-- Reload: 150 ms debounce (the pane's constant), decode-and-compare so
-  the window's own save is a no-op, cursor-line keep with a clamp,
-  watcher re-armed after every handled change (`plan.md` §D).
+- Reload: 150 ms debounce (the pane's constant), a one-direction
+  compare of the bytes the window would save against the file's bytes,
+  through `save()`'s own encoding and line-ending rules — so the
+  window's own save is a no-op that clears no undo history, honest for
+  `\r\n` and Latin-1 files too; cursor-line keep with a clamp, watcher
+  re-armed after every handled change (`plan.md` §D).
 
 ## Exclusions
 
