@@ -30,6 +30,11 @@
         <file>icons/list-checks.svg</file>
         <file>icons/list-filter.svg</file>
         <file>icons/log-out.svg</file>
+        <!-- lock and pin: Lucide `lock` and `pin`, taken from
+             https://raw.githubusercontent.com/lucide-icons/lucide/main/icons/
+             on 2026-12-05 (SPEC-TABS-001). ISC, as LICENSE.lucide says. -->
+        <file>icons/lock.svg</file>
+        <file>icons/pin.svg</file>
         <file>icons/plus.svg</file>
         <file>icons/refresh-cw.svg</file>
         <file>icons/scissors.svg</file>

@@ -7,9 +7,13 @@
 #include <QUrl>
 #include <QWidget>
 
+#include <optional>
+
 class QAction;
 class Dialogs;
 class FileClipboard;
+class QDragEnterEvent;
+class QDropEvent;
 class FileModel;
 class FileProxyModel;
 class QFileSystemModel;
@@ -22,10 +26,11 @@ class QFileSystemWatcher;
 class QHBoxLayout;
 class QLabel;
 class QLineEdit;
+class QMimeData;
 class QModelIndex;
 class OperationRunner;
 class PathBar;
-class QTabBar;
+class TabBar;
 class QToolBar;
 class QToolButton;
 class QTimer;
@@ -38,8 +43,10 @@ class PaneWidget : public QWidget {
     Q_PROPERTY(bool active READ isActive WRITE setActive)
 
 public:
+    // `tabs`: the bar the pane is to use; a pane makes its own when none is
+    // given. Tests give one, to record what a drag-out would drag.
     PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *parent = nullptr,
-               QMenu *themeMenu = nullptr);
+               QMenu *themeMenu = nullptr, TabBar *tabs = nullptr);
 
     // The folder shown in the current tab.
     QString directory() const;
@@ -57,6 +64,16 @@ public:
     };
     // The folder and the name of every tab, left to right.
     QVector<TabState> tabStates() const;
+    // The two ticks of one tab, as the restart stores them.
+    struct TabFlags {
+        bool locked = false;
+        bool kept = false;
+        bool operator==(const TabFlags &other) const = default;
+    };
+    // Which tabs are locked or kept, in bar order; and the setting of them,
+    // index for index, as the restart read them.
+    QVector<TabFlags> tabFlags() const;
+    void setTabFlags(const QVector<TabFlags> &flags);
     bool canGoBack() const;
     bool canGoForward() const;
     bool hasSelection() const { return !selectedPaths().isEmpty(); }
@@ -86,6 +103,10 @@ public:
     // Fills `menu` with what the pane's context menu holds: its own two
     // actions and the window's, with separators between the groups.
     void fillContextMenu(QMenu *menu);
+    // Fills `menu` with what the tab at `index` can do: New tab, Rename…,
+    // Lock tab, Keep tab open, Reopen closed tab, Close tab, Close other
+    // tabs, ticked and enabled as the tab and the pane allow.
+    void fillTabMenu(QMenu *menu, int index);
     // The button in this pane's row for one of the window's actions; null when there is none.
     QToolButton *buttonFor(const QAction *action) const;
     // The next tab round, the one before; closing the last one does nothing.
@@ -111,10 +132,49 @@ public:
     // Tabs
     void addTab(const QString &path = {});
     void closeTab(int index);
+    // A tab at `index`, made current: the one road of addTab, of the lock
+    // branch in showFolder and of reopening a closed tab.
+    void insertTab(int index, const QString &path, const QString &title = {},
+                   const QString &select = {});
     // Replaces the whole tab set in one step: the bar is rebuilt, the new
     // first tab is shown, and the folder is loaded once in all.
     void setTabStates(const QVector<TabState> &tabs);
     void setTabTitle(int index, const QString &title);
+    // A locked tab stays on the folder it shows; locking cuts its history
+    // down to that folder, and unlocking records moves again from there.
+    void setTabLocked(int index, bool locked);
+    // A kept tab has no "×" and is refused by closeTab.
+    void setTabKept(int index, bool kept);
+    bool isTabLocked(int index) const;
+    bool isTabKept(int index) const;
+    // Closes every other tab; the current one stays current, and a kept one
+    // refuses by itself.
+    void closeOtherTabs();
+    // The last tab this pane closed comes back, right after the current one,
+    // with its folder, name and ticks; it becomes current. The list is in
+    // memory only and holds ten.
+    void reopenClosedTab();
+    bool canReopenClosedTab() const;
+
+    // A tab handed over between panes: what the other pane needs to make the
+    // same tab on its side.
+    struct HandedTab {
+        QString path;
+        QString title;
+        QStringList history;
+        int position = 0;
+        bool locked = false;
+        bool kept = false;
+    };
+    // For a drop of one of this pane's tabs on the pane next door: hands over
+    // the tab whose side button is `button` — whole, and gone from here, for
+    // a move; a fresh copy of it for a copy. The last tab of a pane is not
+    // moved. Nothing comes back when no tab carries the button, or when the
+    // move is refused.
+    std::optional<HandedTab> handOverTab(QWidget *button, Qt::DropAction action);
+    // Puts a tab handed over by the pane next door in here, at `index`, and
+    // makes it current.
+    void receiveTab(int index, const HandedTab &tab);
 
     // Going places
     // A folder; a file is selected in its folder.
@@ -181,6 +241,10 @@ signals:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    // A drop site for one thing only: a tab dragged in from the pane next
+    // door. Everything else is refused, and nothing changes.
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private:
     struct Tab {
@@ -188,6 +252,8 @@ private:
         QString title;        // when the user gave the tab a name
         QStringList history;  // where the tab has been, for Back and Forward
         int position = -1;
+        bool locked = false;  // pinned to the folder it shows
+        bool kept = false;    // refuses to close
     };
 
     // What was selected in a folder, to find it again on the way back.
@@ -202,6 +268,15 @@ private:
         QAction *action;
         QAction *window;
         Ready ready;
+    };
+
+    // What a tab closed by the user carried, for "Reopen closed tab"; in
+    // memory only, newest last, at most ten.
+    struct ClosedTab {
+        QString path;
+        QString title;
+        bool locked = false;
+        bool kept = false;
     };
 
     void buildUi();
@@ -224,9 +299,25 @@ private:
     // The name to offer for something new: `base`, or "base 2", "base 3", ...
     QString unusedName(const QString &base) const;
     void renameTab(int index);
+    void showTabMenu(int index, const QPoint &globalPos);
     QToolButton *closeButton();
+    // The lock of a locked tab (left side) and the pin of a kept one (where
+    // the "×" stands); the close button stays as it is.
+    QToolButton *lockButton();
+    QToolButton *pinButton();
+    // The list and bar entries of a tab ready to show: its position in the
+    // list, the bar tab with its tooltip and buttons. No signal and no load:
+    // the caller decides when the folder is loaded and who speaks.
+    void createTab(int index, const Tab &created);
     void dropped(const QList<QUrl> &urls, const QString &targetFolder, Qt::DropAction action,
                  bool ask);
+    // The tail both drops share, the file list's and the tab's: the ask menu
+    // when no modifier chose, then the move or the copy.
+    void startTransfer(const QStringList &paths, const QString &targetFolder,
+                       Qt::DropAction action, bool ask);
+    // Files were dropped on the tab at `index`: a transfer into the folder
+    // the tab shows, by the rule of a drop on the file list.
+    void droppedOnTab(int index, const QMimeData *mime, Qt::KeyboardModifiers mods);
     void showContextMenu(const QPoint &position);
     void updateStatus();
     // The clipboard changed: the rows that are cut are drawn as they now
@@ -250,7 +341,8 @@ private:
     QMenu *m_themeMenu = nullptr;  // shown under the toolbar's theme button
     bool m_folderTree = false;
     QString m_treeSyncPath;  // the folder the tree is being walked towards
-    QTabBar *m_tabs;
+    TabBar *m_tabs;
+    QList<ClosedTab> m_closed;  // tabs closed in this pane, newest last
     PathBar *m_path;
     QToolBar *m_toolbar;
     QLineEdit *m_filter;

@@ -254,6 +254,26 @@ bool FileView::dropIsPossible(const QMimeData &mime, const QString &targetFolder
     return !targetInsideDragged(paths, targetFolder);
 }
 
+// @MX:ANCHOR: [SPEC-TABS-001] the one rule for what a drop means; the file list's dropEvent and the
+// pane's tab drop both ask it, so their answers cannot drift apart
+Qt::DropAction FileView::dropAction(const QMimeData &mime, Qt::KeyboardModifiers modifiers,
+                                    bool *ask)
+{
+    *ask = false;
+    if (modifiers & Qt::ControlModifier) {
+        return Qt::CopyAction;
+    }
+    if (modifiers & (Qt::ShiftModifier | Qt::AltModifier)) {
+        return Qt::MoveAction;
+    }
+    if (mime.hasFormat(QString::fromLatin1(dragSourceFormat))) {
+        // From this app without a modifier: let the user choose. Files from
+        // another app are always copied, never removed from where they are.
+        *ask = true;
+    }
+    return Qt::CopyAction;
+}
+
 QRect FileView::rowRect(const QModelIndex &index) const
 {
     // Cell rects, as the delegate paints them, are scrolled by the offsets
@@ -931,18 +951,8 @@ void FileView::dropEvent(QDropEvent *event)
         return;
     }
 
-    Qt::DropAction action = Qt::CopyAction;
     bool ask = false;
-    const Qt::KeyboardModifiers modifiers = event->modifiers();
-    if (modifiers & Qt::ControlModifier) {
-        action = Qt::CopyAction;
-    } else if (modifiers & (Qt::ShiftModifier | Qt::AltModifier)) {
-        action = Qt::MoveAction;
-    } else if (mime.hasFormat(QString::fromLatin1(dragSourceFormat))) {
-        // From this app without a modifier: let the user choose. Files from
-        // another app are always copied, never removed from where they are.
-        ask = true;
-    }
+    const Qt::DropAction action = dropAction(mime, event->modifiers(), &ask);
 
     // The action is set on the event for the dragging application's sake; the
     // copy or move itself is done by the pane.
