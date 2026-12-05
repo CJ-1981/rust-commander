@@ -110,6 +110,10 @@ private:
     // Steps the text size, and remembers it.
     void zoomText(double factor);
     void showViewer(const QString &path, bool edit);
+    // The pictures that walk with `path` in the image viewer: the active
+    // pane's rows in their order when it lists `path`, else the pictures of
+    // the folder, by name — what a typed path gets.
+    QStringList imageSiblings(const QString &path) const;
     void fillVolumes();
     void fillFavorites();
     void removeFavorite(const QString &path);

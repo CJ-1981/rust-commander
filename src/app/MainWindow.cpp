@@ -21,6 +21,8 @@
 #include "tools/DuplicatesWindow.h"
 #include "tools/MultiRenameWindow.h"
 #include "tools/PropertiesWindow.h"
+#include "ops/Thumbnails.h"
+#include "viewer/ImageViewerWindow.h"
 #include "viewer/ViewerWindow.h"
 
 #include <QActionGroup>
@@ -759,10 +761,44 @@ void MainWindow::showViewer(const QString &path, bool edit)
 {
     // Only files: there is nothing to show as text in a folder.
     const QFileInfo info(path);
-    if (info.exists() && info.isFile()) {
-        ViewerWindow::open(path, edit ? ViewerWindow::Mode::Edit : ViewerWindow::Mode::View,
-                           *m_dialogs, this);
+    if (!info.exists() || !info.isFile()) {
+        return;
     }
+    // A picture goes to the image viewer, whichever key asked for it: F4 on
+    // one shows it too, for there is nothing in a picture to edit.
+    const QString absolute = info.absoluteFilePath();
+    if (Thumbnails::isImagePath(absolute)) {
+        ImageViewerWindow::open(absolute, imageSiblings(absolute), this);
+        return;
+    }
+    ViewerWindow::open(path, edit ? ViewerWindow::Mode::Edit : ViewerWindow::Mode::View,
+                       *m_dialogs, this);
+}
+
+QStringList MainWindow::imageSiblings(const QString &path) const
+{
+    QStringList siblings;
+    const FileProxyModel *model = m_active ? m_active->files()->fileModel() : nullptr;
+    if (model && model->indexForPath(path).isValid()) {
+        // The pane's rows, in the order the pane lists them.
+        for (int row = 0; row < model->rowCount(); ++row) {
+            const QString rowPath = model->index(row, FileModel::NameColumn)
+                                            .data(FileModel::PathRole).toString();
+            if (Thumbnails::isImagePath(rowPath)) {
+                siblings.append(rowPath);
+            }
+        }
+        return siblings;
+    }
+    // A typed path (the command line), not a row: the folder on disk, by name.
+    const QFileInfoList entries =
+            QDir(QFileInfo(path).absolutePath()).entryInfoList(QDir::Files, QDir::Name);
+    for (const QFileInfo &entry : entries) {
+        if (Thumbnails::isImagePath(entry.absoluteFilePath())) {
+            siblings.append(entry.absoluteFilePath());
+        }
+    }
+    return siblings;
 }
 
 void MainWindow::fillVolumes()
@@ -903,6 +939,10 @@ void MainWindow::closeEvent(QCloseEvent *event)
             event->ignore();
             return;
         }
+    }
+    // An image viewer holds nothing that could be lost: closed without a question.
+    for (ImageViewerWindow *viewer : findChildren<ImageViewerWindow *>()) {
+        viewer->close();
     }
     Settings::setTabPaths(0, m_left->tabPaths());
     Settings::setTabPaths(1, m_right->tabPaths());

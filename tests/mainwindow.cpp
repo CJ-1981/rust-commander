@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QImage>
 #include <QMimeData>
 #include <QDir>
 #include <QFileInfo>
@@ -37,6 +38,7 @@
 #include "panels/FileProxyModel.h"
 #include "panels/FileView.h"
 #include "panels/PaneWidget.h"
+#include "viewer/ImageViewerWindow.h"
 #include "viewer/ViewerWindow.h"
 
 namespace {
@@ -148,6 +150,27 @@ struct Fixture {
         }
         return found;
     }
+
+    // The image viewer windows that are open for `path`.
+    QList<ImageViewerWindow *> imageViewsFor(const QString &path) const
+    {
+        QList<ImageViewerWindow *> found;
+        for (QWidget *widget : QApplication::topLevelWidgets()) {
+            if (auto *viewer = qobject_cast<ImageViewerWindow *>(widget);
+                    viewer && viewer->filePath() == path) {
+                found.append(viewer);
+            }
+        }
+        return found;
+    }
+
+    // Writes `name` as a PNG picture of `colour` into the left pane's folder.
+    void writePicture(const QString &name, const QColor &colour)
+    {
+        QImage picture(24, 18, QImage::Format_RGB32);
+        picture.fill(colour);
+        picture.save(a + "/" + name, "PNG");
+    }
 };
 
 }  // namespace
@@ -175,6 +198,10 @@ private slots:
     void favoritesCanBeAddedAndRemoved();
     void tabsAndDividerAreSavedOnClosing();
     void f3AndF4OpenTheViewer();
+
+    // ---- the image viewer (SPEC-THUMB-001, M3) ----
+    void f3OpensAnImageInTheViewerEnterStillTheApp();
+    void theViewerClosesWithTheWindow();
 
     // ---- added by the reviewer; each asserts what a user would expect ----
     void reviewDeleteInAFieldEditsTheText();
@@ -1211,6 +1238,87 @@ void TestMainWindow::ctrlCXAndVEditTheTextOfAFieldAndPasteNoFiles()
     QCOMPARE(listed, QStringList({"sub", "one.txt", "two.txt"}));
     QVERIFY(QFileInfo::exists(f.a + "/one.txt"));
     clearSystemClipboard();
+}
+
+// ---------------------------------------------------------------------------
+// The image viewer (SPEC-THUMB-001, M3).
+// ---------------------------------------------------------------------------
+
+// AC-017: F3 and F4 on a picture open the image viewer (F4 too: there is
+// nothing to edit in a picture); F3 on a text file still the text viewer;
+// Enter and a double-click still go the way they always did (the PaneWidget
+// openRequested path is untouched; doubleClickAndEnterOpen covers it).
+// AC-018a rides here too: a picture typed into the command line, that no
+// pane lists, is opened with the pictures of its folder, by name.
+void TestMainWindow::f3OpensAnImageInTheViewerEnterStillTheApp()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.writePicture("photo.png", QColor(Qt::red));
+    f.left()->refresh();
+    QVERIFY(f.settle());
+    f.click(f.left(), "photo.png");
+
+    QTest::keyClick(f.window.get(), Qt::Key_F3);
+    QCOMPARE(f.imageViewsFor(f.a + "/photo.png").size(), 1);
+    QCOMPARE(f.viewersFor(f.a + "/photo.png").size(), 0);
+
+    QTest::keyClick(f.window.get(), Qt::Key_F4);  // the same window again: a second one
+    QCOMPARE(f.imageViewsFor(f.a + "/photo.png").size(), 2);
+    qDeleteAll(f.imageViewsFor(f.a + "/photo.png"));
+
+    // A text file under the cursor is the text viewer's, as before.
+    f.click(f.left(), "one.txt");
+    QTest::keyClick(f.window.get(), Qt::Key_F3);
+    QCOMPARE(f.viewersFor(f.a + "/one.txt").size(), 1);
+    QCOMPARE(f.imageViewsFor(f.a + "/one.txt").size(), 0);
+    qDeleteAll(f.viewersFor(f.a + "/one.txt"));
+
+    // Typed into the command line, the picture is not a pane's row: the
+    // viewer walks its folder by name — N lands on d.png, never on b.txt.
+    makeFolder(f.root.path() + "/pics");
+    QImage aPicture(20, 20, QImage::Format_RGB32);
+    aPicture.fill(QColor(Qt::red));
+    aPicture.save(f.root.path() + "/pics/a.png", "PNG");
+    writeFile(f.root.path() + "/pics/b.txt", "text");
+    aPicture.fill(QColor(Qt::green));
+    aPicture.save(f.root.path() + "/pics/c.jpg", "JPEG");
+    aPicture.fill(QColor(Qt::blue));
+    aPicture.save(f.root.path() + "/pics/d.png", "PNG");
+
+    CommandLine *line = f.window->findChild<CommandLine *>();
+    QVERIFY(line);
+    line->setText("view " + f.root.path() + "/pics/c.jpg");
+    QTest::keyClick(line, Qt::Key_Return);
+    QList<ImageViewerWindow *> typed = f.imageViewsFor(f.root.path() + "/pics/c.jpg");
+    QCOMPARE(typed.size(), 1);
+    QCOMPARE(f.viewersFor(f.root.path() + "/pics/c.jpg").size(), 0);
+    QVERIFY(typed.first());
+    QTest::keyClick(typed.first(), Qt::Key_N);
+    QTRY_COMPARE_WITH_TIMEOUT(typed.first()->filePath(), f.root.path() + "/pics/d.png", 5000);
+    QCOMPARE(typed.first()->index(), 2);  // a.png, c.jpg, d.png: the folder's own, by name
+    typed.first()->close();
+    typed.clear();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+
+// AC-021, the window's half: an image viewer is closed together with the
+// main window.
+void TestMainWindow::theViewerClosesWithTheWindow()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.writePicture("photo.png", QColor(Qt::red));
+    f.left()->refresh();
+    QVERIFY(f.settle());
+    f.click(f.left(), "photo.png");
+    QTest::keyClick(f.window.get(), Qt::Key_F3);
+    QCOMPARE(f.imageViewsFor(f.a + "/photo.png").size(), 1);
+    QPointer<ImageViewerWindow> viewer = f.imageViewsFor(f.a + "/photo.png").first();
+    QVERIFY(viewer);
+
+    QVERIFY(f.window->close());
+    QTRY_VERIFY_WITH_TIMEOUT(viewer.isNull(), 5000);
 }
 
 QTEST_MAIN(TestMainWindow)

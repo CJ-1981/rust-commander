@@ -59,6 +59,8 @@ add_library(app_core STATIC
     src/ops/Shell.h
     src/ops/Thumbnails.cpp
     src/ops/Thumbnails.h
+    src/viewer/ImageViewerWindow.cpp
+    src/viewer/ImageViewerWindow.h
     src/viewer/ViewerWindow.cpp
     src/viewer/ViewerWindow.h
     src/tools/Checksums.cpp
@@ -145,7 +147,8 @@ set(CTEST_TEST_TIMEOUT 60)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     set(APP_TESTS filemodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer
-                  multirename duplicates checksum clipboard filesearch compare dialogs commandline thumbnails)
+                  multirename duplicates checksum clipboard filesearch compare dialogs commandline thumbnails
+                  imageviewer)
     foreach(test IN LISTS APP_TESTS)
         add_executable(test_${test} tests/${test}.cpp)
         target_link_libraries(test_${test} PRIVATE app_core Qt6::Test)
