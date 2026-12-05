@@ -32,7 +32,7 @@ Rust Commander is a keyboard-driven, dual-pane file manager in the spirit of Tot
 - Folder tree beside the file list (optional), favourites (hotlist), volumes menu, home, and path bar with completion.
 - Copy and move between panes or to any folder, with overwrite prompts (Skip / Overwrite, with "all" variants) and progress that can be stopped.
 - Rename, multi-rename, create folder, create file, move to Trash, permanent delete (with protection of the home folder and everything above it).
-- Clipboard: Ctrl+C copies and Ctrl+X cuts the marked items (or the row under the cursor), Ctrl+V pastes into the folder under the cursor or the folder shown; a copy is shared with Finder or Explorer through the system clipboard, a cut is app-internal (`FileClipboard`, `src/ops/Clipboard.{h,cpp}`).
+- Clipboard: Ctrl+C copies and Ctrl+X cuts the marked items (or the row under the cursor), Ctrl+V pastes into the folder under the cursor or the folder shown; a copy is shared with Finder or Explorer through the system clipboard, a cut is app-internal (`FileClipboard`, `src/ops/Clipboard.{h,cpp}`). The Edit menu also copies text: *Copy path and name*, *Copy name* and *Copy path* put the paths of the marked items, their names, or the folder shown on the system clipboard (`PaneWidget::copyPaths`, `copyNames`, `copyDirectoryPath`).
 - Marking: rubber-band selection, mark/unmark, select / unselect group by wildcard, select all.
 - Quick search, live filter, optional hidden-file display, optional folder sizes, folder listings refreshed automatically when another program changes the folder.
 
@@ -52,7 +52,7 @@ Rust Commander is a keyboard-driven, dual-pane file manager in the spirit of Tot
 
 ### Appearance and command line
 - Nine colour schemes in `src/app/Theme.cpp`: `default`, `default-dark`, `solarized-light`, `solarized-dark`, `monokai`, `gruvbox-dark`, `dracula`, `nord`, `one-dark`; light / dark / follow-system mode; text scaling.
-- An Edit menu with Cut, Copy and Paste (the clipboard commands above); the context menu of a file list and a Paste button in each pane's tool bar offer the same.
+- An Edit menu with Cut, Copy and Paste (the clipboard commands above) and, after a separator, Copy path and name, Copy name and Copy path; the context menu of a file list offers the same, the last three under *Copy to clipboard*, and a Paste button in each pane's tool bar as well.
 - A command line inside the window (`src/app/CommandLine`) with history.
 
 ### Update and packaging
