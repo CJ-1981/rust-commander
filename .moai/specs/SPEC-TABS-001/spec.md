@@ -21,7 +21,7 @@ tags: "tabs, panes, drag-drop, settings, ui"
 | Date | Author | Change |
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase) |
-| 2026-12-05 | MoAI (orchestrator) | 0.2.0: the owner approved the plan at the plan review — Tier M kept, a lock pins to one folder (§B of the plan), all seven requirements with the probe first; `acceptance.md` and `spec-compact.md` written |
+| 2026-12-05 | MoAI (orchestrator) | 0.2.0: the owner approved the plan at the plan review — Tier M kept, a lock pins to one folder (§B of the plan), all seven requirements with the probe first; `acceptance.md` (sixteen criteria, the Tier M ceiling, over 21 tests) and `spec-compact.md` written; Tier M confirmed by the table of `spec-workflow.md` (5-15 files, 300-1000 lines) |
 
 ## §A Overview
 
@@ -114,34 +114,28 @@ Delta markers: `[MODIFY]` `PaneWidget`, `FileView`, `Settings`,
 `[CREATE]` `src/panels/TabBar.{h,cpp}`, `resources/icons/lock.svg`,
 `resources/icons/pin.svg`. No new test program, no new dependency.
 
-Acceptance summary (Given-When-Then in `acceptance.md` §D; none run
-yet):
+Acceptance summary (Given-When-Then in `acceptance.md` §D — sixteen
+criteria over 21 tests; none run yet):
 
-| AC | REQ | test program · test | status |
+| AC | REQ | test program · tests | status |
 |---|---|---|---|
 | AC-001 | 002 | panewidget · aLockedTabOpensAnotherFolderInANewTab | planned |
 | AC-002 | 002 | panewidget · lockingKeepsTheTabOnOneFolder | planned |
 | AC-003 | 003 | panewidget · aKeptTabRefusesToClose | planned |
-| AC-004 | 001 | panewidget · theTabMenuTogglesLockAndKeep | planned |
-| AC-005 | 001 | panewidget · theTabMenuGreysWhatItCannot | planned |
-| AC-006 | 004 | panewidget · closeOthersSparesTheKeptTabs | planned |
-| AC-007 | 004 | panewidget · aClosedTabComesBackWithItsNameAndTicks | planned |
-| AC-008 | 004 | panewidget · theClosedListHoldsTen | planned |
-| AC-009 | 004 | panewidget · aWorkspaceApplyLeavesTheClosedList | planned |
-| AC-010 | 004, 001 | mainwindow · reopenClosedTabHasItsKey | planned |
-| AC-011 | 002, 003 | mainwindow · lockedAndKeptTabsSurviveARestart | planned |
-| AC-012 | 002, 003 | mainwindow · anOldSettingsFileHasNoTicks | planned |
-| AC-013 | 005 | fileview · theDropRuleIsOneFunction | planned |
-| AC-014 | 005 | panewidget · aFileDropOnATabLandsInItsFolder | planned |
-| AC-015 | 005 | panewidget · aTabDropFollowsTheModifiers | planned |
-| AC-016 | 005 | panewidget · aFolderDroppedOnItsOwnTabDoesNothing | planned |
-| AC-017 | 006 | panewidget · aDragHeldOverATabSwitchesToIt | planned |
-| AC-018 | 006 | panewidget · aDragMovingToAnotherTabRestartsTheWait | planned |
-| AC-019 | 007 | panewidget · aTabDroppedOnTheOtherPaneMovesThere | planned |
-| AC-020 | 007 | panewidget · aTabDroppedWithCtrlIsCopied | planned |
-| AC-021 | 007 | panewidget · theLastTabIsNotMovedToTheOtherPane | planned |
-| AC-022 | 007 | inside AC-019's test: the tab mime carries no urls | planned |
-| AC-023 | 007 | inside AC-021's test: own pane, other widget | planned |
+| AC-004 | 001, 002, 003 | panewidget · theTabMenuTogglesLockAndKeep, theTabMenuGreysWhatItCannot | planned |
+| AC-005 | 004 | panewidget · closeOthersSparesTheKeptTabs | planned |
+| AC-006 | 004 | panewidget · aClosedTabComesBackWithItsNameAndTicks, theClosedListHoldsTen, aWorkspaceApplyLeavesTheClosedList | planned |
+| AC-007 | 004, 001 | mainwindow · reopenClosedTabHasItsKey | planned |
+| AC-008 | 002, 003 | mainwindow · lockedAndKeptTabsSurviveARestart, anOldSettingsFileHasNoTicks | planned |
+| AC-009 | 005 | fileview · theDropRuleIsOneFunction | planned |
+| AC-010 | 005 | panewidget · aFileDropOnATabLandsInItsFolder | planned |
+| AC-011 | 005 | panewidget · aTabDropFollowsTheModifiers | planned |
+| AC-012 | 005 | panewidget · aFolderDroppedOnItsOwnTabDoesNothing | planned |
+| AC-013 | 006 | panewidget · aDragHeldOverATabSwitchesToIt, aDragMovingToAnotherTabRestartsTheWait | planned |
+| AC-014 | 007 | panewidget · aTabDroppedOnTheOtherPaneMovesThere | planned |
+| AC-015 | 007 | panewidget · aTabDroppedWithCtrlIsCopied | planned |
+| AC-016 | 007 | panewidget · theLastTabIsNotMovedToTheOtherPane | planned |
+
 
 ### REQ-TABS-001 — The context menu of a tab
 
