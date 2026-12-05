@@ -49,12 +49,32 @@ public:
         return !stopAfter || ticks < *stopAfter;
     }
 
+    // The same report with the raw bytes, recorded beside the units.
+    bool tick(qint64 done, qint64 total, qint64 bytesDone, qint64 bytesTotal,
+              const QString &current) override
+    {
+        bytesNeverWentBack = bytesNeverWentBack && bytesDone >= lastBytesDone;
+        if (firstBytes) {
+            firstBytesDone = bytesDone;
+            firstBytes = false;
+        }
+        lastBytesDone = bytesDone;
+        lastBytesTotal = bytesTotal;
+        return tick(done, total, current);
+    }
+
     int ticks = 0;
     qint64 lastDone = -1;
     qint64 lastTotal = 0;
     QString lastCurrent;
     bool neverWentBack = true;
     std::optional<int> stopAfter;
+
+    qint64 firstBytesDone = -1;
+    qint64 lastBytesDone = -1;
+    qint64 lastBytesTotal = -1;
+    bool bytesNeverWentBack = true;
+    bool firstBytes = true;
 };
 
 // A source folder with a.txt (3 bytes), sub/b.txt (4) and sub/deep/c.txt (5),
@@ -97,6 +117,7 @@ private slots:
     void quickOperations();
     void namesAreChecked();
     void largeFilesAreCopiedInPiecesAndCanBeStopped();
+    void tickCarriesTheBytesAlongsideTheUnits();
     void sizes();
     void linksAreCopiedAsLinks();
 
@@ -515,6 +536,47 @@ void TestFileOps::largeFilesAreCopiedInPiecesAndCanBeStopped()
     QVERIFY(progress.neverWentBack);
     QCOMPARE(progress.lastDone, qint64(data.size()) + 1);
     QCOMPARE(progress.lastTotal, qint64(data.size()) + 1);
+}
+
+// Every report carries the raw bytes beside the mixed unit count: they are
+// what a speed and a time left can be computed from (SPEC-OPS-002). The
+// mixed count keeps its meaning for the bar, the hold and the stop.
+void TestFileOps::tickCarriesTheBytesAlongsideTheUnits()
+{
+    QTemporaryDir root;
+    Folders f(root);
+    QString error;
+    Recorder progress;
+    Answers answers;
+
+    // One 32 MiB file: bigger than what is copied in one go, so its bytes
+    // arrive in pieces. Sparse: the copy reads zeros.
+    QFile source(f.source + "/big.bin");
+    QVERIFY(source.open(QIODevice::WriteOnly));
+    QVERIFY(source.resize(32 * 1024 * 1024));
+    source.close();
+
+    // A stopped copy reports the same way and leaves no partial file behind.
+    Recorder stopped;
+    stopped.stopAfter = 5;
+    QVERIFY(!FileOps::copy({f.source + "/big.bin"}, f.target, answers, stopped, &error));
+    QCOMPARE(error, QString());
+    QVERIFY(!QFileInfo::exists(f.target + "/big.bin"));
+    QVERIFY(stopped.lastBytesDone > 0);
+    QVERIFY(stopped.lastBytesDone < qint64(32 * 1024 * 1024));
+    QCOMPARE(stopped.lastBytesTotal, qint64(32 * 1024 * 1024));
+
+    QVERIFY(FileOps::copy({f.source + "/big.bin"}, f.target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QVERIFY(progress.ticks > 1);
+    // The bytes: the total is the file's size, and what is done rises to it.
+    QCOMPARE(progress.firstBytesDone, 0);
+    QCOMPARE(progress.lastBytesDone, qint64(32 * 1024 * 1024));
+    QCOMPARE(progress.lastBytesTotal, qint64(32 * 1024 * 1024));
+    QVERIFY(progress.bytesNeverWentBack);
+    // The mixed count: the same size plus one unit for the file itself.
+    QCOMPARE(progress.lastDone, qint64(32 * 1024 * 1024) + 1);
+    QCOMPARE(progress.lastTotal, qint64(32 * 1024 * 1024) + 1);
 }
 
 void TestFileOps::sizes()

@@ -13,8 +13,7 @@
 #include "ops/FileOps.h"
 
 class Dialogs;
-class QProgressDialog;
-class QPushButton;
+class OperationsWindow;
 class QFutureWatcherBase;
 template <typename T> class QFutureWatcher;
 class QWidget;
@@ -26,6 +25,12 @@ class OperationRunner : public QObject {
     Q_OBJECT
 
 public:
+    // A job waiting in the queue, as the operations window lists it.
+    struct WaitingJob {
+        quint64 id;
+        QString title;
+    };
+
     // Called on the GUI thread when the work is over. `error` is empty when
     // all is done, and when the user stopped it.
     using Done = std::function<void(const QString &error)>;
@@ -41,6 +46,16 @@ public:
     void trash(const QStringList &paths, Done done = {});
     // Stops the running operation at its next progress report.
     void cancel();
+    // Drops a queued operation that has not started: it never runs, nothing
+    // of it is done, and its end is reported like a stopped job's (an empty
+    // error, `finished` once). Unknown ids are ignored.
+    void cancelQueued(quint64 id);
+    // The operations waiting behind the running one, oldest first.
+    QList<WaitingJob> waitingJobs() const;
+    // Shows the operations window, whether or not the running job has passed
+    // the show delay; this is what the Window menu item calls. Nothing to
+    // show when no job exists.
+    void showOperationsWindow();
     // Holds the running operation at its next progress report, and lets it go
     // on from there when it is released; `pauseAll` also starts every queued
     // operation held, and `resumeAll` releases the job and the queue.
@@ -55,6 +70,9 @@ signals:
     // An operation is over, whether it was stopped, failed or done: what it
     // touched may have changed.
     void finished();
+    // An operation has started running. The id is the one `waitingJobs` and
+    // `cancelQueued` speak of.
+    void jobStarted(quint64 id);
 
 private:
     struct Job {
@@ -63,6 +81,7 @@ private:
                            QString *error)>
                 work;
         Done done;
+        quint64 id = 0;  // assigned by enqueue; it never repeats
     };
 
     // The worker thread's report and question.
@@ -76,20 +95,28 @@ private:
     // Called on the worker thread at each report, before the cancel check:
     // waits there while the job is held. False when the hold ended in a stop.
     // `told` and `shown` are the calling Bridge's window flags.
-    bool holdIfHeld(qint64 done, qint64 total, const QString &current, bool &told, bool &shown);
+    bool holdIfHeld(qint64 done, qint64 total, qint64 bytesDone, qint64 bytesTotal,
+                    const QString &current, bool &told, bool &shown);
     // Releases the job (`all` also the queue) and wakes the worker. Called on
     // the GUI thread.
     void releaseHeld(bool all);
-    void showProgress(qint64 done, qint64 total, const QString &current);
-    void updateProgress(qint64 done, qint64 total, const QString &current);
+    // Makes the operations window the first time a queue needs one: parented
+    // to this runner's parent, shown, its buttons wired, its rows filled.
+    void createWindow();
+    // The running row's report, with the file name resolved for display.
+    void feedRunning(qint64 done, qint64 total, qint64 bytesDone, qint64 bytesTotal,
+                     const QString &current);
+    void showProgress(qint64 done, qint64 total, qint64 bytesDone, qint64 bytesTotal,
+                      const QString &current);
+    void updateProgress(qint64 done, qint64 total, qint64 bytesDone, qint64 bytesTotal,
+                        const QString &current);
 
     Dialogs &m_dialogs;
     QWidget *m_parentWidget;
     QList<Job> m_queue;
+    quint64 m_nextJobId = 1;
     QString m_title;
-    QProgressDialog *m_progress = nullptr;
-    QPushButton *m_pauseButton = nullptr;
-    QPushButton *m_pauseAllButton = nullptr;
+    OperationsWindow *m_window = nullptr;
     QFutureWatcher<QString> *m_watcher = nullptr;
 
     std::atomic<bool> m_cancelled{false};  // set by Stop and by the destructor
