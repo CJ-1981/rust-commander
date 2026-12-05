@@ -2,7 +2,7 @@
 id: SPEC-COLS-001
 title: "Column chooser: Created and Extension columns, names without extensions"
 version: "0.1.0"
-status: draft
+status: implemented
 created: 2026-12-05
 updated: 2026-12-05
 author: MoAI (orchestrator)
