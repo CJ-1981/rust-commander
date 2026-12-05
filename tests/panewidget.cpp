@@ -15,6 +15,7 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QSignalSpy>
+#include <QTabBar>
 #include <QTest>
 #include <QTreeView>
 #include <QTimer>
@@ -149,6 +150,17 @@ bool dropFromOutside(Fixture &f, const QStringList &paths, const QString &onto)
     return f.drop(mime, onto);
 }
 
+// Names the tab at `index` the way the user does: a double-click on the bar,
+// answered by the script.
+void nameTab(Fixture &f, int index, const QString &name)
+{
+    QTabBar *bar = f.pane.findChild<QTabBar *>();
+    QVERIFY(bar);
+    f.dialogs.textAnswer = name;
+    QTest::mouseDClick(bar, Qt::LeftButton, Qt::NoModifier, bar->tabRect(index).center());
+    f.dialogs.textAnswer = std::nullopt;
+}
+
 // The test process is its own clipboard: nothing of the test before is to remain.
 void clearClipboard()
 {
@@ -263,6 +275,15 @@ private slots:
     void escapeClearsACutButNotACopy();
     void aCutIsOverWhenItsPasteIsStopped();
 
+    // ---- workspaces: the tabs as a whole (SPEC-WORK-001) ----
+    void tabStatesReadPathsAndTitles();
+    void setTabStatesReplacesTheWholeTabSet();
+    void anApplyLeavesNoMarksBehind();
+
+    // ---- the tab's name survives a restart (SPEC-SESS-001) ----
+    void setTabTitleNamesAndUnnamesATab();
+
+// ---------------------------------------------------------------------------
     // ---- the text copies: Copy path and name, Copy name, Copy path ----
     void copyPathsPutsThePathsOfTheMarkedRowsOnTheClipboard();
     void theRowUnderTheCursorStandsInForTheMarks();
@@ -1312,6 +1333,118 @@ void TestPaneWidget::aCutIsOverWhenItsPasteIsStopped()
     QTest::qWait(200);
     QCOMPARE(f.operations.count(), before + 1);
     clearClipboard();
+}
+
+// ---------------------------------------------------------------------------
+// Workspaces: the tabs as a whole (SPEC-WORK-001).
+// ---------------------------------------------------------------------------
+
+void TestPaneWidget::tabStatesReadPathsAndTitles()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.pane.addTab(f.path("a/b"));
+    QVERIFY(f.settle());
+    nameTab(f, 1, QStringLiteral("Cellar"));
+
+    // The folder and the name of every tab, in bar order.
+    const QVector<PaneWidget::TabState> states = f.pane.tabStates();
+    QCOMPARE(states.size(), 2);
+    QCOMPARE(states.at(0).path, f.path("a"));
+    QCOMPARE(states.at(0).title, QString());
+    QCOMPARE(states.at(1).path, f.path("a/b"));
+    QCOMPARE(states.at(1).title, QStringLiteral("Cellar"));
+}
+
+void TestPaneWidget::setTabStatesReplacesTheWholeTabSet()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.pane.addTab(f.path("a/b"));
+    QVERIFY(f.settle());
+
+    // Three states replace the whole set; a folder that is gone still
+    // becomes a tab, and a named one shows its name.
+    const QString vanished = f.root.path() + "/gone";
+    QSignalSpy spy(&f.pane, &PaneWidget::stateChanged);
+    f.pane.setTabStates({{f.path("other"), QString()},
+                         {vanished, QString()},
+                         {f.path("a/b/c"), QStringLiteral("Deep")}});
+    QCOMPARE(f.pane.tabStates().size(), 3);
+    QCOMPARE(f.pane.tabStates().at(0).path, f.path("other"));
+    QCOMPARE(f.pane.tabStates().at(1).path, vanished);
+    QCOMPARE(f.pane.tabStates().at(2).path, f.path("a/b/c"));
+    QCOMPARE(f.pane.tabStates().at(2).title, QStringLiteral("Deep"));
+    // The first stored tab is the one shown.
+    QCOMPARE(f.pane.directory(), f.path("other"));
+    QTabBar *bar = f.pane.findChild<QTabBar *>();
+    QVERIFY(bar);
+    QCOMPARE(bar->currentIndex(), 0);
+    QCOMPARE(bar->tabText(2), QStringLiteral("Deep"));
+    // One apply speaks as one navigation does, no more: three emissions are
+    // what one apply produced here (recorded at M1) — the cursor given up in
+    // loadTab, the updateStatus of loadTab itself, and the explicit one. A
+    // per-tab reload shows as a multiple of that.
+    QCOMPARE(spy.count(), 3);
+
+    // Down to a single state ...
+    f.pane.setTabStates({{f.path("a"), QString()}});
+    QCOMPARE(f.pane.tabStates().size(), 1);
+    QCOMPARE(f.pane.tabStates().at(0).path, f.path("a"));
+    // ... and an empty list is refused: the pane keeps its two tabs.
+    f.pane.setTabStates({{f.path("a"), QString()}, {f.path("other"), QString()}});
+    QCOMPARE(f.pane.tabStates().size(), 2);
+    f.pane.setTabStates({});
+    QCOMPARE(f.pane.tabStates().size(), 2);
+    QCOMPARE(f.pane.tabStates().at(0).path, f.path("a"));
+    QCOMPARE(f.pane.tabStates().at(1).path, f.path("other"));
+}
+
+void TestPaneWidget::anApplyLeavesNoMarksBehind()
+{
+    // An apply leaves every folder the pane showed, as navigating away
+    // leaves one: coming back, nothing is marked until it is marked again.
+    Fixture f;
+    QVERIFY(f.ready);
+    QTest::keyClick(f.pane.files(), Qt::Key_Space);  // marks the first row
+    QCOMPARE(f.pane.selectedPaths().size(), 1);
+    // The pane gains a tab, which keeps the marks of the folder it left —
+    // the state a user leaves behind.
+    f.pane.addTab(f.path("other"));
+    QVERIFY(f.settle());
+
+    f.pane.setTabStates({{f.path("a"), QString()}});
+    QVERIFY(f.settle());
+    QCOMPARE(f.pane.directory(), f.path("a"));
+    QCOMPARE(f.pane.selectedPaths(), QStringList());
+}
+
+void TestPaneWidget::setTabTitleNamesAndUnnamesATab()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.pane.addTab(f.path("a/b"));
+    QVERIFY(f.settle());
+    QTabBar *bar = f.pane.findChild<QTabBar *>();
+    QVERIFY(bar);
+
+    // Naming: the bar's text and the stored title carry the name.
+    f.pane.setTabTitle(1, QStringLiteral("Cellar"));
+    QCOMPARE(bar->tabText(1), QStringLiteral("Cellar"));
+    QCOMPARE(f.pane.tabStates().at(1).title, QStringLiteral("Cellar"));
+
+    // Un-naming: the folder's own name is shown again, the title stays empty.
+    f.pane.setTabTitle(1, QString());
+    QCOMPARE(bar->tabText(1), QStringLiteral("b"));
+    QCOMPARE(f.pane.tabStates().at(1).title, QString());
+
+    // Outside the bar: nothing changes, silently.
+    f.pane.setTabTitle(-1, QStringLiteral("x"));
+    f.pane.setTabTitle(99, QStringLiteral("x"));
+    QCOMPARE(f.pane.tabStates().size(), 2);
+    QCOMPARE(f.pane.tabStates().at(0).title, QString());
+    QCOMPARE(f.pane.tabStates().at(1).title, QString());
+
 }
 
 // ---------------------------------------------------------------------------

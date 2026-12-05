@@ -120,10 +120,11 @@ The File menu gathers the tools. Each works on the folder shown and the selectio
 - A theme from the View → Theme menu: the light and the dark of the system, or a famous scheme of its own — Solarized Light, Solarized Dark, Monokai, Gruvbox Dark, Dracula, Nord and One Dark. *Like the system* follows the system when it changes; an explicit choice takes the window frame — the title bar — with it. The same menu hangs off the theme button in each pane's tool bar.
 - The size of the text: `Ctrl+wheel` over the app zooms in and out, View has *Bigger text* (`Ctrl+Alt+=`), *Smaller text* (`Ctrl+Alt+-`) and *Normal size*, and the choice is remembered.
 - Favorites (Go → Favorites; `Ctrl+D` adds the folder shown) and the volumes of the computer (Go → Volumes).
+- Workspaces (Go → Workspaces): *Save tabs as workspace…* stores the tabs of both panes — each folder and the name you gave its tab — under a name. The submenu then lists the saved workspaces; picking one brings both panes back in one step, and *Remove workspace* takes one off the list. A workspace holds the tabs only: not which tab is active, not the filter, not the divider.
 - A terminal in the folder shown: `Ctrl+Alt+T` or the *Terminal* button. On Windows it starts Windows Terminal when that is installed, and Command Prompt otherwise.
 - A command line in the bottom row (`Ctrl+K` brings the cursor there): `cd` goes to a folder, `view` and `edit` open the viewer and the editor, a path that is there is opened or entered, and anything else starts as a program with the rest as its arguments. `~` and relative paths are understood, names complete while typing, the arrow keys walk what was run, and `Esc` gives the keyboard back to the files.
 - The function keys as buttons along the bottom of the window, for anyone who would rather click: `F3` View, `F4` Edit, `F5` Copy, `F6` Move, `F7` New folder, `Shift+F6` Rename, `F8` Delete and `Shift+F8` Delete for good.
-- The window size and position, the divider, the theme, the favorites and the tabs are remembered between starts.
+- The window size and position, the divider, the theme, the favorites, the tabs and their names, and the workspaces are remembered between starts. A tab you named keeps its name after a restart.
 
 ## Keyboard reference
 

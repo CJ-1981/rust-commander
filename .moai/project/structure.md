@@ -180,7 +180,9 @@ Everything else — rename, make folder/file, `Shell::*`, settings — is quick 
 | `cmdline/history` | string list | `commandHistory()` / `setCommandHistory()` |
 | `updates/checkOnStart` | bool (true) | `updatesAtStart()` / `setUpdatesAtStart()` (read only to set the Help-menu toggle's check mark; no startup check runs) |
 | `panes/<n>/tabs` | string list | `tabPaths(pane)` / `setTabPaths()` |
+| `panes/<n>/tabNames` | string list, one name per entry of `panes/<n>/tabs` (empty: the folder's name) | `tabNames(pane)` / `setTabNames()` |
 | `bookmarks/items` | array of `name` / `path` | `bookmarks()` / `setBookmarks()` |
+| `workspaces/items` | array of `name`, `left/count`, `left/<j>/path`, `left/<j>/title`, and the same under `right/` | `workspaces()` / `setWorkspaces()` |
 | `layout/window` | byte array (geometry) | `saveLayout()` / `restoreLayout()` |
 | `layout/divider` | byte array (splitter state) | `saveLayout()` / `restoreLayout()` |
 

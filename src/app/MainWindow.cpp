@@ -70,6 +70,40 @@ QStringList startFolders(int pane)
     return paths;
 }
 
+// What a pane's tabs are and what a workspace stores: the same folder and
+// name, in the two types' own words.
+QVector<Settings::WorkspaceTab> workspaceTabsOf(const QVector<PaneWidget::TabState> &states)
+{
+    QVector<Settings::WorkspaceTab> tabs;
+    tabs.reserve(states.size());
+    for (const PaneWidget::TabState &state : states) {
+        tabs.append(Settings::WorkspaceTab {state.path, state.title});
+    }
+    return tabs;
+}
+
+QVector<PaneWidget::TabState> tabStatesOf(const QVector<Settings::WorkspaceTab> &tabs)
+{
+    QVector<PaneWidget::TabState> states;
+    states.reserve(tabs.size());
+    for (const Settings::WorkspaceTab &tab : tabs) {
+        states.append(PaneWidget::TabState {tab.path, tab.title});
+    }
+    return states;
+}
+
+// The names a pane's tabs carry, in bar order: what the restart saves beside
+// the folder paths.
+QStringList tabNamesOf(const QVector<PaneWidget::TabState> &states)
+{
+    QStringList names;
+    names.reserve(states.size());
+    for (const PaneWidget::TabState &state : states) {
+        names.append(state.title);
+    }
+    return names;
+}
+
 QKeySequence key(const char *keys)
 {
     return QKeySequence(QLatin1String(keys));
@@ -123,11 +157,25 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
         m_right->refresh();
     });
 
+    // The tabs come back where they were, names included; the last tab added
+    // is the one shown, as at every start.
+    const QStringList leftNames = Settings::tabNames(0);
+    const QStringList rightNames = Settings::tabNames(1);
+    int index = 0;
     for (const QString &path : startFolders(0)) {
         m_left->addTab(path);
+        if (index < leftNames.size()) {
+            m_left->setTabTitle(index, leftNames.at(index));
+        }
+        ++index;
     }
+    index = 0;
     for (const QString &path : startFolders(1)) {
         m_right->addTab(path);
+        if (index < rightNames.size()) {
+            m_right->setTabTitle(index, rightNames.at(index));
+        }
+        ++index;
     }
     const QByteArray divider = Settings::restoreLayout(this);
     if (!divider.isEmpty()) {
@@ -366,6 +414,9 @@ void MainWindow::createActions()
         updated.append(added);
         Settings::setBookmarks(updated);
     });
+    make(&a.saveWorkspace, "folder-plus", tr("Save tabs as workspace…"), {}, [this] {
+        saveWorkspace();
+    });
     m_biggerText = new QAction(tr("&Bigger text"), this);
     Icons::setIcon(m_biggerText, "a-arrow-up");
     m_biggerText->setShortcut(key("Ctrl+Alt+="));
@@ -529,6 +580,9 @@ void MainWindow::createMenus()
     connect(m_volumes, &QMenu::aboutToShow, this, &MainWindow::fillVolumes);
     m_favorites = go->addMenu(tr("F&avorites"));
     connect(m_favorites, &QMenu::aboutToShow, this, &MainWindow::fillFavorites);
+    m_workspaces = go->addMenu(tr("&Workspaces"));
+    Icons::setIcon(m_workspaces->menuAction(), "folder-input");
+    connect(m_workspaces, &QMenu::aboutToShow, this, &MainWindow::fillWorkspaces);
     go->addAction(a.hotlist);
 
     QMenu *view = menuBar()->addMenu(tr("&View"));
@@ -835,6 +889,100 @@ void MainWindow::removeFavorite(const QString &path)
     Settings::setBookmarks(kept);
 }
 
+// The list is read and rebuilt on every open, as the favorites are: the save
+// first, "(nothing yet)" while none is stored, otherwise a separator, an
+// entry per workspace and a Remove workspace submenu with the same names.
+void MainWindow::fillWorkspaces()
+{
+    m_workspaces->clear();
+    // clear() keeps the Remove submenu of the fill before alive (its menu
+    // action is the submenu's own): it is deleted here, so that refilling
+    // does not pile up hidden menus.
+    const QList<QMenu *> staleSubmenus = m_workspaces->findChildren<QMenu *>();
+    for (QMenu *stale : staleSubmenus) {
+        delete stale;
+    }
+    m_workspaces->addAction(m_actions.saveWorkspace);
+    const QVector<Settings::Workspace> workspaces = Settings::workspaces();
+    if (workspaces.isEmpty()) {
+        QAction *none = m_workspaces->addAction(tr("(nothing yet)"));
+        none->setEnabled(false);
+        return;
+    }
+    m_workspaces->addSeparator();
+    for (const Settings::Workspace &workspace : workspaces) {
+        const QString name = workspace.name;
+        QAction *open = m_workspaces->addAction(name);
+        // Where the workspace goes: the first folder of each pane.
+        open->setToolTip(workspace.left.value(0).path + "\n" + workspace.right.value(0).path);
+        connect(open, &QAction::triggered, this, [this, name] { applyWorkspace(name); });
+    }
+    QMenu *remove = m_workspaces->addMenu(tr("Remove workspace"));
+    for (const Settings::Workspace &workspace : workspaces) {
+        const QString name = workspace.name;
+        QAction *gone = remove->addAction(name);
+        connect(gone, &QAction::triggered, this, [this, name] { removeWorkspace(name); });
+    }
+}
+
+void MainWindow::saveWorkspace()
+{
+    const std::optional<QString> name =
+            m_dialogs->askText(tr("Name the workspace"), tr("Name of the workspace:"));
+    // An empty answer, blank spaces or a cancel: nothing is stored.
+    if (!name || name->trimmed().isEmpty()) {
+        return;
+    }
+    const QString workspaceName = name->trimmed();
+    Settings::Workspace saved;
+    saved.name = workspaceName;
+    saved.left = workspaceTabsOf(m_left->tabStates());
+    saved.right = workspaceTabsOf(m_right->tabStates());
+    QVector<Settings::Workspace> workspaces = Settings::workspaces();
+    // A name that is saved already: asked, and replaced where it stands, so
+    // the list keeps the user's save order.
+    for (int i = 0; i < workspaces.size(); ++i) {
+        if (workspaces[i].name == workspaceName) {
+            const Dialogs::Answer overwrite =
+                    m_dialogs->ask(tr("Save workspace"),
+                                   tr("There is a workspace named %1 already. Overwrite it?")
+                                           .arg(workspaceName));
+            if (overwrite != Dialogs::Answer::Yes) {
+                return;
+            }
+            workspaces[i] = saved;
+            Settings::setWorkspaces(workspaces);
+            return;
+        }
+    }
+    workspaces.append(saved);
+    Settings::setWorkspaces(workspaces);
+}
+
+void MainWindow::applyWorkspace(const QString &name)
+{
+    // Both panes go back in one step, without questions, as a hotlist entry
+    // does. A folder that is gone shows as a restart shows it: a quiet tab.
+    for (const Settings::Workspace &workspace : Settings::workspaces()) {
+        if (workspace.name == name) {
+            m_left->setTabStates(tabStatesOf(workspace.left));
+            m_right->setTabStates(tabStatesOf(workspace.right));
+            return;
+        }
+    }
+}
+
+void MainWindow::removeWorkspace(const QString &name)
+{
+    QVector<Settings::Workspace> kept;
+    for (const Settings::Workspace &workspace : Settings::workspaces()) {
+        if (workspace.name != name) {
+            kept.append(workspace);
+        }
+    }
+    Settings::setWorkspaces(kept);
+}
+
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == m_splitter->handle(1)) {
@@ -931,6 +1079,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
     Settings::setTabPaths(0, m_left->tabPaths());
     Settings::setTabPaths(1, m_right->tabPaths());
+    Settings::setTabNames(0, tabNamesOf(m_left->tabStates()));
+    Settings::setTabNames(1, tabNamesOf(m_right->tabStates()));
     Settings::saveLayout(this, m_splitter->saveState());
     event->accept();
 }
