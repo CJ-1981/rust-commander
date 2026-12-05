@@ -51,9 +51,14 @@ public:
         return answer;
     }
     void tell(const QString &title, const QString &text) override { told.append(title + ": " + text); }
-    FileOps::Existing askOverwrite(const QString &target) override
+    FileOps::Answer askOverwrite(const QString &target) override
     {
         targets.append(target);
+        return {FileOps::Existing::Cancel};
+    }
+    FileOps::Existing askMerge(const QString &folder) override
+    {
+        mergeTargets.append(folder);
         return FileOps::Existing::Cancel;
     }
 
@@ -64,6 +69,7 @@ public:
     QStringList questions;
     QStringList told;
     QStringList targets;
+    QStringList mergeTargets;
     int textsAsked = 0;
 };
 

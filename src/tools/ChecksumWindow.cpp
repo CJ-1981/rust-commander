@@ -1215,8 +1215,9 @@ bool ChecksumWindow::saveChecksumFile(const QString &path)
     }
 
     if (QFileInfo::exists(path)) {
-        const FileOps::Existing answer = m_dialogs.askOverwrite(path);
-        if (answer != FileOps::Existing::Overwrite && answer != FileOps::Existing::OverwriteAll) {
+        const FileOps::Answer answer = m_dialogs.askOverwrite(path);
+        if (answer.choice != FileOps::Existing::Overwrite
+            && answer.choice != FileOps::Existing::OverwriteAll) {
             return false;
         }
     }
