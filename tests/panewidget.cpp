@@ -274,6 +274,9 @@ private slots:
     void setTabStatesReplacesTheWholeTabSet();
     void anApplyLeavesNoMarksBehind();
 
+    // ---- the tab's name survives a restart (SPEC-SESS-001) ----
+    void setTabTitleNamesAndUnnamesATab();
+
 private:
     QTemporaryDir m_settings;
 };
@@ -1402,6 +1405,33 @@ void TestPaneWidget::anApplyLeavesNoMarksBehind()
     QVERIFY(f.settle());
     QCOMPARE(f.pane.directory(), f.path("a"));
     QCOMPARE(f.pane.selectedPaths(), QStringList());
+}
+
+void TestPaneWidget::setTabTitleNamesAndUnnamesATab()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.pane.addTab(f.path("a/b"));
+    QVERIFY(f.settle());
+    QTabBar *bar = f.pane.findChild<QTabBar *>();
+    QVERIFY(bar);
+
+    // Naming: the bar's text and the stored title carry the name.
+    f.pane.setTabTitle(1, QStringLiteral("Cellar"));
+    QCOMPARE(bar->tabText(1), QStringLiteral("Cellar"));
+    QCOMPARE(f.pane.tabStates().at(1).title, QStringLiteral("Cellar"));
+
+    // Un-naming: the folder's own name is shown again, the title stays empty.
+    f.pane.setTabTitle(1, QString());
+    QCOMPARE(bar->tabText(1), QStringLiteral("b"));
+    QCOMPARE(f.pane.tabStates().at(1).title, QString());
+
+    // Outside the bar: nothing changes, silently.
+    f.pane.setTabTitle(-1, QStringLiteral("x"));
+    f.pane.setTabTitle(99, QStringLiteral("x"));
+    QCOMPARE(f.pane.tabStates().size(), 2);
+    QCOMPARE(f.pane.tabStates().at(0).title, QString());
+    QCOMPARE(f.pane.tabStates().at(1).title, QString());
 }
 
 QTEST_MAIN(TestPaneWidget)

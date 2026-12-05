@@ -793,7 +793,18 @@ void PaneWidget::renameTab(int index)
     if (!title) {
         return;
     }
-    m_tabList[index].title = title->trimmed();
+    setTabTitle(index, title->trimmed());
+}
+
+// @MX:NOTE: [SPEC-SESS-001] the non-asking setter: renameTab asks through the Dialogs seam, this one only
+// sets, because the restart restore must stay silent; renameTab delegates its tail here so the store and
+// display of a name is one site. The title is stored as given — the caller trims.
+void PaneWidget::setTabTitle(int index, const QString &title)
+{
+    if (index < 0 || index >= m_tabList.size()) {
+        return;
+    }
+    m_tabList[index].title = title;
     m_tabs->setTabText(index, tabTitle(index));
     emit stateChanged();
 }

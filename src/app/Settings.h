@@ -63,6 +63,10 @@ public:
     // The folders open in each pane's tabs, left to right.
     static QStringList tabPaths(int pane);
     static void setTabPaths(int pane, const QStringList &paths);
+    // The names of each pane's tabs, in the same order as tabPaths();
+    // a store from before they were kept reads as all empty.
+    static QStringList tabNames(int pane);
+    static void setTabNames(int pane, const QStringList &names);
 
     static QVector<Bookmark> bookmarks();
     static void setBookmarks(const QVector<Bookmark> &bookmarks);

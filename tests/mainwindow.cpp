@@ -186,6 +186,9 @@ private slots:
     void theUpdaterKnowsNewerVersions();
     void favoritesCanBeAddedAndRemoved();
     void tabsAndDividerAreSavedOnClosing();
+    // ---- tab names survive a restart (SPEC-SESS-001) ----
+    void anOldSettingsFileRestoresUnnamedAndAMismatchZipsByIndex();
+    void aTabNameRoundTripsThroughTheDiskFile();
     void f3AndF4OpenTheViewer();
 
     // ---- added by the reviewer; each asserts what a user would expect ----
@@ -622,13 +625,16 @@ void TestMainWindow::tabsAndDividerAreSavedOnClosing()
     Fixture f;
     QVERIFY(f.ready);
     f.left()->addTab(f.b);
+    nameTab(f.left(), f.dialogs, 1, QStringLiteral("Sub"));
     f.window->splitter()->setSizes({300, 800});
     const QList<int> sizes = f.window->splitter()->sizes();
     const int width = f.window->splitter()->width();
     f.window->close();
 
     QCOMPARE(Settings::tabPaths(0), QStringList({f.a, f.b}));
+    QCOMPARE(Settings::tabNames(0), QStringList({QString(), QStringLiteral("Sub")}));
     QCOMPARE(Settings::tabPaths(1), QStringList({f.b}));
+    QCOMPARE(Settings::tabNames(1), QStringList({QString()}));
 
     // The divider is where it was left.
     QMainWindow probe;
@@ -651,6 +657,87 @@ void TestMainWindow::tabsAndDividerAreSavedOnClosing()
     QCOMPARE(next.leftPane()->tabPaths(), QStringList({f.a, f.b}));
     QCOMPARE(next.leftPane()->directory(), f.b);
     QCOMPARE(next.rightPane()->directory(), f.b);
+    // The names are back, and the unnamed tab shows its folder's name.
+    QTabBar *bar = next.leftPane()->findChild<QTabBar *>();
+    QVERIFY(bar);
+    QCOMPARE(bar->tabText(0), QStringLiteral("a"));
+    QCOMPARE(bar->tabText(1), QStringLiteral("Sub"));
+}
+
+void TestMainWindow::anOldSettingsFileRestoresUnnamedAndAMismatchZipsByIndex()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    // A store in the pre-SPEC shape: the paths, and no names key anywhere.
+    Settings::setTabPaths(0, {f.a, f.b});
+    Settings::setTabPaths(1, {f.b});
+    {
+        MainWindow next(nullptr, &f.dialogs);
+        next.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&next));
+        QTabBar *left = next.leftPane()->findChild<QTabBar *>();
+        QVERIFY(left);
+        QCOMPARE(left->tabText(0), QStringLiteral("a"));
+        QCOMPARE(left->tabText(1), QStringLiteral("b"));
+        QTabBar *right = next.rightPane()->findChild<QTabBar *>();
+        QVERIFY(right);
+        QCOMPARE(right->tabText(0), QStringLiteral("b"));
+        QCOMPARE(next.leftPane()->tabStates().at(0).title, QString());
+        QCOMPARE(next.leftPane()->tabStates().at(1).title, QString());
+        QCOMPARE(next.rightPane()->tabStates().at(0).title, QString());
+    }
+
+    // More names than paths: the extra name is ignored.
+    Settings::setTabNames(0, {QStringLiteral("X"), QStringLiteral("Y"), QStringLiteral("Z")});
+    {
+        MainWindow next(nullptr, &f.dialogs);
+        next.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&next));
+        QTabBar *left = next.leftPane()->findChild<QTabBar *>();
+        QVERIFY(left);
+        QCOMPARE(left->tabText(0), QStringLiteral("X"));
+        QCOMPARE(left->tabText(1), QStringLiteral("Y"));
+        QCOMPARE(next.leftPane()->tabStates().at(0).title, QStringLiteral("X"));
+        QCOMPARE(next.leftPane()->tabStates().at(1).title, QStringLiteral("Y"));
+    }
+
+    // Fewer names than paths: the rest stay unnamed.
+    Settings::setTabNames(0, {QStringLiteral("X")});
+    {
+        MainWindow next(nullptr, &f.dialogs);
+        next.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&next));
+        QTabBar *left = next.leftPane()->findChild<QTabBar *>();
+        QVERIFY(left);
+        QCOMPARE(left->tabText(0), QStringLiteral("X"));
+        QCOMPARE(left->tabText(1), QStringLiteral("b"));
+        QCOMPARE(next.leftPane()->tabStates().at(0).title, QStringLiteral("X"));
+        QCOMPARE(next.leftPane()->tabStates().at(1).title, QString());
+    }
+}
+
+void TestMainWindow::aTabNameRoundTripsThroughTheDiskFile()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.left()->addTab(f.b);
+    nameTab(f.left(), f.dialogs, 1, QStringLiteral("a, b = c"));
+    f.window->close();
+
+    // The proof is against the file on disk, not the process's cached object.
+    Settings::values().sync();
+    QSettings onDisk(Settings::values().fileName(), QSettings::IniFormat);
+    QCOMPARE(onDisk.value("panes/0/tabNames").toStringList(),
+             QStringList({QString(), QStringLiteral("a, b = c")}));
+
+    // A fresh window shows the name exactly.
+    MainWindow next(nullptr, &f.dialogs);
+    next.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&next));
+    QTabBar *bar = next.leftPane()->findChild<QTabBar *>();
+    QVERIFY(bar);
+    QCOMPARE(bar->tabText(1), QStringLiteral("a, b = c"));
 }
 
 void TestMainWindow::f3AndF4OpenTheViewer()

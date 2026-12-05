@@ -114,6 +114,7 @@ public:
     // Replaces the whole tab set in one step: the bar is rebuilt, the new
     // first tab is shown, and the folder is loaded once in all.
     void setTabStates(const QVector<TabState> &tabs);
+    void setTabTitle(int index, const QString &title);
 
     // Going places
     // A folder; a file is selected in its folder.

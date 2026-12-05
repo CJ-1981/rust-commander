@@ -131,6 +131,21 @@ void Settings::setTabPaths(int pane, const QStringList &paths)
     values().setValue(QString("panes/%1/tabs").arg(pane), paths);
 }
 
+// @MX:ANCHOR: [SPEC-SESS-001] the panes/<n>/tabNames layout written here is the SSOT of the restart state's
+// names: a plain QStringList beside panes/<n>/tabs, index for index, written at quit together with the paths.
+// A missing key is the store of the version before names were kept and reads as all empty; the reader zips,
+// so names past the paths' end are ignored and paths past the names' end stay unnamed. TABS-001 grows the
+// restart state on this layout the same way it grows workspaces/items.
+QStringList Settings::tabNames(int pane)
+{
+    return values().value(QString("panes/%1/tabNames").arg(pane)).toStringList();
+}
+
+void Settings::setTabNames(int pane, const QStringList &names)
+{
+    values().setValue(QString("panes/%1/tabNames").arg(pane), names);
+}
+
 QVector<Settings::Bookmark> Settings::bookmarks()
 {
     QSettings &s = values();

@@ -92,6 +92,18 @@ QVector<PaneWidget::TabState> tabStatesOf(const QVector<Settings::WorkspaceTab> 
     return states;
 }
 
+// The names a pane's tabs carry, in bar order: what the restart saves beside
+// the folder paths.
+QStringList tabNamesOf(const QVector<PaneWidget::TabState> &states)
+{
+    QStringList names;
+    names.reserve(states.size());
+    for (const PaneWidget::TabState &state : states) {
+        names.append(state.title);
+    }
+    return names;
+}
+
 QKeySequence key(const char *keys)
 {
     return QKeySequence(QLatin1String(keys));
@@ -145,11 +157,25 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
         m_right->refresh();
     });
 
+    // The tabs come back where they were, names included; the last tab added
+    // is the one shown, as at every start.
+    const QStringList leftNames = Settings::tabNames(0);
+    const QStringList rightNames = Settings::tabNames(1);
+    int index = 0;
     for (const QString &path : startFolders(0)) {
         m_left->addTab(path);
+        if (index < leftNames.size()) {
+            m_left->setTabTitle(index, leftNames.at(index));
+        }
+        ++index;
     }
+    index = 0;
     for (const QString &path : startFolders(1)) {
         m_right->addTab(path);
+        if (index < rightNames.size()) {
+            m_right->setTabTitle(index, rightNames.at(index));
+        }
+        ++index;
     }
     const QByteArray divider = Settings::restoreLayout(this);
     if (!divider.isEmpty()) {
@@ -1028,6 +1054,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
     Settings::setTabPaths(0, m_left->tabPaths());
     Settings::setTabPaths(1, m_right->tabPaths());
+    Settings::setTabNames(0, tabNamesOf(m_left->tabStates()));
+    Settings::setTabNames(1, tabNamesOf(m_right->tabStates()));
     Settings::saveLayout(this, m_splitter->saveState());
     event->accept();
 }
