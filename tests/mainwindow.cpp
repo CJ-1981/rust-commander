@@ -44,6 +44,7 @@
 #include "ops/Thumbnails.h"
 #include "panels/PaneWidget.h"
 #include "viewer/ImageViewerWindow.h"
+#include "viewer/PreviewPane.h"
 #include "viewer/ViewerWindow.h"
 
 namespace {
@@ -206,6 +207,8 @@ class TestMainWindow : public QObject {
 private slots:
     void initTestCase();
     void init();
+    void quickPreviewTogglesAndFollowsCursor();
+    void quickPreviewStateIsStored();
     void showsTwoPanesWithTheSavedFolders();
     void tabGoesToTheOtherPaneButNotFromAField();
     void shortcutsActOnTheActivePane();
@@ -518,7 +521,7 @@ void TestMainWindow::panesCanBeSwappedAndTheDividerReset()
     // A double-click on the divider: both the same.
     QTest::mouseDClick(splitter->handle(1), Qt::LeftButton);
     const QList<int> sizes = splitter->sizes();
-    QCOMPARE(sizes.size(), 2);
+    QCOMPARE(sizes.size(), 3);
     QVERIFY2(qAbs(sizes.at(0) - sizes.at(1)) <= 1,
              qPrintable(QStringLiteral("%1 px and %2 px").arg(sizes.at(0)).arg(sizes.at(1))));
 }
@@ -2706,6 +2709,39 @@ void TestMainWindow::ctrlShift1TurnsTheThumbnailsOfTheActivePane()
     QVERIFY(!f.left()->showsThumbnails());
     QVERIFY(!f.window->actions().thumbnails->isChecked());
     QVERIFY(!f.window->actions().tiles->isEnabled());
+}
+
+void TestMainWindow::quickPreviewTogglesAndFollowsCursor()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    QVERIFY(f.window->previewPane());
+    QVERIFY(!f.window->previewPane()->isVisible());
+
+    f.window->actions().quickPreview->trigger();
+    QVERIFY(f.window->previewPane()->isVisible());
+
+    f.click(f.left(), "one.txt");
+    QTRY_COMPARE_WITH_TIMEOUT(f.window->previewPane()->currentPage(), PreviewPane::TextPage, 3000);
+    QCOMPARE(f.window->previewPane()->path(), f.a + "/one.txt");
+
+    f.window->actions().quickPreview->trigger();
+    QVERIFY(!f.window->previewPane()->isVisible());
+}
+
+void TestMainWindow::quickPreviewStateIsStored()
+{
+    {
+        Fixture f;
+        QVERIFY(f.ready);
+        f.window->actions().quickPreview->trigger();
+        QVERIFY(Settings::quickPreview());
+    }
+
+    MainWindow next;
+    QVERIFY(Settings::quickPreview());
+    QVERIFY(next.actions().quickPreview->isChecked());
+    QVERIFY(!next.previewPane()->isHidden());
 }
 
 QTEST_MAIN(TestMainWindow)

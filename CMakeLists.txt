@@ -67,6 +67,8 @@ add_library(app_core STATIC
     src/ops/UndoJournal.h
     src/viewer/Highlighter.cpp
     src/viewer/Highlighter.h
+    src/viewer/PreviewPane.cpp
+    src/viewer/PreviewPane.h
     src/viewer/ImageViewerWindow.cpp
     src/viewer/ImageViewerWindow.h
     src/viewer/ViewerWindow.cpp
@@ -154,7 +156,7 @@ include(CTest)
 set(CTEST_TEST_TIMEOUT 60)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    set(APP_TESTS filemodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer
+    set(APP_TESTS filemodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer previewpane
                   multirename duplicates checksum clipboard filesearch compare dialogs commandline
                   operationswindow thumbnails imageviewer undojournal)
     foreach(test IN LISTS APP_TESTS)

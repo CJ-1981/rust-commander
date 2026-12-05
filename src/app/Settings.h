@@ -104,4 +104,7 @@ public:
     static void saveLayout(QMainWindow *window, const QByteArray &splitterState);
     // Restores the window; returns the saved divider state, or an empty array.
     static QByteArray restoreLayout(QMainWindow *window);
+
+    static bool quickPreview();
+    static void setQuickPreview(bool show);
 };
