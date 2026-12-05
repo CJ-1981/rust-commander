@@ -2,7 +2,7 @@
 id: SPEC-COLS-001
 title: "Column chooser: Created and Extension columns, names without extensions"
 version: "0.1.0"
-status: in-progress
+status: implemented
 created: 2026-12-05
 updated: 2026-12-05
 author: MoAI (orchestrator)
@@ -25,6 +25,7 @@ depends_on: [SPEC-THUMB-001]
 | 2026-12-05 | MoAI (orchestrator) | Plan audit iteration 1 PASS at 1.0 (Tier S threshold 0.75): two optional notes applied (the pronoun subject of REQ-COLS-003 and REQ-COLS-006, two citation line numbers); owner approved the plan and kept Tier S |
 | 2026-12-05 | MoAI (orchestrator) | Run-gate plan audit iteration 2 FAIL on one blocking defect (the stale `test_mainwindow` count) plus citation drift from the SPEC-WORK-001 / SPEC-SESS-001 merge: §B citations re-read against `main` at `46cf3fd` and corrected, no requirement wording changed; the frontmatter status wrongly flipped to implemented by the roadmap-hygiene commit restored to draft (nothing of this SPEC is on `main`) |
 | 2026-12-05 | MoAI (manager-develop) | Run phase taken on: draft → in-progress; the run works in the worktree `rust-commander-spec-cols-001` (branch `WT-cols-columns`, at `89d5be4`), the SPEC documents stay here on `main` |
+| 2026-12-05 | MoAI (manager-docs) | Sync phase: in-progress → implemented; README and the project documents in the worktree brought up to date with the column chooser, sync evidence in progress.md §E.4; the roadmap row is the orchestrator's |
 
 ## §A Overview
 
