@@ -213,6 +213,23 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     } else {
         m_splitter->setSizes({1, 1});
     }
+    // Each pane's column choice comes back beside its tabs; a pane that
+    // never chose anything reads as today's four, extensions shown.
+    m_left->files()->setColumnsShown(Settings::columns(0));
+    m_left->files()->setHideExtensions(Settings::extensionsHidden(0));
+    m_right->files()->setColumnsShown(Settings::columns(1));
+    m_right->files()->setHideExtensions(Settings::extensionsHidden(1));
+    // What comes back here is not a change the user made, so the saving of a
+    // choice starts only now, once every pane has its own back: a change is
+    // a deliberate act, and is written the moment it is made, for the pane
+    // that made it.
+    for (PaneWidget *pane : {m_left, m_right}) {
+        connect(pane->files(), &FileView::columnsChanged, this, [this, pane] {
+            const int index = pane == m_left ? 0 : 1;
+            Settings::setColumns(index, pane->files()->columnsShown());
+            Settings::setExtensionsHidden(index, pane->files()->hideExtensions());
+        });
+    }
     // The keys go to the file list, not to a button.
     m_left->setFocusToFiles();
     setActivePane(m_left);

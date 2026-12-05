@@ -1,5 +1,7 @@
 #include "Settings.h"
 
+#include "panels/FileModel.h"
+
 #include <QDir>
 #include <QMainWindow>
 
@@ -144,6 +146,42 @@ QStringList Settings::tabNames(int pane)
 void Settings::setTabNames(int pane, const QStringList &names)
 {
     values().setValue(QString("panes/%1/tabNames").arg(pane), names);
+}
+
+QStringList Settings::columns(int pane)
+{
+    const QStringList stored =
+            values().value(QString("panes/%1/columns").arg(pane)).toStringList();
+    const QStringList defaults = fileColumnIds().mid(0, 4);  // today's four, in today's order
+    if (stored.isEmpty()) {
+        return defaults;  // the store of a version before the choice was kept
+    }
+    QStringList chosen;
+    for (const QString &id : stored) {
+        if (fileColumnFromId(id) >= 0 && !chosen.contains(id)) {
+            chosen.append(id);
+        }
+    }
+    // The Name column cannot be hidden by anybody, and always keeps the
+    // first place, whatever the stored list said about its position.
+    chosen.removeAll(defaults.first());
+    chosen.prepend(defaults.first());
+    return chosen;
+}
+
+void Settings::setColumns(int pane, const QStringList &ids)
+{
+    values().setValue(QString("panes/%1/columns").arg(pane), ids);
+}
+
+bool Settings::extensionsHidden(int pane)
+{
+    return values().value(QString("panes/%1/hideExtensions").arg(pane), false).toBool();
+}
+
+void Settings::setExtensionsHidden(int pane, bool hide)
+{
+    values().setValue(QString("panes/%1/hideExtensions").arg(pane), hide);
 }
 
 // The ticks sit beside the names in the same index-for-index list form: an

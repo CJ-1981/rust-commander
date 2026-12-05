@@ -10,6 +10,7 @@
 
 class FileProxyModel;
 class QLabel;
+class QMenu;
 class QContextMenuEvent;
 class QDragEnterEvent;
 class QDragLeaveEvent;
@@ -40,6 +41,17 @@ public:
 
     void setFileModel(FileProxyModel *model);
     FileProxyModel *fileModel() const { return m_model; }
+
+    // The columns shown and their order, spelled as the settings spell them
+    // ("name", "size", "type", "modified", "created", "extension"). The Name
+    // column is always among them and always first; unknown names and
+    // repeats are dropped.
+    void setColumnsShown(const QStringList &ids);
+    QStringList columnsShown() const;
+    // Whether the names are painted without their extensions. What the model
+    // hands out stays the full name.
+    void setHideExtensions(bool hide);
+    bool hideExtensions() const { return m_hideExtensions; }
 
     // Paths of the selected rows, top to bottom.
     QStringList selectedPaths() const;
@@ -94,6 +106,9 @@ signals:
     void activated();
     // Esc was pressed here with no quick search open.
     void escapePressed();
+    // One of the pane's column choices changed: the shown set, their order,
+    // or the hide-extensions choice.
+    void columnsChanged();
 
 protected:
     void mousePressEvent(QMouseEvent *event) override;
@@ -110,6 +125,10 @@ protected:
     // Runs the drag once it has been decided. Separated out so that tests can
     // see what would be dragged without starting a system drag.
     virtual void performDrag(QMimeData *mime, const QPixmap &image, const QPoint &hotSpot);
+    // The column menu on the header, built fresh on every request; its
+    // actions are wired to this view. Separated out so that tests can ask for
+    // the menu and trigger its actions without running it.
+    QMenu *buildHeaderMenu(const QPoint &headerPosition);
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dragLeaveEvent(QDragLeaveEvent *event) override;
@@ -142,6 +161,14 @@ private:
     // Selects the rows the rubber band touches.
     void selectRubberRows();
     void setDropRow(int row);
+    // Shows or hides one of the chosen columns; the menu's checks work it.
+    void setColumnChosen(int column, bool chosen);
+    // Moves one column one visual place left (-1) or right (+1); the Name
+    // column never moves.
+    void moveColumn(int column, int places);
+    // The chosen list is the display order: read it back off the header,
+    // which the moves and the choices reorder.
+    void syncChosenToHeader();
     // Shared by dragEnterEvent and dragMoveEvent.
     void updateDrag(QDragMoveEvent *event);
     void updateDropRow(const QPoint &position, const QMimeData &mime);
@@ -163,6 +190,8 @@ private:
     static bool quickMatches(const QString &name, const QString &pattern);
 
     FileProxyModel *m_model = nullptr;
+    QStringList m_chosenColumns;  // the columns shown and their order, by stable id
+    bool m_hideExtensions = false;
     Press m_press = Press::None;
     QPoint m_pressPos;
     QItemSelection m_pressedSelection;  // what was marked when a plain click landed
