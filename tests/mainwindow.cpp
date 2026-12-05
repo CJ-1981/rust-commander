@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QHeaderView>
 #include <QMimeData>
 #include <QDir>
 #include <QFileInfo>
@@ -235,6 +236,7 @@ private slots:
     // ---- the pane's column choice is remembered (SPEC-COLS-001) ----
     void selectGroupAndRenameKeepTheWholeName();
     void theColumnChoiceIsStoredAndRestored();
+    void aHandEditedColumnListCannotPutNameSecond();
 
 private:
     QTemporaryDir m_settings;
@@ -1913,6 +1915,29 @@ void TestMainWindow::theColumnChoiceIsStoredAndRestored()
     Settings::values().clear();
     QCOMPARE(Settings::columns(0), QStringList({"name", "size", "type", "modified"}));
     QCOMPARE(Settings::extensionsHidden(0), false);
+}
+
+void TestMainWindow::aHandEditedColumnListCannotPutNameSecond()
+{
+    // A hand-edited store puts Created first and Name second. The reader
+    // forces the Name column back to the front and keeps the rest in the
+    // order they were given.
+    Settings::values().setValue("panes/0/columns",
+                                QStringList({"created", "name", "extension", "size"}));
+    QCOMPARE(Settings::columns(0), QStringList({"name", "created", "extension", "size"}));
+
+    // The pane the store belongs to comes up the same way: Name first.
+    Fixture f;
+    QVERIFY(f.ready);
+    QCOMPARE(f.left()->files()->columnsShown(),
+             QStringList({"name", "created", "extension", "size"}));
+    QCOMPARE(f.left()->files()->horizontalHeader()->visualIndex(FileModel::NameColumn), 0);
+
+    // An empty list means the same thing on both sides of the wall: today's
+    // four, as a store without the key reads.
+    f.right()->files()->setColumnsShown(QStringList());
+    QCOMPARE(f.right()->files()->columnsShown(),
+             QStringList({"name", "size", "type", "modified"}));
 }
 
 QTEST_MAIN(TestMainWindow)

@@ -242,17 +242,23 @@ void FileView::setFileModel(FileProxyModel *model)
 
 void FileView::setColumnsShown(const QStringList &ids)
 {
-    // The same normalisation a stored list gets: unknown names and repeats
-    // are dropped, and the Name column cannot be hidden by anybody.
+    // The same normalisation the stored list gets from Settings::columns,
+    // which is where every direct caller's list comes from: an empty list
+    // reads as today's four, as a store without the key does; unknown names
+    // and repeats are dropped; the Name column cannot be hidden by anybody
+    // and always keeps the first place, whatever the list said.
+    const QStringList defaults = fileColumnIds().mid(0, 4);
     QStringList chosen;
     for (const QString &id : ids) {
         if (fileColumnFromId(id) >= 0 && !chosen.contains(id)) {
             chosen.append(id);
         }
     }
-    if (!chosen.contains(fileColumnIds().at(FileModel::NameColumn))) {
-        chosen.prepend(fileColumnIds().at(FileModel::NameColumn));
+    if (chosen.isEmpty()) {
+        chosen = defaults;
     }
+    chosen.removeAll(defaults.first());
+    chosen.prepend(defaults.first());
     m_chosenColumns = chosen;
 
     // The list is the display order: move each section to its place, Name

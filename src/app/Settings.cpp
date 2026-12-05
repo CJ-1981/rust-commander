@@ -162,10 +162,10 @@ QStringList Settings::columns(int pane)
             chosen.append(id);
         }
     }
-    // The Name column cannot be hidden by anybody.
-    if (!chosen.contains(defaults.first())) {
-        chosen.prepend(defaults.first());
-    }
+    // The Name column cannot be hidden by anybody, and always keeps the
+    // first place, whatever the stored list said about its position.
+    chosen.removeAll(defaults.first());
+    chosen.prepend(defaults.first());
     return chosen;
 }
 

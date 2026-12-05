@@ -1040,7 +1040,12 @@ void TestFileView::theHeaderMenuChoosesHidesAndOrders()
     QCOMPARE(header->visualIndex(FileModel::ModifiedColumn), 2);
     QCOMPARE(header->visualIndex(FileModel::NameColumn), 0);
 
-    // The Name column cannot move, and nothing moves past the edges.
+    // The Name column cannot move, and nothing moves past the edges. Every
+    // column is chosen for the edge check, so the menu on the visually last
+    // column is built over a shown section and the disabled Move right says
+    // what it claims.
+    f.view.setColumnsShown({"name", "size", "type", "modified", "created", "extension"});
+    QVERIFY(!f.view.isColumnHidden(FileModel::ExtensionColumn));
     menu = f.view.headerMenu(sectionCenter(FileModel::NameColumn));
     QVERIFY(menu);
     QVERIFY(!actionFor(menu, QStringLiteral("Move left"))->isEnabled());
@@ -1055,8 +1060,9 @@ void TestFileView::theHeaderMenuChoosesHidesAndOrders()
     actionFor(menu, QStringLiteral("Hide extensions"))->trigger();
     QVERIFY(f.view.hideExtensions());
 
-    // Every choice told the pane's owner.
-    QCOMPARE(changed.count(), 4);
+    // Every choice told the pane's owner: the uncheck, its undo, the move,
+    // the choosing of all six, and the hiding.
+    QCOMPARE(changed.count(), 5);
 }
 
 void TestFileView::chosenColumnsGiveWayAndComeBack()
