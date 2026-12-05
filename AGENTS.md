@@ -28,6 +28,15 @@ Core principles (1-4) + six Agent Core Behaviors: `.claude/rules/moai/core/moai-
 
 The proposed SPECs and their briefs are in the same file; a SPEC that is not in the roadmap yet gets its brief added there when it is planned.
 
+### SPEC documents live on `main`, committed
+
+[HARD] Everything under `.moai/specs/` and `.moai/plans/roadmap.md` is committed on `main`, and only on `main`. Every session reads them from this checkout, so an uncommitted SPEC is invisible to a session in another clone and can be lost with the working tree.
+
+1. Commit the SPEC folder on `main` at the end of each phase that wrote in it — `plan`, `run`, `sync` — and when a run adds its evidence to `progress.md` after a milestone. Stage the SPEC folder and the roadmap row by path; never `git add -A`.
+2. A run in a worktree or branch commits its code there. The SPEC documents it wrote (its `progress.md`, a changed `acceptance.md`) go to `main` from the main checkout: copy the files there and commit them by path. They are never committed on the SPEC's branch.
+3. The `.moai/state/` files (`routing-pending-*.json`, `routing-ledger.jsonl`) are runtime telemetry and are not committed.
+4. Before a phase starts, `git pull --ff-only` if the checkout has a remote, so the SPEC folder read is the one every other session sees.
+
 ---
 
 ## 2. Request Processing Pipeline
