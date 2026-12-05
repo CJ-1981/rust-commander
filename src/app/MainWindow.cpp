@@ -306,8 +306,9 @@ void MainWindow::createActions()
     a.folderSizes = make(nullptr, "list-filter", tr("Show folder sizes"), {key("Ctrl+L")},
                          [pane] { pane()->toggleFolderSizes(); });
     a.folderSizes->setCheckable(true);
-    // The thumbnails: a switch per pane, for the session only, no shortcut.
-    a.thumbnails = make(nullptr, "image", tr("Thumbnails"), {},
+    // The thumbnails: a switch per pane, for the session only. Ctrl+Shift+1
+    // turns it, beside Ctrl+1 for the tiles.
+    a.thumbnails = make(nullptr, "image", tr("Thumbnails"), {key("Ctrl+Shift+1")},
                         [pane] { pane()->toggleThumbnails(); });
     a.thumbnails->setCheckable(true);
     // The tile view: Ctrl+1 swaps the active pane between the detailed list

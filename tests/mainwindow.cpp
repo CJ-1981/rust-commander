@@ -220,6 +220,7 @@ private slots:
     void theTileEdgeIsRemembered();
     void ctrl1SwapsTheActivePaneAndTheViewMenuHoldsTiles();
     void leavingTheTilesGivesTheListItsRowsBack();
+    void ctrlShift1TurnsTheThumbnailsOfTheActivePane();
 
     // ---- added by the reviewer; each asserts what a user would expect ----
     void reviewDeleteInAFieldEditsTheText();
@@ -1597,4 +1598,28 @@ void TestMainWindow::leavingTheTilesGivesTheListItsRowsBack()
     f.window->actions().thumbnails->trigger();
     QVERIFY(!f.left()->showsTiles());
     QCOMPARE(view->rowHeight(0), plain);
+}
+
+// Ctrl+Shift+1 turns the thumbnails of the active pane on and off, the way
+// the toolbar button does; the other pane keeps its own switch.
+void TestMainWindow::ctrlShift1TurnsTheThumbnailsOfTheActivePane()
+{
+    QTemporaryDir cacheRoot;
+    ThumbnailStore::setSharedRoot(cacheRoot.path());
+    Fixture f;
+    QVERIFY(f.ready);
+    QCOMPARE(f.window->activePane(), f.left());
+    QVERIFY(!f.left()->showsThumbnails());
+    QVERIFY(!f.right()->showsThumbnails());
+
+    pressSequence(f.window.get(), "Ctrl+Shift+1");
+    QVERIFY(f.left()->showsThumbnails());
+    QVERIFY(f.window->actions().thumbnails->isChecked());
+    QVERIFY(f.window->actions().tiles->isEnabled());
+    QVERIFY(!f.right()->showsThumbnails());
+
+    pressSequence(f.window.get(), "Ctrl+Shift+1");
+    QVERIFY(!f.left()->showsThumbnails());
+    QVERIFY(!f.window->actions().thumbnails->isChecked());
+    QVERIFY(!f.window->actions().tiles->isEnabled());
 }
