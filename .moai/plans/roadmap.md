@@ -32,6 +32,7 @@ work sits in the main checkout.
 | SPEC-VIEW-001 | run | 2026-12-05 | WT-view-highlight | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-view-001` |
 | SPEC-PATH-001 | run | 2026-12-05 | WT-path-copies | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-path-001` |
 | OPS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet |
+| CLASH-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet |
 
 ## State when this was written
 
