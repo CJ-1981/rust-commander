@@ -9,6 +9,7 @@
 
 #include "helpers.h"
 #include "ops/FileOps.h"
+#include "ops/UndoJournal.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -113,6 +114,75 @@ struct Folders {
 
 constexpr qint64 kWork = 17;
 
+// The undo pass reports once per record and never stops.
+class UndoProgress : public FileOps::Progress {
+    bool tick(qint64, qint64, const QString &) override { return true; }
+};
+
+// The recorder the undo tests attach: it keeps every record in the order the
+// work did them, and the step they make is pushed into a journal for undo.
+class JournalRecorder : public FileOps::Recorder {
+public:
+    void trashed(const QString &original, const QString &inTrash) override
+    {
+        records.append(UndoJournal::Record::trashed(original, inTrash));
+    }
+    void copied(const QString &from, const QString &to) override
+    {
+        records.append(UndoJournal::Record::copied(from, to));
+    }
+    void moved(const QString &from, const QString &to) override
+    {
+        records.append(UndoJournal::Record::moved(from, to));
+    }
+    void renamed(const QString &path, const QString &oldName, const QString &newName) override
+    {
+        records.append(UndoJournal::Record::renamed(path, oldName, newName));
+    }
+    void created(const QString &path) override
+    {
+        records.append(UndoJournal::Record::created(path));
+    }
+    void notUndoable(const QString &why) override
+    {
+        records.append(UndoJournal::Record::notUndoable(why));
+    }
+
+    QList<UndoJournal::Record> records;
+};
+
+// One undo press, the way the window drives it: the records pushed as one
+// step, reversed, the outcome committed to the history.
+struct UndoOnce {
+    UndoJournal::Result result;
+    UndoJournal::Step step;  // the marks and the trash paths the pass left
+};
+
+UndoOnce undoOnce(QList<UndoJournal::Record> records, UndoJournal::Step::Kind kind,
+                  UndoJournal &journal)
+{
+    journal.pushStep(QStringLiteral("Test"), kind, std::move(records));
+    UndoOnce once;
+    once.step = journal.stepForUndo();
+    UndoProgress progress;
+    once.result = journal.reverse(once.step, progress);
+    journal.commitUndo(once.step);
+    return once;
+}
+
+// The copies a test sent to the Trash come back out of it: nothing named
+// like a test file stays there. False when the Trash refused a removal.
+bool takeOutOfTheTrash(const QList<UndoJournal::Record> &records)
+{
+    bool all = true;
+    for (const UndoJournal::Record &record : records) {
+        if (!record.c.isEmpty() && QFileInfo::exists(record.c)) {
+            all = QFile::remove(record.c) && all;
+        }
+    }
+    return all;
+}
+
 }  // namespace
 
 class TestFileOps : public QObject {
@@ -174,6 +244,15 @@ private slots:
     void aSingleFileIsAskedWithoutAll();
     void severalFilesAreAskedWithAll();
     void aSingleFolderIsAskedWithAll();
+
+    // ---- SPEC-UNDO-001: the recorder, the Trash-first replace, the trash fix ----
+    void theRecorderSeesEveryItemAndTheNameActuallyWritten();
+    void undoOfACopySendsTheCopiesToTheTrashAndNothingElse();
+    void undoOfACopiedFolderSendsOnlyWhatTheCopyMadeToTheTrash();
+    void aReplacedFileIsBackAfterOneUndoPress();
+    void aReplacedFolderIsBackAfterOneUndoPress();
+    void undoOfATrashPutsTheFilesBack();
+    void aCrossVolumeMoveRecordsOneMovedRecord();
 };
 
 void TestFileOps::copiesFilesAndFolders()
@@ -1591,6 +1670,406 @@ void TestFileOps::aSingleFolderIsAskedWithAll()
     answers.script = {FileOps::Existing::Skip};
     QVERIFY(FileOps::copy({source + "/one"}, target, answers, progress, &error));
     QCOMPARE(answers.askedAgain, QList<bool>{true});
+}
+
+// ---------------------------------------------------------------------------
+// SPEC-UNDO-001. The engine reports every completed write to the recorder:
+// one record per entry, per kind of write, carrying the path that was
+// actually written — the Keep both and Rename answers rewrite the target
+// before the write, so the record holds the rewritten name. The trash call
+// reports where in the Trash the item went. The step the records make is
+// undone here the way the window drives it: pushed, reversed, committed.
+// ---------------------------------------------------------------------------
+
+// A copy of two files, the second clashing and answered Keep both: the
+// recorder holds two Copied records, the second under the free name that was
+// actually written — "report 2.pdf", not the asked-for "report.pdf" — and
+// the first under the plain name it was asked about.
+void TestFileOps::theRecorderSeesEveryItemAndTheNameActuallyWritten()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source + "/one");
+    makeFolder(source + "/two");
+    makeFolder(target);
+    writeFile(source + "/one/a.txt", "first");
+    writeFile(source + "/two/report.pdf", "second");
+    writeFile(target + "/report.pdf", "original");
+
+    Recorder progress;
+    Answers answers;
+    JournalRecorder journal;
+    QString error;
+    answers.script = {FileOps::Existing::KeepBoth};
+    QVERIFY(FileOps::copy({source + "/one/a.txt", source + "/two/report.pdf"}, target, answers,
+                          progress, &error, nullptr, &journal));
+    QCOMPARE(error, QString());
+    QCOMPARE(journal.records.size(), 2);
+    const UndoJournal::Record &first = journal.records.at(0);
+    const UndoJournal::Record &second = journal.records.at(1);
+    QCOMPARE(first.kind, UndoJournal::Record::Kind::Copied);
+    QCOMPARE(second.kind, UndoJournal::Record::Kind::Copied);
+    QCOMPARE(first.a, source + "/one/a.txt");
+    QCOMPARE(first.b, target + "/a.txt");
+    QCOMPARE(second.a, source + "/two/report.pdf");
+    QCOMPARE(second.b, target + "/report 2.pdf");
+    QCOMPARE(readFile(target + "/a.txt"), QString("first"));
+    QCOMPARE(readFile(target + "/report.pdf"), QString("original"));
+    QCOMPARE(readFile(target + "/report 2.pdf"), QString("second"));
+}
+
+// Undoing a copy is a Trash operation (D5): both copies go to the Trash,
+// where each record says; nothing is deleted, the older file and the target
+// folder are untouched, and the sources are still there.
+void TestFileOps::undoOfACopySendsTheCopiesToTheTrashAndNothingElse()
+{
+    if (qEnvironmentVariableIntValue("RC_TEST_TRASH") != 1) {
+        QSKIP("set RC_TEST_TRASH=1 to put test files into the real Trash");
+    }
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target);
+    writeFile(source + "/a.txt", "new a");
+    writeFile(source + "/b.txt", "new b");
+    writeFile(target + "/keep.txt", "older");
+
+    Recorder progress;
+    Answers answers;
+    JournalRecorder journal;
+    QString error;
+    QVERIFY(FileOps::copy({source + "/a.txt", source + "/b.txt"}, target, answers, progress,
+                          &error, nullptr, &journal));
+    QCOMPARE(error, QString());
+
+    UndoJournal history;
+    const UndoOnce once = undoOnce(journal.records, UndoJournal::Step::Kind::Copy, history);
+    QVERIFY(once.result.reports.isEmpty());
+    QCOMPARE(once.result.reversed, 2);
+    // Both copies are gone from the target, and in the Trash where their
+    // records say, with the bytes they carried.
+    QVERIFY(!QFileInfo::exists(target + "/a.txt"));
+    QVERIFY(!QFileInfo::exists(target + "/b.txt"));
+    for (const UndoJournal::Record &record : once.step.items) {
+        QCOMPARE(record.kind, UndoJournal::Record::Kind::Copied);
+        QVERIFY2(!record.c.isEmpty(), qPrintable(record.b));
+        QVERIFY2(QFileInfo::exists(record.c), qPrintable(record.c));
+    }
+    // Nothing that was there before the copy was touched.
+    QCOMPARE(readFile(target + "/keep.txt"), QString("older"));
+    QCOMPARE(readFile(source + "/a.txt"), QString("new a"));
+    QCOMPARE(readFile(source + "/b.txt"), QString("new b"));
+    QVERIFY(QFileInfo::exists(target));
+
+    QVERIFY2(takeOutOfTheTrash(once.step.items), "the copies could not be brought out of the Trash");
+}
+
+// A copied folder's tree goes to the Trash as exactly what the copy made —
+// the folders the copy created are removed while empty — and a copy that
+// merged over an existing folder is undone in one press: the overwritten
+// file comes back from the Trash, the added entries go there, and the folder
+// and the rest of the original contents stay.
+void TestFileOps::undoOfACopiedFolderSendsOnlyWhatTheCopyMadeToTheTrash()
+{
+    if (qEnvironmentVariableIntValue("RC_TEST_TRASH") != 1) {
+        QSKIP("set RC_TEST_TRASH=1 to put test files into the real Trash");
+    }
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+
+    // A plain copy of a folder tree into an empty target.
+    {
+        const QString tree = source + "/tree";
+        makeFolder(tree + "/inner");
+        writeFile(tree + "/f1.txt", "one");
+        writeFile(tree + "/inner/g.txt", "two");
+        makeFolder(target);
+
+        Recorder progress;
+        Answers answers;
+        JournalRecorder journal;
+        QString error;
+        QVERIFY(FileOps::copy({tree}, target, answers, progress, &error, nullptr, &journal));
+        QCOMPARE(error, QString());
+        // The folder the copy made, the folder inside it, and the two files.
+        QCOMPARE(journal.records.size(), 4);
+
+        UndoJournal history;
+        const UndoOnce once = undoOnce(journal.records, UndoJournal::Step::Kind::Copy, history);
+        QVERIFY(once.result.reports.isEmpty());
+        // The whole tree is gone, and every copy is in the Trash where its
+        // record says. Nothing else in the target changed, the shell folders
+        // were removed, and the source tree is still there.
+        QVERIFY(!QFileInfo::exists(target + "/tree"));
+        QCOMPARE(QDir(target).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
+                 QStringList());
+        int copies = 0;
+        QStringList trashedBytes;
+        for (const UndoJournal::Record &record : once.step.items) {
+            if (record.kind == UndoJournal::Record::Kind::Copied) {
+                ++copies;
+                QVERIFY2(!record.c.isEmpty(), qPrintable(record.b));
+                QVERIFY2(QFileInfo::exists(record.c), qPrintable(record.c));
+                trashedBytes.append(readFile(record.c));
+            }
+        }
+        QCOMPARE(copies, 2);
+        // Both copies are in the Trash with the bytes they carried; the
+        // name they have there is the Trash's own business.
+        trashedBytes.sort();
+        QCOMPARE(trashedBytes, QStringList({QStringLiteral("one"), QStringLiteral("two")}));
+        QCOMPARE(readFile(tree + "/f1.txt"), QString("one"));
+        QCOMPARE(readFile(tree + "/inner/g.txt"), QString("two"));
+
+        QVERIFY2(takeOutOfTheTrash(once.step.items), "the copies could not be brought out of the Trash");
+    }
+
+    // A fresh merge: the copied folder meets a folder of the same name that
+    // holds a file of its own, and the clashing file is answered Overwrite.
+    {
+        makeFolder(source + "/one");
+        makeFolder(target + "/one");
+        writeFile(source + "/one/clash.txt", "new");
+        writeFile(source + "/one/added.txt", "added");
+        writeFile(target + "/one/clash.txt", "old");
+        writeFile(target + "/one/keep.txt", "keep");
+
+        Recorder progress;
+        Answers answers;
+        JournalRecorder journal;
+        QString error;
+        answers.merge = {FileOps::Existing::Merge};
+        answers.script = {FileOps::Existing::Overwrite};
+        QVERIFY(FileOps::copy({source + "/one"}, target, answers, progress, &error, nullptr,
+                              &journal));
+        QCOMPARE(error, QString());
+        // The overwritten file was trashed first, the two files were written.
+        int trashed = 0;
+        for (const UndoJournal::Record &record : journal.records) {
+            if (record.kind == UndoJournal::Record::Kind::Trashed) {
+                ++trashed;
+                QCOMPARE(record.a, target + "/one/clash.txt");
+            }
+        }
+        QCOMPARE(trashed, 1);
+        QCOMPARE(journal.records.size(), 3);
+
+        // One press: the replacement files are in the Trash, the overwritten
+        // file is back, the folder and the untouched file never moved.
+        UndoJournal history;
+        const UndoOnce once = undoOnce(journal.records, UndoJournal::Step::Kind::Copy, history);
+        QVERIFY(once.result.reports.isEmpty());
+        QCOMPARE(readFile(target + "/one/clash.txt"), QString("old"));
+        QCOMPARE(readFile(target + "/one/keep.txt"), QString("keep"));
+        QVERIFY(!QFileInfo::exists(target + "/one/added.txt"));
+        int copies = 0;
+        for (const UndoJournal::Record &record : once.step.items) {
+            if (record.kind == UndoJournal::Record::Kind::Copied) {
+                ++copies;
+                QVERIFY2(!record.c.isEmpty(), qPrintable(record.b));
+                QVERIFY2(QFileInfo::exists(record.c), qPrintable(record.c));
+            }
+            if (record.kind == UndoJournal::Record::Kind::Trashed) {
+                // The old file came out of the Trash in the same press.
+                QVERIFY2(!QFileInfo::exists(record.b), qPrintable(record.b));
+            }
+        }
+        QCOMPARE(copies, 2);
+
+        QVERIFY2(takeOutOfTheTrash(once.step.items), "the copies could not be brought out of the Trash");
+    }
+}
+
+// A clashing copy answered Overwrite: the old file went to the Trash during
+// the step (its record says where), and one undo press brings the old bytes
+// back to the name and sends the replacement to the Trash — no second press.
+void TestFileOps::aReplacedFileIsBackAfterOneUndoPress()
+{
+    if (qEnvironmentVariableIntValue("RC_TEST_TRASH") != 1) {
+        QSKIP("set RC_TEST_TRASH=1 to put test files into the real Trash");
+    }
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target);
+    writeFile(source + "/report.pdf", "new bytes");
+    writeFile(target + "/report.pdf", "original bytes");
+
+    Recorder progress;
+    Answers answers;
+    JournalRecorder journal;
+    QString error;
+    answers.script = {FileOps::Existing::Overwrite};
+    QVERIFY(FileOps::copy({source + "/report.pdf"}, target, answers, progress, &error, nullptr,
+                          &journal));
+    QCOMPARE(error, QString());
+    QCOMPARE(journal.records.size(), 2);
+    QCOMPARE(journal.records.at(0).kind, UndoJournal::Record::Kind::Trashed);
+    QCOMPARE(journal.records.at(0).a, target + "/report.pdf");
+    QVERIFY(!journal.records.at(0).b.isEmpty());
+
+    UndoJournal history;
+    const UndoOnce once = undoOnce(journal.records, UndoJournal::Step::Kind::Copy, history);
+    QVERIFY(once.result.reports.isEmpty());
+    // The old bytes are at the name again, the replacement is in the Trash,
+    // and the old file's place in the Trash is empty.
+    QCOMPARE(readFile(target + "/report.pdf"), QString("original bytes"));
+    QCOMPARE(once.step.items.at(1).kind, UndoJournal::Record::Kind::Copied);
+    QVERIFY2(!once.step.items.at(1).c.isEmpty(), "the replacement's record holds its Trash path");
+    QVERIFY2(QFileInfo::exists(once.step.items.at(1).c),
+             qPrintable(once.step.items.at(1).c));
+    QVERIFY(!QFileInfo::exists(journal.records.at(0).b));
+
+    QVERIFY2(takeOutOfTheTrash(once.step.items), "the copies could not be brought out of the Trash");
+}
+
+// SPEC-CLASH-001's folder Replace, answered Overwrite: the old folder went
+// to the Trash whole, and one undo press brings the folder and every file
+// that was in it back, with the replacement tree in the Trash.
+void TestFileOps::aReplacedFolderIsBackAfterOneUndoPress()
+{
+    if (qEnvironmentVariableIntValue("RC_TEST_TRASH") != 1) {
+        QSKIP("set RC_TEST_TRASH=1 to put test files into the real Trash");
+    }
+    QTemporaryDir root;
+    const QString source = root.path() + "/src/one";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target + "/one");
+    writeFile(source + "/s1.txt", "one");
+    writeFile(source + "/s2.txt", "two");
+    writeFile(target + "/one/marker.txt", "the old contents");
+
+    Recorder progress;
+    Answers answers;
+    JournalRecorder journal;
+    QString error;
+    answers.merge = {FileOps::Existing::Overwrite};
+    QVERIFY(FileOps::copy({source}, target, answers, progress, &error, nullptr, &journal));
+    QCOMPARE(error, QString());
+    // The old folder trashed whole, then what the copy wrote: the folder and
+    // its two files.
+    QCOMPARE(journal.records.size(), 4);
+    QCOMPARE(journal.records.at(0).kind, UndoJournal::Record::Kind::Trashed);
+    QCOMPARE(journal.records.at(0).a, target + "/one");
+
+    UndoJournal history;
+    const UndoOnce once = undoOnce(journal.records, UndoJournal::Step::Kind::Copy, history);
+    QVERIFY(once.result.reports.isEmpty());
+    // The old folder and its contents are back; the replacement's files are
+    // in the Trash; the old folder's place in the Trash is empty.
+    QCOMPARE(readFile(target + "/one/marker.txt"), QString("the old contents"));
+    QVERIFY(!QFileInfo::exists(target + "/one/s1.txt"));
+    QVERIFY(!QFileInfo::exists(target + "/one/s2.txt"));
+    int copies = 0;
+    for (const UndoJournal::Record &record : once.step.items) {
+        if (record.kind == UndoJournal::Record::Kind::Copied) {
+            ++copies;
+            QVERIFY2(!record.c.isEmpty(), qPrintable(record.b));
+            QVERIFY2(QFileInfo::exists(record.c), qPrintable(record.c));
+        }
+        if (record.kind == UndoJournal::Record::Kind::Trashed) {
+            QVERIFY2(!QFileInfo::exists(record.b), qPrintable(record.b));
+        }
+    }
+    QCOMPARE(copies, 2);
+
+    QVERIFY2(takeOutOfTheTrash(once.step.items), "the copies could not be brought out of the Trash");
+}
+
+// The existing trash test's shape, plus the restore: the records hold where
+// in the Trash the file and the folder went, undo puts both back with their
+// contents, they are no longer in the Trash, and the journal's redo holds
+// the step.
+void TestFileOps::undoOfATrashPutsTheFilesBack()
+{
+    if (qEnvironmentVariableIntValue("RC_TEST_TRASH") != 1) {
+        QSKIP("set RC_TEST_TRASH=1 to put test files into the real Trash");
+    }
+    QTemporaryDir root;
+    Folders f(root);
+    JournalRecorder journal;
+    QString error;
+    FileOps::Totals totals;
+    QVERIFY(FileOps::trash({f.source + "/a.txt", f.source + "/sub"}, &error, &totals,
+                           QDir::homePath(), &journal));
+    QCOMPARE(error, QString());
+    QCOMPARE(totals.files, 1);
+    QCOMPARE(totals.folders, 1);
+    QVERIFY(!QFileInfo::exists(f.source + "/a.txt"));
+    QVERIFY(!QFileInfo::exists(f.source + "/sub"));
+
+    // One Trashed record per item, each holding the path in the Trash.
+    QCOMPARE(journal.records.size(), 2);
+    QCOMPARE(journal.records.at(0).kind, UndoJournal::Record::Kind::Trashed);
+    QCOMPARE(journal.records.at(0).a, f.source + "/a.txt");
+    QCOMPARE(journal.records.at(1).kind, UndoJournal::Record::Kind::Trashed);
+    QCOMPARE(journal.records.at(1).a, f.source + "/sub");
+    for (const UndoJournal::Record &record : journal.records) {
+        QVERIFY2(!record.b.isEmpty(), qPrintable(record.a));
+        QVERIFY2(QFileInfo::exists(record.b), qPrintable(record.b));
+    }
+
+    UndoJournal history;
+    const UndoOnce once = undoOnce(journal.records, UndoJournal::Step::Kind::Trash, history);
+    QVERIFY(once.result.reports.isEmpty());
+    QCOMPARE(once.result.reversed, 2);
+    // Both are back at their original paths with their contents.
+    QCOMPARE(readFile(f.source + "/a.txt"), QString("aaa"));
+    QCOMPARE(readFile(f.source + "/sub/b.txt"), QString("bbbb"));
+    QCOMPARE(readFile(f.source + "/sub/deep/c.txt"), QString("ccccc"));
+    // They are no longer in the Trash.
+    for (const UndoJournal::Record &record : journal.records) {
+        QVERIFY2(!QFileInfo::exists(record.b), qPrintable(record.b));
+    }
+    // A full undo carries the step to the redo stack.
+    QVERIFY(history.canRedo());
+    QVERIFY(!history.canUndo());
+}
+
+// A move with renaming off — the copy + delete way — records exactly one
+// Moved record per moved entry, no Created and no Copied beside it, though
+// the engine ran its copying path; undo puts the files back at the source
+// and clears the copies at the target.
+void TestFileOps::aCrossVolumeMoveRecordsOneMovedRecord()
+{
+    QTemporaryDir root;
+    Folders f(root);
+    Recorder progress;
+    Answers answers;
+    JournalRecorder journal;
+    QString error;
+    QVERIFY(FileOps::move({f.source + "/a.txt", f.source + "/sub"}, f.target, answers, progress,
+                          &error, nullptr, FileOps::MoveOptions{.renameOnSameVolume = false},
+                          &journal));
+    QCOMPARE(error, QString());
+    QVERIFY(!QFileInfo::exists(f.source + "/a.txt"));
+    QVERIFY(!QFileInfo::exists(f.source + "/sub"));
+    QCOMPARE(readFile(f.target + "/a.txt"), QString("aaa"));
+    QCOMPARE(readFile(f.target + "/sub/b.txt"), QString("bbbb"));
+
+    QCOMPARE(journal.records.size(), 2);
+    QCOMPARE(journal.records.at(0).kind, UndoJournal::Record::Kind::Moved);
+    QCOMPARE(journal.records.at(0).a, f.source + "/a.txt");
+    QCOMPARE(journal.records.at(0).b, f.target + "/a.txt");
+    QCOMPARE(journal.records.at(1).kind, UndoJournal::Record::Kind::Moved);
+    QCOMPARE(journal.records.at(1).a, f.source + "/sub");
+    QCOMPARE(journal.records.at(1).b, f.target + "/sub");
+
+    UndoJournal history;
+    const UndoOnce once = undoOnce(journal.records, UndoJournal::Step::Kind::Move, history);
+    QVERIFY(once.result.reports.isEmpty());
+    QCOMPARE(once.result.reversed, 2);
+    // Back at the source with their bytes, gone from the target.
+    QCOMPARE(readFile(f.source + "/a.txt"), QString("aaa"));
+    QCOMPARE(readFile(f.source + "/sub/b.txt"), QString("bbbb"));
+    QCOMPARE(readFile(f.source + "/sub/deep/c.txt"), QString("ccccc"));
+    QVERIFY(!QFileInfo::exists(f.target + "/a.txt"));
+    QVERIFY(!QFileInfo::exists(f.target + "/sub"));
 }
 
 QTEST_MAIN(TestFileOps)

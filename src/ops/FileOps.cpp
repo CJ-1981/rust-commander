@@ -150,9 +150,11 @@ bool sameVolume(const fs::path &from, const fs::path &to)
 // Does the work for copy(), move() and remove().
 class Engine {
 public:
-    Engine(FileOps::OverwritePrompt *prompt, FileOps::Progress &progress)
+    Engine(FileOps::OverwritePrompt *prompt, FileOps::Progress &progress,
+           FileOps::Recorder *recorder = nullptr)
         : m_prompt(prompt)
         , m_progress(progress)
+        , m_recorder(recorder)
     {
     }
 
@@ -205,6 +207,11 @@ private:
     FileOps::Answer decide(fs::path &target, QString *error);
     // Asks about `to` and, when the answer is "overwrite", makes room.
     Target clearTarget(fs::path &to, QString *error);
+    // The old target first to the Trash, recorded as trashed, so that undo
+    // can bring it back. False when the Trash was unavailable or refused:
+    // the caller removes as before and marks the step not undoable.
+    // @MX:WARN: [SPEC-UNDO-001] the old target now survives in the Trash, it is not destroyed; when the Trash is unavailable or refuses, the remove is as before and the step is marked not undoable — do not let a failed trash pass silently as a plain overwrite
+    bool trashOldTarget(const fs::path &to);
     // What to do about a destination folder of the same name: the "all"
     // answers govern it, otherwise it is asked about once per job.
     Folder decideAboutFolder(const fs::path &to, QString *error);
@@ -220,6 +227,10 @@ private:
 
     FileOps::OverwritePrompt *m_prompt;  // null when nothing can be asked
     FileOps::Progress &m_progress;
+    // Where the completed writes are reported; null when nobody listens.
+    // @MX:NOTE: [SPEC-UNDO-001] m_moving — copyEntry records (Created, Copied) only when it is not working for a move: moveEntry's cross-volume path calls copyEntry, and an unguarded recorder would journal one file three times (Created + Copied + Moved) instead of one Moved record
+    FileOps::Recorder *m_recorder = nullptr;
+    bool m_moving = false;
     bool m_skipAll = false;
     bool m_overwriteAll = false;
     // False while the job is one plain file: it can clash once, so there is
@@ -370,10 +381,20 @@ Engine::Target Engine::clearTarget(fs::path &to, QString *error)
     const FileOps::Answer answer = decide(to, error);
     switch (answer.choice) {
     case FileOps::Existing::Overwrite:
+        // The old target is to be destroyed: to the Trash first, so that
+        // undo can bring it back (SPEC-UNDO-001).
+        // @MX:WARN: [SPEC-UNDO-001] the old target now survives in the Trash (see trashOldTarget); when the Trash is unavailable or refuses, the remove is as before and the step is marked not undoable — do not let a failed trash pass silently as a plain overwrite
+        if (trashOldTarget(to)) {
+            return Target::Free;
+        }
         fs::remove_all(to, ec);
         if (ec) {
             fail(error, toQString(to), ec);
             return Target::Stopped;
+        }
+        if (m_recorder) {
+            m_recorder->notUndoable(tr("%1 could not be moved to the Trash; it was removed for good.")
+                                            .arg(toQString(to)));
         }
         return Target::Free;
     case FileOps::Existing::Skip:
@@ -385,6 +406,24 @@ Engine::Target Engine::clearTarget(fs::path &to, QString *error)
     default:
         return Target::Stopped;
     }
+}
+
+bool Engine::trashOldTarget(const fs::path &to)
+{
+    if (!m_recorder || !QFile::supportsMoveToTrash()) {
+        return false;
+    }
+    QString pathInTrash;
+    if (!QFile::moveToTrash(toQString(to), &pathInTrash)) {
+        return false;
+    }
+    m_recorder->trashed(toQString(to), pathInTrash);
+    if (pathInTrash.isEmpty()) {
+        // In the Trash, but where is not known: the step cannot be undone.
+        m_recorder->notUndoable(tr("%1 was moved to the Trash, but where is not known.")
+                                        .arg(toQString(to)));
+    }
+    return true;
 }
 
 Engine::Folder Engine::decideAboutFolder(const fs::path &to, QString *error)
@@ -514,6 +553,11 @@ bool Engine::copyEntry(const fs::path &from, fs::path to, int depth, QString *er
         if (!QFile::link(toQString(linkTarget), toQString(to))) {
             return fail(error, tr("%1: the link could not be created.").arg(toQString(to)));
         }
+        // Recorded where it was written to: the Keep-both rewrite in
+        // clearTarget has happened by now.
+        if (!m_moving && m_recorder) {
+            m_recorder->copied(toQString(from), toQString(to));
+        }
         add(Work{.files = 1});
         return tick(toQString(to), error);
     }
@@ -533,12 +577,20 @@ bool Engine::copyEntry(const fs::path &from, fs::path to, int depth, QString *er
                         merge = true;
                         break;
                     case Folder::Replace: {
-                        // @MX:WARN: [AUTO] the Replace branch of a folder clash deletes the destination before anything is written
-                        // @MX:REASON: there is no undo (UNDO-001 is the roadmap's proposal); a Stop or an error after it leaves nothing at the destination — change the order at your peril
+                        // @MX:WARN: [SPEC-UNDO-001] the Replace branch of a folder clash now moves the destination to the Trash before anything is written (see trashOldTarget); when the Trash is unavailable or refuses, the remove is as before and the step is marked not undoable — do not let a failed trash pass silently as a plain overwrite
+                        // @MX:REASON: the old destination was destroyed outright; since SPEC-UNDO-001 it survives in the Trash and one undo press brings it back
                         std::error_code rmError;
+                        if (trashOldTarget(to)) {
+                            break;
+                        }
                         fs::remove_all(to, rmError);
                         if (rmError) {
                             return fail(error, toQString(to), rmError);
+                        }
+                        if (m_recorder) {
+                            m_recorder->notUndoable(
+                                    tr("%1 could not be moved to the Trash; it was removed for good.")
+                                            .arg(toQString(to)));
                         }
                         break;
                     }
@@ -563,6 +615,11 @@ bool Engine::copyEntry(const fs::path &from, fs::path to, int depth, QString *er
             fs::create_directory(to, ec);
             if (ec) {
                 return fail(error, toQString(to), ec);
+            }
+            // A folder the copy made, not one it merged into; never for a
+            // move, whose copyEntry calls are not its own writes.
+            if (!m_moving && m_recorder) {
+                m_recorder->created(toQString(to));
             }
         }
         add(Work{.folders = 1});
@@ -596,6 +653,12 @@ bool Engine::copyEntry(const fs::path &from, fs::path to, int depth, QString *er
     }
     if (!copyFile(from, to, error)) {
         return false;
+    }
+    // Recorded where it was written to: the Keep-both rewrite in clearTarget
+    // has happened by now. Never for a move, whose copyEntry calls are not
+    // its own writes.
+    if (!m_moving && m_recorder) {
+        m_recorder->copied(toQString(from), toQString(to));
     }
     add(Work{.files = 1});
     return tick(toQString(to), error);
@@ -664,11 +727,20 @@ bool Engine::moveEntry(const fs::path &from, fs::path to, int depth,
             return true;
         case Folder::Replace:
             // As in a copy (see the WARN there): what is at the destination
-            // is deleted before anything is written. The source then goes
-            // over whole through the whole-item path below.
+            // is moved to the Trash before anything is written. The source
+            // then goes over whole through the whole-item path below.
+            // @MX:WARN: [SPEC-UNDO-001] the Replace branch of a folder clash now moves the destination to the Trash before anything is written (see trashOldTarget); when the Trash is unavailable or refuses, the remove is as before and the step is marked not undoable — do not let a failed trash pass silently as a plain overwrite
+            if (trashOldTarget(to)) {
+                break;
+            }
             fs::remove_all(to, ec);
             if (ec) {
                 return fail(error, toQString(to), ec);
+            }
+            if (m_recorder) {
+                m_recorder->notUndoable(
+                        tr("%1 could not be moved to the Trash; it was removed for good.")
+                                .arg(toQString(to)));
             }
             break;
         case Folder::Skipped:
@@ -693,6 +765,11 @@ bool Engine::moveEntry(const fs::path &from, fs::path to, int depth,
         const bool same = sameVolume(from, to);
         fs::rename(from, to, ec);
         if (!ec) {
+            // One Moved record per moved entry, however the engine carried
+            // it out — a rename here, a copy and a delete below.
+            if (m_recorder) {
+                m_recorder->moved(toQString(from), toQString(to));
+            }
             add(work);
             return tick(toQString(to), error);
         }
@@ -702,12 +779,17 @@ bool Engine::moveEntry(const fs::path &from, fs::path to, int depth,
         // Another volume after all: fall through to copying.
     }
 
+    // The copyEntry calls above record nothing for a move (m_moving); the
+    // move itself is the one record, once the source is really gone.
     if (!copyEntry(from, to, depth, error)) {
         return false;
     }
     fs::remove_all(from, ec);
     if (ec) {
         return fail(error, toQString(from), ec);
+    }
+    if (m_recorder) {
+        m_recorder->moved(toQString(from), toQString(to));
     }
     return true;
 }
@@ -745,6 +827,9 @@ bool Engine::copy(const QStringList &sources, const QString &targetFolder, QStri
 bool Engine::move(const QStringList &sources, const QString &targetFolder,
                   const FileOps::MoveOptions &options, QString *error, FileOps::Totals *totals)
 {
+    // The whole job is a move: what its copying path writes is not recorded
+    // as a copy's (see m_moving).
+    m_moving = true;
     if (!begin(sources, error)) {
         return false;
     }
@@ -836,32 +921,35 @@ bool Engine::removeTree(const fs::path &path, QString *error)
 namespace FileOps {
 
 bool copy(const QStringList &sources, const QString &targetFolder, OverwritePrompt &prompt,
-          Progress &progress, QString *error, Totals *totals)
+          Progress &progress, QString *error, Totals *totals, Recorder *recorder)
 {
     clear(error);
-    Engine engine(&prompt, progress);
+    Engine engine(&prompt, progress, recorder);
     engine.setCanAskAgain(sources);
     return engine.copy(sources, targetFolder, error, totals);
 }
 
 bool move(const QStringList &sources, const QString &targetFolder, OverwritePrompt &prompt,
-          Progress &progress, QString *error, Totals *totals, const MoveOptions &options)
+          Progress &progress, QString *error, Totals *totals, const MoveOptions &options,
+          Recorder *recorder)
 {
     clear(error);
-    Engine engine(&prompt, progress);
+    Engine engine(&prompt, progress, recorder);
     engine.setCanAskAgain(sources);
     return engine.move(sources, targetFolder, options, error, totals);
 }
 
+// A delete for good records nothing: there is nothing to give back.
 bool remove(const QStringList &paths, Progress &progress, QString *error, Totals *totals,
-            const QString &home)
+            const QString &home, Recorder *)
 {
     clear(error);
     Engine engine(nullptr, progress);
     return engine.remove(paths, home, error, totals);
 }
 
-bool trash(const QStringList &paths, QString *error, Totals *totals, const QString &home)
+bool trash(const QStringList &paths, QString *error, Totals *totals, const QString &home,
+           Recorder *recorder)
 {
     clear(error);
     // Before anything else, as in remove().
@@ -872,11 +960,34 @@ bool trash(const QStringList &paths, QString *error, Totals *totals, const QStri
     }
     Totals done;
     for (const QString &path : paths) {
-        // Asked before it is gone.
+        // While it is still there: whether it counts as a file or a folder.
         const bool folder = QFileInfo(path).isDir();
-        QString reason;
-        if (!QFile::moveToTrash(path, &reason)) {
-            return fail(error, tr("%1 could not be moved to the Trash: %2").arg(path, reason));
+        // The static call's out-parameter is the path in the Trash, not an
+        // error text. When it fails, the instance overload is asked for the
+        // reason only — and if that succeeds where the static failed, the
+        // item is in the Trash at an unknown place: recorded, but the step
+        // it lands in is marked not undoable (the restore needs the path).
+        QString pathInTrash;
+        bool trashed = QFile::moveToTrash(path, &pathInTrash);
+        if (!trashed) {
+            pathInTrash.clear();
+            QFile file(path);
+            trashed = file.moveToTrash();
+            if (!trashed) {
+                const QString reason = file.errorString();
+                return fail(error, reason.isEmpty()
+                                       ? tr("%1 could not be moved to the Trash.").arg(path)
+                                       : tr("%1 could not be moved to the Trash: %2")
+                                                 .arg(path, reason));
+            }
+        }
+        if (recorder) {
+            recorder->trashed(path, pathInTrash);
+            if (pathInTrash.isEmpty()) {
+                recorder->notUndoable(tr("%1 is in the Trash, but where is not known; it cannot "
+                                         "be brought back.")
+                                              .arg(path));
+            }
         }
         if (folder) {
             ++done.folders;

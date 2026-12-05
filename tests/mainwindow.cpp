@@ -36,6 +36,7 @@
 #include "app/Settings.h"
 #include "app/Theme.h"
 #include "ops/Clipboard.h"
+#include "ops/OperationRunner.h"
 #include "ops/OperationsWindow.h"
 #include "helpers.h"
 #include "panels/FileProxyModel.h"
@@ -293,6 +294,13 @@ private slots:
     void selectGroupAndRenameKeepTheWholeName();
     void theColumnChoiceIsStoredAndRestored();
     void aHandEditedColumnListCannotPutNameSecond();
+    // ---- undo and redo: the actions and their contexts (SPEC-UNDO-001) ----
+    void theEditMenuOpensWithUndoAndRedo();
+    void undoAndRedoNameTheStepAndFollowTheHistory();
+    void undoRunsAsAnOperationAndRefreshesBothPanes();
+    void redoAppliesTheStepAgainAndANewStepClearsIt();
+    void theEditorKeepsItsOwnUndo();
+    void deleteForGoodLeavesNoStep();
 
 private:
     QTemporaryDir m_settings;
@@ -1320,8 +1328,9 @@ void TestMainWindow::withNothingToWorkOnCopyCutAndPasteAreDisabled()
     clearSystemClipboard();
 }
 
-// AC-010: the Edit menu sits between File and Go and holds the three; F5 is
-// still the copy to the other pane, under its own tool tip.
+// AC-010: the Edit menu sits between File and Go and holds the three, under
+// the Undo and Redo the undo history put at its top; F5 is still the copy to
+// the other pane, under its own tool tip.
 void TestMainWindow::theEditMenuHoldsCutCopyAndPasteAndF5StaysTheOtherPane()
 {
     Fixture f;
@@ -1337,7 +1346,8 @@ void TestMainWindow::theEditMenuHoldsCutCopyAndPasteAndF5StaysTheOtherPane()
     QMenu *edit = f.window->menuBar()->actions().at(1)->menu();
     QVERIFY(edit);
     QCOMPARE(edit->title(), QStringLiteral("&Edit"));
-    QCOMPARE(edit->actions().mid(0, 3),
+    QVERIFY(edit->actions().at(2)->isSeparator());  // under Undo and Redo
+    QCOMPARE(edit->actions().mid(3, 3),
              QList<QAction *>({actions.cut, actions.copyToClipboard, actions.paste}));
 
     QCOMPARE(actions.copy->text(), QStringLiteral("Copy"));
@@ -2241,7 +2251,8 @@ void TestMainWindow::withNothingToWorkOnTheTextCopiesAreDisabledButCopyPathIsNot
 
 // AC-006: the three sit in the Edit menu after a separator, and in one
 // "Copy to clipboard" submenu in the context menu; no key, no icon, no
-// button, and the function keys along the bottom stay as they are.
+// button, and the function keys along the bottom stay as they are. The Undo
+// and Redo above them, with their own separator, are the menu's head now.
 void TestMainWindow::theEditMenuAndTheContextMenuOfferTheThreeWithoutKeysOrButtons()
 {
     Fixture f;
@@ -2251,10 +2262,12 @@ void TestMainWindow::theEditMenuAndTheContextMenuOfferTheThreeWithoutKeysOrButto
     QMenu *edit = f.window->menuBar()->actions().at(1)->menu();
     QVERIFY(edit);
     const QList<QAction *> editActions = edit->actions();
-    QCOMPARE(editActions.size(), 7);
-    QCOMPARE(editActions.mid(0, 3), QList<QAction *>({actions.cut, actions.copyToClipboard, actions.paste}));
-    QVERIFY(editActions.at(3)->isSeparator());
-    QCOMPARE(editActions.mid(4),
+    QCOMPARE(editActions.size(), 10);
+    QCOMPARE(editActions.mid(0, 2), QList<QAction *>({actions.undo, actions.redo}));
+    QVERIFY(editActions.at(2)->isSeparator());
+    QCOMPARE(editActions.mid(3, 3), QList<QAction *>({actions.cut, actions.copyToClipboard, actions.paste}));
+    QVERIFY(editActions.at(6)->isSeparator());
+    QCOMPARE(editActions.mid(7, 3),
              QList<QAction *>({actions.copyPathAndName, actions.copyName, actions.copyPath}));
 
     QMenu menu;
@@ -2448,6 +2461,195 @@ void TestMainWindow::aHandEditedColumnListCannotPutNameSecond()
     f.right()->files()->setColumnsShown(QStringList());
     QCOMPARE(f.right()->files()->columnsShown(),
              QStringList({"name", "size", "type", "modified"}));
+// AC-020: the Edit menu opens with Undo and Redo, a separator under them, and
+// the clipboard three and the text copies after; both carry the platform keys
+// and sit in the panes' file lists, where the keys belong to the list.
+void TestMainWindow::theEditMenuOpensWithUndoAndRedo()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const MainWindow::Actions &actions = f.window->actions();
+
+    QMenu *edit = f.window->menuBar()->actions().at(1)->menu();
+    QVERIFY(edit);
+    QCOMPARE(edit->title(), QStringLiteral("&Edit"));
+    const QList<QAction *> editActions = edit->actions();
+    QCOMPARE(editActions.size(), 10);
+    QCOMPARE(editActions.mid(0, 2), QList<QAction *>({actions.undo, actions.redo}));
+    QVERIFY(editActions.at(2)->isSeparator());
+    QCOMPARE(editActions.mid(3, 3),
+             QList<QAction *>({actions.cut, actions.copyToClipboard, actions.paste}));
+    QVERIFY(editActions.at(6)->isSeparator());
+    QCOMPARE(editActions.mid(7, 3),
+             QList<QAction *>({actions.copyPathAndName, actions.copyName, actions.copyPath}));
+
+    QCOMPARE(actions.undo->shortcut(), QKeySequence(QKeySequence::Undo));
+    QCOMPARE(actions.redo->shortcut(), QKeySequence(QKeySequence::Redo));
+    QCOMPARE(actions.undo->menuRole(), QAction::NoRole);
+    QCOMPARE(actions.redo->menuRole(), QAction::NoRole);
+    for (QAction *action : {actions.undo, actions.redo}) {
+        QCOMPARE(action->shortcutContext(), Qt::WidgetWithChildrenShortcut);
+        QVERIFY(f.left()->files()->actions().contains(action));
+        QVERIFY(f.right()->files()->actions().contains(action));
+    }
+}
+
+// AC-021: with an empty history both are disabled and say only "Undo" and
+// "Redo"; a move puts a step in, whose name the Undo action carries; the undo
+// hands the name over to Redo.
+void TestMainWindow::undoAndRedoNameTheStepAndFollowTheHistory()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const MainWindow::Actions &actions = f.window->actions();
+    QVERIFY(!actions.undo->isEnabled());
+    QVERIFY(!actions.redo->isEnabled());
+    QCOMPARE(actions.undo->text(), QStringLiteral("Undo"));
+    QCOMPARE(actions.redo->text(), QStringLiteral("Redo"));
+
+    // A move makes the newest step, and the Undo action names it.
+    f.click(f.left(), "one.txt");
+    f.left()->files()->clearSelection();
+    QTest::keyClick(f.window.get(), Qt::Key_F6);
+    QTRY_VERIFY(QFileInfo::exists(f.b + "/one.txt"));
+    QTRY_VERIFY(actions.undo->isEnabled());
+    QVERIFY(!actions.redo->isEnabled());
+    QVERIFY(actions.undo->text().startsWith(QStringLiteral("Undo")));
+    QVERIFY(actions.undo->text().contains(QStringLiteral("Moving")));  // the step's title
+
+    // The step undone: Redo is the one that is enabled and named now.
+    OperationRunner *runner = f.window->findChild<OperationRunner *>();
+    QVERIFY(runner);
+    QSignalSpy finished(runner, &OperationRunner::finished);
+    actions.undo->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 15000);
+    QVERIFY(actions.redo->isEnabled());
+    QVERIFY(!actions.undo->isEnabled());
+    QVERIFY(actions.redo->text().startsWith(QStringLiteral("Redo")));
+    QVERIFY(actions.redo->text().contains(QStringLiteral("Moving")));
+}
+
+// AC-016: the undo runs as any operation does — the runner's finished is
+// heard, and both panes' listings show the folders as they were before.
+void TestMainWindow::undoRunsAsAnOperationAndRefreshesBothPanes()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const MainWindow::Actions &actions = f.window->actions();
+    f.click(f.left(), "one.txt");
+    f.left()->files()->clearSelection();
+    QTest::keyClick(f.window.get(), Qt::Key_F6);
+    QTRY_VERIFY(QFileInfo::exists(f.b + "/one.txt"));
+    QTRY_VERIFY(f.window->undoJournal()->canUndo());
+
+    OperationRunner *runner = f.window->findChild<OperationRunner *>();
+    QVERIFY(runner);
+    QSignalSpy finished(runner, &OperationRunner::finished);
+    actions.undo->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 15000);
+    QVERIFY(!runner->isBusy());
+    QVERIFY(QFileInfo::exists(f.a + "/one.txt"));
+    QVERIFY(!QFileInfo::exists(f.b + "/one.txt"));
+    QTRY_VERIFY(rowOfName(*f.left()->files()->model(), "one.txt") >= 0);
+    QTRY_VERIFY(rowOfName(*f.right()->files()->model(), "one.txt") < 0);
+}
+
+// AC-018: the undone step comes back by the redo, file and all; a new
+// operation pushes the redo away and disables the action again.
+void TestMainWindow::redoAppliesTheStepAgainAndANewStepClearsIt()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const MainWindow::Actions &actions = f.window->actions();
+    f.click(f.left(), "one.txt");
+    f.left()->files()->clearSelection();
+    QTest::keyClick(f.window.get(), Qt::Key_F6);
+    QTRY_VERIFY(QFileInfo::exists(f.b + "/one.txt"));
+    QTRY_VERIFY(f.window->undoJournal()->canUndo());
+
+    OperationRunner *runner = f.window->findChild<OperationRunner *>();
+    QVERIFY(runner);
+    QSignalSpy finished(runner, &OperationRunner::finished);
+    actions.undo->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 1, 15000);
+    QVERIFY(QFileInfo::exists(f.a + "/one.txt"));
+
+    // The redo re-applies the move: the file is back at the target.
+    QVERIFY(actions.redo->isEnabled());
+    actions.redo->trigger();
+    QTRY_COMPARE_WITH_TIMEOUT(finished.size(), 2, 15000);
+    QVERIFY(QFileInfo::exists(f.b + "/one.txt"));
+    QVERIFY(!QFileInfo::exists(f.a + "/one.txt"));
+
+    // A second operation pushes the redo away: the action is disabled again.
+    f.click(f.left(), "two.txt");
+    f.left()->files()->clearSelection();
+    QTest::keyClick(f.window.get(), Qt::Key_F6);
+    QTRY_VERIFY(QFileInfo::exists(f.b + "/two.txt"));
+    QVERIFY(!actions.redo->isEnabled());
+    QVERIFY(!f.window->undoJournal()->canRedo());
+}
+
+// AC-022: with the keyboard in the editor, Cmd+Z / Ctrl+Z is the editor's
+// own: the typed text goes, and no file operation runs and no step appears.
+void TestMainWindow::theEditorKeepsItsOwnUndo()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.click(f.left(), "one.txt");
+    QTest::keyClick(f.window.get(), Qt::Key_F4);
+    QList<ViewerWindow *> viewers = f.viewersFor(f.a + "/one.txt");
+    QCOMPARE(viewers.size(), 1);
+    QPlainTextEdit *editor = viewers.first()->editor();
+    QVERIFY(!editor->isReadOnly());
+    editor->setFocus();
+
+    OperationRunner *runner = f.window->findChild<OperationRunner *>();
+    QVERIFY(runner);
+    QSignalSpy finished(runner, &OperationRunner::finished);
+
+    // The cursor sits at the start of the loaded text; the typing goes to the end.
+    editor->moveCursor(QTextCursor::End);
+    QTest::keyClicks(editor, "abc");
+    QCOMPARE(editor->toPlainText(), QStringLiteral("1abc"));
+
+    pressSequence(editor, "Ctrl+Z");
+    QCOMPARE(editor->toPlainText(), QStringLiteral("1"));
+    QVERIFY(!editor->document()->isModified());  // the modified state followed the text back
+    QCOMPARE(finished.size(), 0);    // no operation ran
+    QVERIFY(!f.window->undoJournal()->canUndo());
+    qDeleteAll(viewers);
+}
+
+// AC-024: an erase for good leaves no step — the history holds only the move
+// made beside it; its undo moves that file back, and the erased stays gone.
+void TestMainWindow::deleteForGoodLeavesNoStep()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const MainWindow::Actions &actions = f.window->actions();
+
+    f.click(f.left(), "one.txt");
+    f.left()->files()->clearSelection();
+    QTest::keyClick(f.window.get(), Qt::Key_F6);
+    QTRY_VERIFY(QFileInfo::exists(f.b + "/one.txt"));
+    QTRY_VERIFY(f.window->undoJournal()->canUndo());
+
+    f.click(f.left(), "two.txt");
+    f.left()->files()->clearSelection();
+    f.dialogs.answer = Dialogs::Answer::Yes;
+    actions.erase->trigger();
+    QTRY_VERIFY(!QFileInfo::exists(f.a + "/two.txt"));
+
+    // The history still holds the one move, with its one record.
+    QVERIFY(f.window->undoJournal()->canUndo());
+    QCOMPARE(f.window->undoJournal()->undoTopTitle(), QStringLiteral("Moving"));
+    QCOMPARE(f.window->undoJournal()->stepForUndo().items.size(), 1);
+
+    actions.undo->trigger();
+    QTRY_VERIFY(QFileInfo::exists(f.a + "/one.txt"));
+    QTRY_VERIFY(!QFileInfo::exists(f.b + "/one.txt"));
+    QVERIFY(!QFileInfo::exists(f.a + "/two.txt"));  // the erased file stays gone
 }
 
 QTEST_MAIN(TestMainWindow)

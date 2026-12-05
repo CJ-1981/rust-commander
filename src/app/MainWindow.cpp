@@ -10,6 +10,7 @@
 #include "ops/Clipboard.h"
 #include "ops/OperationRunner.h"
 #include "ops/Shell.h"
+#include "ops/UndoJournal.h"
 #include "panels/FileModel.h"
 #include "panels/FileProxyModel.h"
 #include "panels/SelectGroupDialog.h"
@@ -39,6 +40,7 @@
 
 #include <algorithm>
 #include <QItemSelectionModel>
+#include <memory>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QPlainTextEdit>
@@ -140,6 +142,7 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     , m_dialogs(dialogs ? dialogs : new GuiDialogs(this))
     , m_ownsDialogs(dialogs == nullptr)
     , m_runner(new OperationRunner(*m_dialogs, this))
+    , m_undoJournal(new UndoJournal(this))
 {
     setWindowTitle(tr("Rust Commander %1").arg(QLatin1String(APP_VERSION)));
     resize(1180, 720);
@@ -172,8 +175,17 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     // Tab goes to the other pane, wherever in the window it is pressed.
     qApp->installEventFilter(this);
 
-    // The Paste button and menu entry follow the clipboard.
+    // The Paste button and menu entry follow the clipboard; the Undo and
+    // Redo texts and enabled states follow the history.
     connect(m_clipboard, &FileClipboard::changed, this, &MainWindow::refreshActions);
+    connect(m_undoJournal, &UndoJournal::changed, this, &MainWindow::refreshActions);
+
+    // Every finished job's records become one step of the history, before
+    // anything hears of the job's end.
+    m_runner->setStepSink([this](const QString &title, UndoJournal::Step::Kind kind,
+                                 QList<UndoJournal::Record> items) {
+        m_undoJournal->pushStep(title, kind, std::move(items));
+    });
 
     // After a copy, a move or a delete, both panes show what is there now.
     connect(m_runner, &OperationRunner::finished, this, [this] {
@@ -246,6 +258,7 @@ PaneWidget *MainWindow::addPane()
     auto *pane = new PaneWidget(*m_dialogs, *m_runner, m_splitter, m_themeMenu);
     m_splitter->addWidget(pane);
     pane->setFileClipboard(m_clipboard);
+    pane->setUndoJournal(m_undoJournal);
     connect(pane, &PaneWidget::activated, this, &MainWindow::setActivePane);
     connect(pane, &PaneWidget::stateChanged, this, &MainWindow::refreshActions);
     connect(pane, &PaneWidget::transferRequested, this,
@@ -293,9 +306,27 @@ void MainWindow::createActions()
     a.copy->setMenuRole(QAction::NoRole);
     make(&a.move, "folder-input", tr("Move"), {key("F6")}, [pane] { pane()->moveToOtherPane(); });
     a.move->setToolTip(tr("Move the selected items to the other pane (F6)"));
-    // @MX:NOTE: [SPEC-CLIP-001] the three act only while the focus is in a file list: WidgetWithChildrenShortcut
-    // is looked for in the focus widget and its parents, and no text field is inside a FileView, so
-    // Ctrl+C, Ctrl+X and Ctrl+V stay the field's own there. Do not make these WindowShortcuts.
+    // @MX:NOTE: [SPEC-UNDO-001] NoRole keeps "Undo" and "Redo" in this window's own Edit menu,
+    // beside the Cut, Copy and Paste they sit over, instead of merged into the macOS menu bar's
+    // system Edit menu; WidgetWithChildrenShortcut is what leaves the text fields' and the
+    // editor's own text undo alone: the shortcut is only looked for in a file list and below.
+    // Made without `make` because they have no icon (the icon set has no undo
+    // glyph for them yet), as the text copies are; the platform keys are theirs.
+    a.undo = new QAction(tr("Undo"), this);
+    a.undo->setShortcuts({QKeySequence(QKeySequence::Undo)});
+    a.redo = new QAction(tr("Redo"), this);
+    a.redo->setShortcuts({QKeySequence(QKeySequence::Redo)});
+    connect(a.undo, &QAction::triggered, this, [this] { undoLast(); });
+    connect(a.redo, &QAction::triggered, this, [this] { redoLast(); });
+    for (QAction *action : {a.undo, a.redo}) {
+        action->setToolTip(QStringLiteral("%1 (%2)").arg(
+                action->text(), action->shortcut().toString(QKeySequence::PortableText)));
+        action->setMenuRole(QAction::NoRole);
+        action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        for (PaneWidget *widget : {m_left, m_right}) {
+            widget->files()->addAction(action);
+        }
+    }
     make(&a.cut, "scissors", tr("Cut"), {key("Ctrl+X")}, [pane] { pane()->cutSelected(); });
     a.cut->setToolTip(tr("Cut the selected items, to move them by a paste (Ctrl+X)"));
     make(&a.copyToClipboard, "copy", tr("Copy"), {key("Ctrl+C")}, [pane] { pane()->copySelected(); });
@@ -352,7 +383,10 @@ void MainWindow::createActions()
         if (files.isEmpty() && !pane()->cursorPath().isEmpty()) {
             files = {pane()->cursorPath()};
         }
-        MultiRenameWindow::open(files, *m_dialogs, this);
+        MultiRenameWindow *window = MultiRenameWindow::open(files, *m_dialogs, m_undoJournal, this);
+        // The window's Undo button runs the very undo the Edit menu's Undo
+        // runs: one path, on the worker thread.
+        window->setUndoTrigger([this] { undoLast(); });
     });
     make(&a.duplicates, "copy", tr("Find duplicate files"), {key("Ctrl+Shift+D")}, [this, pane] {
         DuplicatesWindow::open(pane()->directory(), *m_dialogs, this);
@@ -632,6 +666,9 @@ void MainWindow::createMenus()
     file->addAction(m_quit);
 
     QMenu *edit = menuBar()->addMenu(tr("&Edit"));
+    edit->addAction(a.undo);
+    edit->addAction(a.redo);
+    edit->addSeparator();
     edit->addAction(a.cut);
     edit->addAction(a.copyToClipboard);
     edit->addAction(a.paste);
@@ -899,6 +936,11 @@ void MainWindow::refreshActions()
     }
     // What the clipboard holds, not what this pane shows.
     m_actions.paste->setEnabled(pane->canPaste());
+    // What the history holds, and the step its top names.
+    m_actions.undo->setEnabled(m_undoJournal->canUndo());
+    m_actions.undo->setText(m_undoJournal->undoText());
+    m_actions.redo->setEnabled(m_undoJournal->canRedo());
+    m_actions.redo->setText(m_undoJournal->redoText());
     for (QAction *action : {m_actions.open, m_actions.view, m_actions.edit, m_actions.rename}) {
         action->setEnabled(cursor);
     }
@@ -914,6 +956,81 @@ void MainWindow::refreshActions()
     m_actions.folderTree->setChecked(pane->showsFolderTree());
     // An open eye over files that are shown, a closed one over files that are not.
     Icons::setIcon(m_actions.hidden, m_actions.hidden->isChecked() ? "eye" : "eye-off");
+}
+
+// The Undo command's work: the newest step of the history reversed as an
+// operation — the runner's worker thread, the progress window, its Stop —
+// and both panes refreshed by the runner's finished when it is over.
+void MainWindow::undoLast()
+{
+    UndoJournal::Step step = m_undoJournal->stepForUndo();
+    if (step.title.isEmpty()) {
+        return;
+    }
+    // A step that cannot be undone is skipped, not a block: it is taken off
+    // the history, said so, and the next Undo reaches the step under it.
+    if (!step.undoable) {
+        QString why;
+        for (const UndoJournal::Record &record : step.items) {
+            if (record.kind == UndoJournal::Record::Kind::NotUndoable) {
+                why = record.a;
+            }
+        }
+        m_dialogs->tell(tr("Undo"), tr("%1 cannot be undone: %2.").arg(step.title, why));
+        m_undoJournal->commitSkipped();
+        return;
+    }
+    // The worker fills the step's marks and the trash paths; the outcome is
+    // committed here, when the job is over.
+    auto worked = std::make_shared<UndoJournal::Step>(step);
+    auto result = std::make_shared<UndoJournal::Result>();
+    m_runner->run(step.title,
+                  [this, worked, result](FileOps::Progress &progress, FileOps::OverwritePrompt &,
+                                         QString *, FileOps::Recorder *) {
+                      *result = m_undoJournal->reverse(*worked, progress);
+                      // False with an empty error: stopped by the user.
+                      return !result->stopped;
+                  },
+                  [this, worked, result](const QString &) {
+                      for (const QString &report : result->reports) {
+                          m_dialogs->tell(tr("Undo"), report);
+                      }
+                      if (result->reports.isEmpty() || result->reversed > 0 || result->stopped) {
+                          m_undoJournal->commitUndo(*worked);
+                      } else {
+                          // Nothing was reversed: a dead step is dropped, so
+                          // that the next Undo reaches the step under it.
+                          m_undoJournal->commitSkipped();
+                      }
+                  });
+}
+
+// The Redo command's work: the same shape, the stacks exchanged, the records
+// re-applied forward.
+void MainWindow::redoLast()
+{
+    UndoJournal::Step step = m_undoJournal->stepForRedo();
+    if (step.title.isEmpty()) {
+        return;
+    }
+    auto worked = std::make_shared<UndoJournal::Step>(step);
+    auto result = std::make_shared<UndoJournal::Result>();
+    m_runner->run(step.title,
+                  [this, worked, result](FileOps::Progress &progress, FileOps::OverwritePrompt &,
+                                         QString *, FileOps::Recorder *) {
+                      *result = m_undoJournal->reapply(*worked, progress);
+                      return !result->stopped;
+                  },
+                  [this, worked, result](const QString &) {
+                      for (const QString &report : result->reports) {
+                          m_dialogs->tell(tr("Redo"), report);
+                      }
+                      if (result->reports.isEmpty() || result->reversed > 0 || result->stopped) {
+                          m_undoJournal->commitRedo(*worked);
+                      } else {
+                          m_undoJournal->commitSkipped(true);
+                      }
+                  });
 }
 
 void MainWindow::showViewer(const QString &path, bool edit)

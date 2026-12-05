@@ -7,6 +7,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
+
 #include "tools/RenameRules.h"
 
 class QCheckBox;
@@ -18,6 +20,7 @@ class QPushButton;
 class QTableView;
 class QTimer;
 class QWidget;
+class UndoJournal;
 
 class PreviewModel;
 
@@ -25,7 +28,8 @@ class PreviewModel;
 // and a few rules. Before anything on disk is touched, the table shows every
 // file next to what it would be called, and what keeps a file from being
 // renamed. After a rename it says what became of each file, and Undo gives
-// the files their names back, batch by batch.
+// the last batch its names back — through the app's undo history, which the
+// batch was pushed into.
 //
 // The window asks nothing: the preview is the question, and the table is the
 // answer. It deletes itself when it is closed.
@@ -35,29 +39,31 @@ class MultiRenameWindow : public QDialog {
 public:
     // What the table says about a file.
     enum class State {
-        Rename,         // it will be renamed
-        Unchanged,      // the rules leave its name as it is
-        Problem,        // it can't be renamed; `message` says why
-        Renamed,        // it was renamed
-        Failed,         // renaming it failed; `message` says why
-        Restored,       // Undo gave it its old name back
-        RestoreFailed,  // that failed; `message` says why
+        Rename,     // it will be renamed
+        Unchanged,  // the rules leave its name as it is
+        Problem,    // it can't be renamed; `message` says why
+        Renamed,    // it was renamed
+        Failed,     // renaming it failed; `message` says why
     };
 
     // One row of the table.
     struct Row {
-        QString name;     // the file's name; after a rename or an Undo: the one it had before
+        QString name;     // the file's name; after a rename: the one it had before
         QString path;     // where the file is now
         QString newName;  // what the rules make of its name, or what it was renamed to
         State state = State::Problem;
-        QString message;  // Problem, Failed and RestoreFailed: why
+        QString message;  // Problem and Failed: why
     };
 
     // Opens a window for `files`; it closes itself once the user is done.
-    static MultiRenameWindow *open(const QStringList &files, Dialogs &dialogs, QWidget *parent = nullptr);
+    // The batches it renames are pushed into `journal`, and its Undo button
+    // undoes through the journal.
+    static MultiRenameWindow *open(const QStringList &files, Dialogs &dialogs,
+                                   UndoJournal *journal = nullptr, QWidget *parent = nullptr);
 
     // `dialogs` is what every window of the app takes. This one has no use for it.
-    explicit MultiRenameWindow(Dialogs &dialogs, QWidget *parent = nullptr);
+    explicit MultiRenameWindow(Dialogs &dialogs, UndoJournal *journal = nullptr,
+                               QWidget *parent = nullptr);
 
     // The files to rename. The table shows them, and the counter counts them,
     // in this order; a file that is in the list twice is in the table once.
@@ -86,16 +92,22 @@ public:
     // What the line under the table says: how many files will be renamed, or
     // what is wrong with the rules, or how the last rename went.
     QString statusText() const;
-    // Whether there is a batch that Undo can give back.
+    // Whether there is a batch that Undo can give back: the newest step of
+    // the history is a batch rename — the journal holds it, not the window.
     bool canUndo() const;
 
     // Does what the Rename button does: renames the rows that can be, one
-    // after the other. A file that can't be renamed stops nothing; its row
-    // says why. Returns how many files were renamed.
+    // after the other, and pushes the batch into the journal as one step. A
+    // file that can't be renamed stops nothing; its row says why. Returns
+    // how many files were renamed.
     int renameAll();
-    // Does what the Undo button does: gives the last batch its old names back,
-    // the file that was renamed last first. Returns how many files were.
-    int undo();
+
+    // What the Undo button fires: the app's own undo (MainWindow::undoLast),
+    // so the batch is undone through the journal, on the worker thread. The
+    // button never reverses anything by itself, and its enabled state
+    // follows the journal's newest step live — on only while that is a
+    // batch rename, so it can never undo a step of another kind.
+    void setUndoTrigger(std::function<void()> trigger);
 
     // While the rules are being typed, the table follows shortly after the
     // last change; this makes it follow now. Everything above already does.
@@ -129,14 +141,8 @@ private:
         bool exists = false;
     };
 
-    // A rename that was made, to be undone.
-    struct Renaming {
-        QString path;     // where the file is now
-        QString oldName;  // what it was called
-    };
-
-    // What became of a row in the last rename or Undo. It is shown until the
-    // rules change.
+    // What became of a row in the last rename. It is shown until the rules
+    // change.
     struct Outcome {
         State state = State::Failed;
         QString message;
@@ -146,7 +152,7 @@ private:
 
     void buildUi();
     // Reads the rules from the fields and works out every row. The outcomes
-    // of a rename or an Undo are then shown on their rows, until the rules change.
+    // of a rename are then shown on their rows, until the rules change.
     void rebuild(const QHash<int, Outcome> &outcomes = {});
     // The fields changed: follow shortly.
     void scheduleUpdate();
@@ -160,7 +166,8 @@ private:
     QList<File> m_files;
     QList<Row> m_rows;
     QHash<QString, int> m_rowOfPath;         // path -> row
-    QList<QList<Renaming>> m_batches;        // what Undo can give back, the last first
+    UndoJournal *m_journal = nullptr;        // the batches go here; it holds what Undo can give back
+    std::function<void()> m_undoTrigger;     // what the Undo button fires; the app wires it
     RenameRules::Settings m_settings;
     bool m_updatePending = false;
 
