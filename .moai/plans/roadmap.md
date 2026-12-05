@@ -29,6 +29,10 @@ work sits in the main checkout.
 
 | SPEC | Phase | Started | Branch | Session note |
 |---|---|---|---|---|
+| SPEC-SORT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `SORT-001` |
+| SPEC-PANELS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PANELS-001` |
+| SPEC-EDIT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `EDIT-001` |
+| SPEC-ARCH-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `ARCH-001` |
 | SPEC-DIRCMP-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `DIRCMP-001`. Plan committed (`a77263e`), self-reviewed only It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
 | SPEC-CLIPHIST-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `CLIPHIST-001`. Plan committed (`2f03902`), self-reviewed only A draft at the top of Tier M, not audit-ready. It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
 | SPEC-FLAT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `FLAT-001`. Plan committed (`4b99bec`), self-reviewed only Tier L, not the M of its brief. It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
