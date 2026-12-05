@@ -1185,6 +1185,23 @@ change itself and re-ran the suite: `100% tests passed, 0 tests failed
 out of 19`. The regression test was written after the fix; the failing
 state is the probe's output above, not a run of the test itself.
 
+### E.2.4 Fourth follow-up — a key for the Thumbnails switch — DONE
+
+The owner confirmed by hand that Cmd+1 now fires on macOS and that the
+rows of the list are right again, and asked for a key on the Thumbnails
+switch too. That changes one detail of the owner's own earlier decision
+(the switch was planned "a button, no key"); the switch stays per pane
+and per session. Key: `Ctrl+Shift+1` (`Cmd+Shift+1` on a Mac), beside
+`Ctrl+1`; it was free in the app. One line in `MainWindow::createActions`
+(the action already stood in the View menu and the button row, so its
+shortcut resolves). Test: `test_mainwindow`
+`ctrlShift1TurnsTheThumbnailsOfTheActivePane` (RED first: the press left
+the switch off; then GREEN: on, with the Tiles action enabled and the
+menu's check mark set; off again; the other pane untouched). The
+orchestrator made this change itself and re-ran the suite: `100% tests
+passed, 0 tests failed out of 19`. The real Mac press is the owner's to
+confirm.
+
 ### M6 — CI and delivery (REQ-022; AC-022) — DONE, the CI half awaits its run
 
 Solo, serial; on top of M5 (`f4d4c8d`). Committed on `WT-thumb-images`
