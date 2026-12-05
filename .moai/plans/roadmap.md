@@ -96,7 +96,7 @@ comments, iCloud sync of connections, the license).
 | Stage | SPECs (proposed) | Why in this order |
 |---|---|---|
 | A. Run what is written | `SPEC-PATH-001`, then `SPEC-VIEW-001`, then `SPEC-THUMB-001` | PATH is smallest and finishes the clipboard work. VIEW and THUMB both change the F3/F4 path, so VIEW goes first and THUMB builds on it. |
-| B. File operations | OPS-001, CLASH-001, UNDO-001 | The clearest gap for a file manager. The clash choices are a prerequisite for sync. |
+| B. File operations | OPS-001, OPS-002, CLASH-001, UNDO-001 | The clearest gap for a file manager. The clash choices are a prerequisite for sync. |
 | C. Navigation and layout | WORK-001, TABS-001, COLS-001, SORT-001, PANELS-001 | Workspaces is cheap. Columns and layout depend on what `QFileSystemModel` provides, which the plan has to establish. |
 | D. Preview and viewer | HEX-001, EDIT-001, PREVIEW-001 | PREVIEW reuses the engine of THUMB-001, so it waits for it. |
 | E. Customization | PALETTE-001, SETTINGS-001, BARS-001 | The palette lists the actions `MainWindow::createMenus()` already collects. |
@@ -121,20 +121,39 @@ to be decided or checked first.
 
 ### Stage B — File operations
 
-#### OPS-001 — Operation queue with pause and resume (M)
+#### OPS-001 — Pause and resume for file operations (S)
 
-- **Closes:** pause and resume, speed and time left, a visible list of the
-  waiting jobs, cancelling one waiting job without stopping the running one,
-  a progress window that can be closed while the work goes on.
-- **Where:** `src/ops/OperationRunner.{h,cpp}` (the queue, the worker
-  thread, the cancel flag are there), the progress window made per job in
-  `src/app/Dialogs.{h,cpp}`, `FileOps::Progress::tick`.
-- **Depends on:** stage A (it changes how jobs are shown; nothing else).
-- **Check first:** whether pause can block the worker cleanly at the point
-  where `tick` returns false, and whether that can be done without holding
-  the mutex the overwrite prompt uses. Time left needs `tick` to keep
-  timestamps. The test helpers that wait on `OperationRunner::finished` will
-  change with a persistent queue window.
+Planned on 2026-12-05 as `SPEC-OPS-001` (Tier S). Not run yet.
+
+- **Closes:** Pause and Resume for the running job, and Pause all, which
+  also starts the waiting jobs held.
+- **Where:** `src/ops/OperationRunner.{h,cpp}` only. The progress window
+  is made there (`showProgress`), not in `Dialogs`.
+- **Depends on:** stage A.
+- **Cut from the first brief (now OPS-002):** speed and time left, a
+  visible list of the waiting jobs, cancelling one waiting job, a
+  progress window that can be closed while the work goes on.
+- **Known from planning:** the worker can be held between two progress
+  reports without touching `FileOps`, and without the mutex of the
+  overwrite question. `FileOps::trash` reports no progress, so a trash
+  job cannot be paused and shows no window today.
+
+#### OPS-002 — Operations window: the queue, speed and time left (M)
+
+- **Closes:** speed and time left, a visible list of the waiting jobs,
+  cancelling one waiting job without stopping the running one, a progress
+  window that can be closed while the work goes on.
+- **Where:** `src/ops/OperationRunner.{h,cpp}` (the queue and the window
+  it makes), `src/app/MainWindow` (a Window menu item, a button while jobs
+  exist), `FileOps::Progress::tick` (it gets bytes, not only units).
+- **Depends on:** `SPEC-OPS-001` (the pause buttons move into the new
+  window).
+- **Check first:** `tick` mixes bytes with one unit per file and folder,
+  so a bytes-per-second figure needs the raw bytes. Time left needs
+  `tick` to keep timestamps. `Job` has no id, which a list with a cancel
+  button per row needs. The test helpers that wait on
+  `OperationRunner::finished` will change with a persistent window.
+  Whether trash should report progress.
 
 #### CLASH-001 — Keep both, Rename, and a Merge choice on a clash (S–M)
 
@@ -142,7 +161,7 @@ to be decided or checked first.
   explicit Merge or Replace when a folder meets a folder of the same name.
 - **Where:** the overwrite prompt in `src/app/Dialogs.{h,cpp}`, the copy and
   move paths in `src/ops/FileOps.cpp`.
-- **Depends on:** stage A. Should be planned after OPS-001 so the two agree
+- **Depends on:** stage A. Should be planned after OPS-002 so the two agree
   on where the prompt lives.
 - **Today:** Replace, Skip, Replace all, Skip all, Cancel; a folder onto a
   folder of the same name merges.

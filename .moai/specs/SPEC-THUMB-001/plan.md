@@ -24,7 +24,7 @@ Sequencing with the other SPECs (Tier L note):
   touch `ViewerWindow.cpp` or `Theme`, and it branches **before** the
   viewer is made (`MainWindow::showViewer`, `:758-765`). The two can be
   run in either order; if both are open at once, this SPEC's edit of
-  `CMakeLists.txt` (four source pairs, two test names) and
+  `CMakeLists.txt` (three source pairs, two test names) and
   `tests/mainwindow.cpp` must be re-read right before the edit.
 - `SPEC-PATH-001` (untracked, draft) touches `MainWindow`/`PaneWidget`
   by its name; same rule: re-read before each edit, additive edits.
@@ -500,7 +500,7 @@ public:
 | `src/main.cpp:43-59`, `:18-38` | `--render` flags, `renderTo` | `--tiles` flag; the wait for in-flight thumbnails (§G) |
 | `resources/resources.qrc`, `resources/icons/image.svg`, `layout-grid.svg` (new) | — | two Lucide icons, listed in the qrc |
 | `CMakeLists.txt:17` | `find_package` | unchanged (Gui through Widgets, Svg linked) |
-| `CMakeLists.txt:58-59` | viewer sources | the four new pairs inserted before, each in the same style |
+| `CMakeLists.txt:58-59` | viewer sources | the three new pairs inserted before, each in the same style |
 | `CMakeLists.txt:143-144` | `APP_TESTS` | `thumbnails imageviewer` appended -> 19 |
 | `.github/workflows/ci.yml:51`, `:293` | `archives: 'qtbase qtsvg'` | `modules: 'qtimageformats'` added — the form is confirmed by M0 item 8 (the CI install log) before the edit |
 | `ci.yml:91`, `:380` | deployers | a step that lists `imageformats` of the bundle and fails when the WebP, the TIFF and the SVG plugins are not all there |
@@ -725,8 +725,8 @@ look, not a criterion).
 - **R-11 Theme and text scale.** Policy (matching REQ-THUMB-012 and
   AC-013): the cell grows, the picture square does not. The picture
   square is always the chosen edge; the name area is
-  `fontMetrics.height() * 2 + 8` at any scale, and the cell height is
-  `edge + name area + padding` — at text scale 3.0 and edge 48 the
+  `fontMetrics.height() * 2` at any scale, and the cell height is
+  `edge + name area + 8` — at text scale 3.0 and edge 48 the
   name area is taller than the picture, and that is the accepted
   result. AC-013 measures at scale 1.0 and 2.0; AC-013a at a 160 px
   pane.

@@ -2,10 +2,10 @@
 
 ## Plan-phase record
 
-- **Tier:** L (about 24 files; §J adds 12 new files — four source
+- **Tier:** L (about 24 files; §J adds 10 new files — three source
   pairs, two test programs, two icons — milestones M0-M7; ceilings 25
   REQ / 25 AC, and the SPEC counts **22 primary** acceptance criteria,
-  its 13 edge cases being sub-cases of the primaries, not separate
+  its 14 edge cases being sub-cases of the primaries, not separate
   entries against the ceiling). **Route:** B (PR route; late-branch, nothing created at plan
   time). **Mode:** tdd (RED -> GREEN -> REFACTOR, requirement by
   requirement).
@@ -70,7 +70,7 @@
 - [x] SPEC ID check run as a command: `SPEC-THUMB-001` -> `PASS`.
 - [x] Frontmatter: 12 canonical fields present, no snake_case alias,
   `phase` is a release label (`"v0.3.1 target"`, the project version,
-  `CMakeLists.txt:10`), `tier: L`, `version: "0.2.0"`.
+  `CMakeLists.txt:10`), `tier: L`, `version: "0.3.0"`.
 - [x] `research.md` written, with file:line, Qt facts marked as such,
   M0 list, contradictions, confidence/gaps.
 - [x] `spec.md`: 12 frontmatter fields, HISTORY, §A-§H, GEARS notation,
@@ -96,7 +96,12 @@
   B-24 confirmed fixed except B-23 partly, closed by the End/Home and
   rectangle wording of iteration 2). Every finding — C-1..C-13 — was
   applied in place. The deltas were re-checked by the orchestrator
-  only; no third audit was run.
+  only before iteration 3 ran.
+- [x] Independent plan review, iteration 3 (delta-scoped): **PASS**,
+  score 0.94. C-1..C-13 confirmed fixed (C-13 partly: one count was
+  still wrong). Its five minor slips of the revision and two minor
+  pre-existing count errors are applied in place; that last pass was
+  checked by the orchestrator only.
 
 ## §E.1 Plan-phase Audit-Ready Signal
 
@@ -107,18 +112,20 @@
   task).
 - Requirements: 22 (REQ-THUMB-001..022); ceiling 25 for Tier L. None
   added, none retired in iteration 1.
-- Acceptance criteria: 22 (+13 edge cases: AC-002a/b, 004a/b, 009a/b/c/d,
+- Acceptance criteria: 22 (+14 edge cases: AC-002a/b, 004a/b, 009a/b/c/d,
   010a/b, 011a, 013a/b, 018a); ceiling 25. None added, none retired.
 - Open-question markers: **0**. The one marker of the first draft
   (switch model) was resolved by the owner during audit iteration 1.
-- Audit: iteration 1 FAIL 0.69, iteration 2 NEEDS REVISION 0.88; all
+- Audit: iteration 1 FAIL 0.69, iteration 2 NEEDS REVISION 0.88, all
   findings of both applied in place; the iteration-2 deltas re-checked
-  by the orchestrator only (no third audit).
+  by the orchestrator only. Iteration 3 (delta-scoped, by an auditor):
+  **PASS 0.94**; its five minor slips and two minor pre-existing count
+  errors are applied in place and checked by the orchestrator only.
 - Requirement / AC ceiling: the SPEC carries 22 requirements and 22
-  primary acceptance criteria (ceilings 25 / 25). Its 13 edge cases
+  primary acceptance criteria (ceilings 25 / 25). Its 14 edge cases
   (AC-002a/b, 004a/b, 009a/b/c/d, 010a/b, 011a, 013a/b, 018a) are
   sub-cases inside their primary ACs, not counted against the ceiling;
-  a stricter count that included them (35) would breach it. This
+  a stricter count that included them (36) would breach it. This
   counting is the one `acceptance.md` §D and this signal use.
 - plan_complete_at: 2026-11-29T20:01:23Z (read from the system clock after
   the orchestrator's spot check)
@@ -143,8 +150,11 @@ _<pending sync-phase>_
   marker.
 - plan-audit iteration 2: NEEDS REVISION (0.88, above the 0.85 bar;
   all must-pass checks pass) — every finding C-1..C-13 applied in
-  place; the deltas re-checked by the orchestrator only (no third
-  audit).
+  place; the deltas re-checked by the orchestrator only before
+  iteration 3.
+- plan-audit iteration 3 (delta-scoped): **PASS** (0.94) — C-1..C-13
+  confirmed fixed; seven minor wording and count slips applied in
+  place and checked by the orchestrator only.
 - Phase 12 (GitHub issue): skipped, no `--issue` flag
 - Phase 13 (git): late-branch, no branch created, nothing pushed
 - Phase 14 (MX tags): full-depth plan in plan.md §L
