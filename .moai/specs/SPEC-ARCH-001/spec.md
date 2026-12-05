@@ -44,10 +44,13 @@ This SPEC adds:
 - The safety rules the brief names, as requirements: extracting stops
   and leaves nothing behind when the disk is nearly full or when an
   archive would unpack far beyond its size (more than 200 times its
-  own size, 10 GB or more, or a million entries); an entry whose path
-  escapes the destination (`..`, an absolute path, a symlink entry) is
-  refused; nothing that is already there is replaced without the clash
-  question; the new archive and the extracted folder are written under
+  own size, 10 GB or more, or a million entries); an entry that fails
+  the name or type checks — a `..` component under either separator, an
+  absolute, drive-letter or UNC path, a name Windows forbids (a
+  trailing space or dot, a reserved device name), a symlink or
+  hardlink entry, an entry the archive marks encrypted — is refused
+  before anything is written; nothing that is already there is replaced
+  without the clash question; the new archive and the extracted folder are written under
   a temporary name and take their real names only when they are
   complete.
 - Long jobs report **bytes** (so the operations window's speed line
@@ -106,9 +109,9 @@ is asked about, not overwritten.
   (`OperationRunner.h:78-85`, `:36`); `copy` and `move` are enqueued
   exactly so (`OperationRunner.cpp:132-150`), one at a time on
   `QtConcurrent::run` (`:400`). Pause holds at every report
-  (`:255-303`), Stop at the next one (`:44-50`); `Done` runs on the
-  GUI thread (`:383-385`), and `MainWindow` refreshes both panes on
-  every `finished` (`MainWindow.cpp:155-158`).
+(`:255-303`), Stop at the next one (`:44-50`); `Done` runs on the
+GUI thread (`:383-385`), and `MainWindow` refreshes both panes on
+every `finished` (`MainWindow.cpp:177-181`).
 - **The report carries bytes** since SPEC-OPS-002:
   `tick(done, total, bytesDone, bytesTotal, current)`
   (`FileOps.h:59-63`), which the operations window's speed line reads
@@ -130,29 +133,34 @@ is asked about, not overwritten.
   `:241-251`). The archive engine follows both shapes, and removes a
   whole temporary output, not only the last file.
 - **Where the commands hang**: the window's actions reach the panes'
-  context menus through `setMenuActions` (`MainWindow.cpp:506-512`,
-  `PaneWidget.cpp:557-560`, `fillContextMenu` `:574-582`) and the File
-  menu by hand (`MainWindow.cpp:547-574`); `refreshActions` decides
-  what is enabled (`:824-852`). The selection pattern — marks, or the
-  row under the cursor — is `deleteSelected` (`PaneWidget.cpp:1140-1165`);
-  "the other pane" is `transfer`'s rule (`MainWindow.cpp:806-822`).
+  context menus through `setMenuActions` (`MainWindow.cpp:548-556`,
+  `PaneWidget.cpp:633-636`, `fillContextMenu` `:650-657`) and the File
+  menu by hand (`MainWindow.cpp:590-611`); `refreshActions` decides
+  what is enabled (`:868-903`). The selection pattern — marks, or the
+  row under the cursor — is `deleteSelected` (`PaneWidget.cpp:1528-1548`);
+  "the other pane" is `transfer`'s rule (`MainWindow.cpp:850-866`).
   What the selection produces is chosen with `m_selectNext` +
-  refresh, as `newFolder` does (`PaneWidget.cpp:1070-1093`).
+  refresh, as `newFolder` does (`PaneWidget.cpp:1458-1479`).
 - **Free space** is a call away: `Shell::freeBytes(path)`
   (`src/ops/Shell.h:34`), -1 when unknown.
 - **Recognition is by suffix**: .zip, .tar, .tar.gz, .tgz in this
   SPEC; double-click keeps opening with the application
-  (`PaneWidget::openCursor`, `PaneWidget.cpp:1027-1047`) until
+  (`PaneWidget::openCursor`, `PaneWidget.cpp:1415-1436`) until
   `ARCH-002` changes that on purpose.
 - The test ground: `tests/archives.cpp` (new) after `tests/fileops.cpp`'s
   engine-first shape (`ScriptedDialogs`, `tests/helpers.h:90-132`);
   `tests/operationrunner.cpp`'s `Fixture` (`:65-102`) and `waitPaused`
-  (`:118-147`); `tests/mainwindow.cpp`'s `Fixture` (`:94-146`). No test
+  (`:118-147`); `tests/mainwindow.cpp`'s `Fixture` (`:95-152`). No test
   uses a system tool: roundtrip fixtures are written by the code under
-  test, the hostile entries (a `..` path, an absolute path, a symlink)
-  are committed byte arrays (`research.md` §7). Baselines measured
-  2026-12-05: `test_fileops` 47/0/1, `test_operationrunner` 23/0/1,
-  `test_mainwindow` 52/0/0, `test_panewidget` 48/0/0,
+  test, the hostile entries (a `..` path under either separator, an
+  absolute path, a drive-letter head absolute and relative, a UNC head,
+  a name with a trailing space or dot, a reserved device name, a
+  symlink, a hardlink, an entry marked encrypted) are committed byte
+  arrays (`research.md` §7, `plan.md` §I). Baselines re-measured
+  2026-12-05 on `main` at `9bdc7f4` (the TABS `efb7a99` and COLS
+  `7e5cc5d` merges in; the plan-phase numbers at `f36c839` moved with
+  them): `test_fileops` 47/0/1, `test_operationrunner` 23/0/1,
+  `test_mainwindow` 58/0/0, `test_panewidget` 66/0/0,
   `test_operationswindow` 10/0/1, suite 18/18 (`research.md` §7).
 
 ## §C Requirements (GEARS)
@@ -161,13 +169,15 @@ Delta markers: `[ADD]` `src/ops/Archives.{h,cpp}`,
 `tests/archives.cpp`, `third_party/zlib/`, `third_party/libarchive/`,
 `resources/icons/file-archive.svg`;
 `[MODIFY]` `src/ops/OperationRunner.{h,cpp}`,
-`src/app/MainWindow.{h,cpp}`, `src/panels/PaneWidget.{h,cpp}`,
+`src/app/MainWindow.{h,cpp}`, `src/app/AboutDialog.{h,cpp}` (the About
+box's component list gains the two libraries),
+`src/panels/PaneWidget.{h,cpp}`,
 `CMakeLists.txt` (third-party glue included),
 `resources/resources.qrc`, `resources/licenses/` (the library's
 licence texts), `tests/operationrunner.cpp`, `tests/mainwindow.cpp`.
 
 Acceptance summary (Given-When-Then in `acceptance.md` §D — twelve
-criteria over twenty-three tests; none run yet):
+criteria over twenty-four tests; none run yet):
 
 | AC | REQ | test program · tests | status |
 |---|---|---|---|
@@ -177,7 +187,7 @@ criteria over twenty-three tests; none run yet):
 | AC-004 | 004 | archives · extractHereAsksAboutWhatIsInTheWay, keepBothAndRenameWorkOnAnExtract; mainwindow · extractHereUnpacksIntoThePaneShown | planned |
 | AC-005 | 005 | archives · extractToItsOwnFolderCompletesUnderATempName; mainwindow · extractEachSelectedArchiveIntoItsOwnFolder | planned |
 | AC-006 | 006 | mainwindow · extractToTheOtherPaneUnpacksThere | planned |
-| AC-007 | 007 | archives · pathsThatEscapeTheDestinationAreRefused, aSymlinkEntryRefusesTheExtract | planned |
+| AC-007 | 007 | archives · pathsThatEscapeTheDestinationAreRefused, aSymlinkEntryRefusesTheExtract, anEncryptedEntryRefusesTheExtract | planned |
 | AC-008 | 008 | archives · aNearlyFullDiskRefusesBeforeWriting | planned |
 | AC-009 | 009 | archives · anArchiveThatUnpacksTooFarIsRefused | planned |
 | AC-010 | 010 | archives · extractToItsOwnFolderAsksNothingInside (with AC-004's two slots) | planned |
@@ -211,7 +221,12 @@ criteria over twenty-three tests; none run yet):
   shall be asked for it (Replace, Skip, Keep both, Rename, and the
   "all" answers), and **when** a folder of the archive lands on a
   folder of the same name, the folder question shall be asked once per
-  folder, as a copy asks it.
+  folder, as a copy asks it. Whether something is "already there" is
+  what the platform's own existence check answers, as
+  `FileOps::nextFreeName`'s is (`FileOps.h:128-133`): on a file system
+  that matches names case-insensitively (macOS, Windows), an entry
+  whose name differs from what is there only by case lands on it and
+  is asked about; on a case-sensitive one it is written beside it.
 - **REQ-ARCH-005** — When the user chooses Extract to its own folder
   for one or more recognised archives, each archive shall be unpacked
   into a new folder named after the archive's base name (without the
@@ -227,11 +242,30 @@ criteria over twenty-three tests; none run yet):
   pair rules as Copy use); **while** both panes show the same folder,
   the command shall be disabled.
 - **REQ-ARCH-007** — Before anything of an extract is written, every
-  entry of the archive shall have been checked: **when** an entry's
-  path holds a `..` component, or is absolute, or the entry is a
-  symlink or a hardlink (anything that is not a plain file or a
-  folder), the job shall be refused with an error naming the entry,
-  and nothing shall have been written at the destination.
+  entry of the archive shall have been checked in the listing pass.
+  The check splits each entry's path on **both** separators (a `\` is
+  treated as a `/` before the split, on every platform — the split is
+  the engine's own, not `fs::path`'s platform-dependent one, so the
+  same archive is judged the same on macOS, Windows and Linux), strips
+  one trailing separator (the folder marker the formats carry), and
+  requires every component to pass `FileOps::isAllowedName`
+  (`FileOps.h:126` — the house's name rules, the strictest of the
+  platforms) with no component left empty. **When** an entry's path
+  fails that check — which refuses at least: a `..` component with
+  either separator (`../evil.txt`, `..\evil.txt`), an absolute path (a
+  leading `/` or `\`), a drive-letter head absolute or drive-relative
+  (`C:\evil.txt`, `C:evil.txt`), a UNC head (`\\server\share\evil.txt`),
+  a component that ends in a space or a dot, a reserved device name
+  (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, under
+  their own name or before an extension, as `CON.txt`); **when** the
+  entry is a symlink or a hardlink (a link entry's target cannot
+  escape, and no later entry can be written through it, because the
+  refusal precedes every write); **when** the archive marks the entry
+  encrypted (`archive_entry_is_encrypted`, with
+  `archive_read_has_encrypted_entries` beside it); or **when** the
+  entry is anything else that is not a plain file or a folder — the
+  job shall be refused with an error naming the entry, and nothing
+  shall have been written at the destination.
 - **REQ-ARCH-008** — **When** free space on the destination's volume
   is less than the archive's total uncompressed size plus a margin of
   64 MiB, an extract shall be refused before anything is written;
@@ -264,7 +298,9 @@ criteria over twenty-three tests; none run yet):
   written shall be removed, as a stopped copy keeps what is done
   (`FileOps.cpp:477-481`); **when** such an extract fails part-way
   (space or limits), what the job itself wrote shall be removed, so
-  the destination is left as the job found it.
+  that nothing the job wrote remains — an original that a Replace
+  answer removed before the write is not restored, as in a copy whose
+  Replace fired (`FileOps.cpp:372-378`).
 - **REQ-ARCH-012** — The app shall recognise an archive by its suffix:
   `.zip`, `.tar`, `.tar.gz` and `.tgz` (case-insensitive). **While**
   the row under the cursor (or the one marked item) is a recognised
@@ -301,9 +337,11 @@ criteria over twenty-three tests; none run yet):
 - A double-click does not enter an archive (`PaneWidget::openCursor`
   untouched); the panes show no archive contents — `ARCH-002`.
 - The run starts from a `main` that carries `SPEC-OPS-002` (it does,
-  `5316d24`) and, for the shared files, waits for `SPEC-THUMB-001` and
-  `SPEC-TABS-001` to merge (`plan.md` §0) — not a `depends_on`, the
-  edits are textual, but the regions are shared.
+  `5316d24`) and, for the shared files, waits for `SPEC-THUMB-001` to
+  merge — the one wait left: `SPEC-TABS-001` merged at `efb7a99` and
+  `SPEC-COLS-001` at `7e5cc5d` while this plan was under audit
+  (`plan.md` §0). Not a `depends_on` — the edits are textual, but the
+  regions are shared.
 - All tests run offscreen (`CMakeLists.txt:154`); one new test program
   (`tests/archives.cpp`); the suite's bound stays `ctest --timeout
   120` — no test waits on a real long archive, and none uses a system
@@ -327,10 +365,10 @@ criteria over twenty-three tests; none run yet):
 
 Detailed Given-When-Then scenarios: `acceptance.md` §D. Expected
 totals are written as "before + N new" against the baselines measured
-on 2026-12-05 (`acceptance.md` head; `research.md` §7):
-`test_fileops` 47/0/1, `test_operationrunner` 23/0/1,
-`test_mainwindow` 52/0/0, `test_panewidget` 48/0/0,
-`test_operationswindow` 10/0/1, suite 18/18.
+on 2026-12-05 and re-measured the same day on `main` at `9bdc7f4`
+(`acceptance.md` head; `research.md` §7): `test_fileops` 47/0/1,
+`test_operationrunner` 23/0/1, `test_mainwindow` 58/0/0,
+`test_panewidget` 66/0/0, `test_operationswindow` 10/0/1, suite 18/18.
 
 - **AC-001** (REQ-ARCH-001) — Compress to .zip names the archive after
   the selection by the rule (one item, several, taken names numbered),
@@ -345,8 +383,10 @@ on 2026-12-05 (`acceptance.md` head; `research.md` §7):
   `compressZipWritesARealZipBesideTheSelection`,
   `compressProgressReportsBytesOfASelectionMeasuredFirst` (archives).
 - **AC-004** (REQ-ARCH-004) — Extract here unpacks into the folder
-  shown and asks about what is in the way, per entry and per folder.
-  Tests: `extractHereAsksAboutWhatIsInTheWay`,
+  shown and asks about what is in the way, per entry and per folder,
+  including a name that differs from what is there only by case where
+  the file system matches case-insensitively. Tests:
+  `extractHereAsksAboutWhatIsInTheWay`,
   `keepBothAndRenameWorkOnAnExtract` (archives),
   `extractHereUnpacksIntoThePaneShown` (mainwindow).
 - **AC-005** (REQ-ARCH-005) — Extract to its own folder builds a
@@ -357,10 +397,14 @@ on 2026-12-05 (`acceptance.md` head; `research.md` §7):
 - **AC-006** (REQ-ARCH-006) — Extract to the other pane unpacks into
   the other pane's folder. Test: `extractToTheOtherPaneUnpacksThere`
   (mainwindow).
-- **AC-007** (REQ-ARCH-007) — A `..` path, an absolute path or a
-  symlink entry refuses the extract before anything is written, with
-  the entry named. Tests: `pathsThatEscapeTheDestinationAreRefused`,
-  `aSymlinkEntryRefusesTheExtract` (archives).
+- **AC-007** (REQ-ARCH-007) — An entry whose path fails the name
+  check — a `..` component with either separator, an absolute path, a
+  drive-letter or UNC head, a trailing space or dot, a reserved device
+  name — or a symlink or hardlink entry, or an entry marked encrypted,
+  refuses the extract before anything is written, with the entry
+  named. Tests: `pathsThatEscapeTheDestinationAreRefused`,
+  `aSymlinkEntryRefusesTheExtract`, `anEncryptedEntryRefusesTheExtract`
+  (archives).
 - **AC-008** (REQ-ARCH-008) — A nearly full destination refuses before
   writing, and a space shortage that appears mid-job ends the job as a
   failure with what it wrote removed; the free-space source is
@@ -395,7 +439,7 @@ on 2026-12-05 (`acceptance.md` head; `research.md` §7):
 | AC-004 | REQ-ARCH-004 | `extractHereAsksAboutWhatIsInTheWay`, `keepBothAndRenameWorkOnAnExtract` (archives), `extractHereUnpacksIntoThePaneShown` (mainwindow) |
 | AC-005 | REQ-ARCH-005 | `extractToItsOwnFolderCompletesUnderATempName` (archives), `extractEachSelectedArchiveIntoItsOwnFolder` (mainwindow) |
 | AC-006 | REQ-ARCH-006 | `extractToTheOtherPaneUnpacksThere` (mainwindow) |
-| AC-007 | REQ-ARCH-007 | `pathsThatEscapeTheDestinationAreRefused`, `aSymlinkEntryRefusesTheExtract` (archives) |
+| AC-007 | REQ-ARCH-007 | `pathsThatEscapeTheDestinationAreRefused`, `aSymlinkEntryRefusesTheExtract`, `anEncryptedEntryRefusesTheExtract` (archives) |
 | AC-008 | REQ-ARCH-008 | `aNearlyFullDiskRefusesBeforeWriting` (archives) |
 | AC-009 | REQ-ARCH-009 | `anArchiveThatUnpacksTooFarIsRefused` (archives) |
 | AC-010 | REQ-ARCH-010 | `extractToItsOwnFolderAsksNothingInside` (archives), with AC-004's two slots |
@@ -408,9 +452,10 @@ on 2026-12-05 (`acceptance.md` head; `research.md` §7):
 - Writing gzip, bzip2, xz or zstd (no `.tar.gz` compressing in this
   SPEC — `.tar` and `.zip` are the written formats); writing, listing
   or extracting 7-Zip and RAR: `ARCH-002`'s brief carries them.
-- Password-protected and encrypted archives, split/multi-volume
-  archives, archive comments and per-entry metadata beyond dates and
-  permissions.
+- Password-protected and encrypted archives — their support is out of
+  scope; the behaviour on encountering one is REQ-ARCH-007's refusal
+  before anything is written —, split/multi-volume archives, archive
+  comments and per-entry metadata beyond dates and permissions.
 - A format or compression choice of the user's: Compress to .zip and
   Compress to .tar are fixed commands (the brief names two formats,
   not a dialog).

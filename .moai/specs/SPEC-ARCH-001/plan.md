@@ -1,40 +1,58 @@
 # SPEC-ARCH-001 — Implementation Plan
 
-**Tier L** — re-estimated honestly from the roadmap's M. Sixteen
-first-party files (`plan.md` §N: 16, over the 15 of M's band and in
-L's ">15"), about 900-1,100 product lines (engine ~600, runner ~40,
-UI wiring ~180, glue/resources ~80) plus about 800-900 test lines —
-over 1,000 in total, L's line either way — and two vendored third-party
-trees on top. The requirements (12) and acceptance criteria (12) sit
-inside even M's 16/16 budget, but the file and line counts are what
-they are: Tier L, the same reading FLAT-001's plan made. The Tier L
-plan-audit pass mark is 0.85. Artifact set: the six files this house
-writes — no `design.md` (`SPEC-FLAT-001`, Tier L, carries none either;
-the UI here is five menu actions on existing surfaces, no new screen
-to design).
+**Tier L** — re-estimated honestly from the roadmap's M. Eighteen
+first-party files (`plan.md` §N: 18 — the count the plan-phase audit's
+M-2 raised to 16 by wiring the licence texts into the About box — over
+the 15 of M's band and in L's ">15"), about 900-1,100 product lines
+(engine ~600, runner ~40, UI wiring ~180, glue/resources ~80) plus
+about 800-900 test lines — over 1,000 in total, L's line either way —
+and two vendored third-party trees on top. The requirements (12) and
+acceptance criteria (12) sit inside even M's 16/16 budget, but the
+file and line counts are what they are: Tier L, the same reading
+FLAT-001's plan made. The Tier L plan-audit pass mark is 0.85.
+Artifact set: the six files this house writes — no `design.md`
+(`SPEC-FLAT-001`, Tier L, carries none either; the UI here is five
+menu actions on existing surfaces, no new screen to design).
 
 Route A (main-direct, late-branch: nothing created at plan time).
 Development mode: `tdd` (`quality.yaml` `constitution.development_mode`),
 RED -> GREEN -> REFACTOR, test by test.
 
-Line numbers are those of `main` at `f36c839`, read on 2026-12-05;
-`SPEC-OPS-002` had just merged (`5316d24`) while this plan was written,
-and its shapes are what §C-§F cite. The run re-reads every citation
-(§0): `SPEC-THUMB-001` and `SPEC-TABS-001` are still unmerged in their
-worktrees and touch files this SPEC touches.
+Line numbers were first pinned to `main` at `f36c839` on 2026-12-05
+and **re-pinned the same day to `main` at `9bdc7f4`** (the
+`SPEC-TABS-001` `efb7a99` and `SPEC-COLS-001` `7e5cc5d` merges had
+moved `MainWindow`, `PaneWidget`, `CMakeLists.txt`,
+`resources.qrc` and `tests/mainwindow.cpp`). `SPEC-OPS-002` had just
+merged (`5316d24`) while this plan was written, and its shapes are
+what §C-§F cite — its files did not move. `SPEC-THUMB-001`
+(`WT-thumb-images`) is still unmerged and in its sync phase; nothing
+cited here comes from it, and §0 names what its merge will move. The
+run re-reads every citation (§0).
 
 ## §0 Precondition: which `main`, and one writer at a time
 
-The run **waits for `SPEC-THUMB-001` and `SPEC-TABS-001`** to merge.
-They are being run on `WT-thumb-images` and `WT-tab-menus`, and both
-edit `src/panels/PaneWidget.{h,cpp}` and `src/app/MainWindow.{h,cpp}`,
-which this SPEC edits too (two pane methods; the `Actions` struct, the
-tools block, the File menu and `refreshActions`). They are not in
-`depends_on` — nothing here stands on their APIs — but two
-write-capable runs must not share these files. `SPEC-COLS-001`
-(`WT-cols-columns`) touches `FileView`/`FileModel`, not these regions.
-Before M0: `git status --porcelain` shows no `src/` or `tests/` entry,
-and the baselines of §I are re-measured.
+The run **waits for `SPEC-THUMB-001`** — the one wait left. While this
+plan was under its first audit, `SPEC-TABS-001` merged (`efb7a99`,
+2026-12-05) and `SPEC-COLS-001` merged (`7e5cc5d`), so their waits are
+satisfied. THUMB-001 is in its sync phase on `WT-thumb-images`; the
+roadmap's "In progress" row for it tells other sessions not to start
+SPECs that touch its files until the row closes. Its branch diff
+(read on `WT-thumb-images`, not on `main`) touches, beyond its own new
+files (`src/ops/Thumbnails.{h,cpp}`, `src/panels/GridProxyModel.{h,cpp}`,
+`src/viewer/ImageViewerWindow.{h,cpp}`, `tests/thumbnails.cpp`,
+`tests/imageviewer.cpp`), exactly the surfaces this SPEC edits:
+`src/app/MainWindow.{h,cpp}`, `src/panels/PaneWidget.{h,cpp}`,
+`CMakeLists.txt`, `resources/resources.qrc`, `tests/mainwindow.cpp` —
+and `.github/workflows/ci.yml`, which this SPEC does not edit but
+whose staging region (`ci.yml:388-393`) M0's re-read must then take
+from the merged tree. They are **not** in `depends_on` — nothing here
+stands on THUMB-001's APIs; the edits are textual, but two
+write-capable runs must not share seven files. M0's re-read list is
+therefore, at minimum: every cited line of those seven files plus
+`ci.yml`. Before M0: `git status --porcelain` shows no `src/` or
+`tests/` entry, and the baselines of §I are re-measured (THUMB-001
+carries its own test shifts: two new test programs and new slots in
+`test_mainwindow`/`test_panewidget`/`test_fileview`).
 
 `SPEC-OPS-002` is the one `depends_on`. It is on `main` (`5316d24`,
 frontmatter `status: implemented`, sync evidence committed) — the
@@ -81,15 +99,35 @@ progress and version-pin safety. A second alternative for a smaller
 first step: miniz (MIT, one .c/.h) for ZIP only, TAR deferred —
 rejected because the brief names TAR as a written format.
 
-The libarchive build options are the run's first probe (M0): static
-build, TAR + ZIP (+ 7-Zip and RAR readers compiled but unused here),
-gzip filter via zlib, no OpenSSL/nettle/iconv/bzip2/lzma/zstd, no
-libarchive tests/docs, no shared library. The exact option names in
-the pinned version's CMake are documentation until probed. On MSVC the
-third-party targets must keep the **shared CRT** the app already uses
-(the CI stages the VC redist DLLs next to the exe, `ci.yml:388-393`) —
-a `/MT` switch in the vendored trees is the trap to check for (CMP0091
-defaults; H-2).
+The libarchive build options are the run's first probe (M0), and the
+off-list must be **complete**, because libarchive's CMake defaults
+several optional dependencies ON and a configure that finds one links
+it silently. Against libarchive v3.7.7's `CMakeLists.txt` (read for
+this revision; `research.md` §6 sources), the options set for this
+build: `BUILD_SHARED_LIBS=OFF` (static library only), `ENABLE_ZLIB=ON`
+pointed at the vendored zlib (the gzip filter and ZIP deflate), and
+explicitly **OFF**: the optional codecs `ENABLE_BZip2`, `ENABLE_LZMA`,
+`ENABLE_ZSTD`, **`ENABLE_LZ4`**, `ENABLE_LZO` (already OFF),
+`ENABLE_LIBB2`; the crypto backends `ENABLE_OPENSSL`, `ENABLE_NETTLE`
+(already OFF), `ENABLE_MBEDTLS` (already OFF), `ENABLE_CNG`; the XML
+and regex stack `ENABLE_ICONV`, **`ENABLE_LIBXML2`**, **`ENABLE_EXPAT`**,
+`ENABLE_PCREPOSIX`, `ENABLE_PCRE2POSIX`; the platform-metadata support
+**`ENABLE_ACL`**, `ENABLE_XATTR`; the bundled tool programs
+`ENABLE_TAR`, `ENABLE_CPIO`, `ENABLE_CAT`, `ENABLE_UNZIP` (the
+bsdtar/bsdcpio/bsdcat/bsdunzip executables); `ENABLE_TEST` (libarchive's
+own unit and regression tests — there is no docs option in its CMake,
+so nothing to switch there); `ENABLE_INSTALL` (nothing is installed
+from the subdirectory); `ENABLE_WERROR` OFF for the Debug default.
+The format readers have no per-format disable options — ZIP, 7-Zip and
+RAR read support is compiled in and simply unused here. The vendored
+trees are the unmodified pinned release archives (checksum-verified at
+vendor time), so their doc and test sources stay on disk unbuilt; they
+are not pruned, which keeps the pin verifiable. The exact option names
+in the pinned version's CMake are still the probe's output to confirm.
+On MSVC the third-party targets must keep the **shared CRT** the app
+already uses (the CI stages the VC redist DLLs next to the exe,
+`ci.yml:388-393`) — a `/MT` switch in the vendored trees is the trap
+to check for (CMP0091 defaults; H-2).
 
 What this SPEC writes and reads: compress to `.zip` (deflate) and
 `.tar` (restricted pax: ustar unless long names need pax); extract
@@ -183,11 +221,11 @@ Reasons, briefly:
 5. **Selection when ready.** The runner's `Done` fires on the GUI
    thread before `finished` is emitted (`OperationRunner.cpp:383-386`),
    and `MainWindow` refreshes both panes on `finished`
-   (`MainWindow.cpp:155-158`). So the pane method's `Done` only sets
+   (`MainWindow.cpp:177-181`). So the pane method's `Done` only sets
    `m_selectNext = archivePath` — guarded by "the pane still shows
    the folder the archive was written to" — and the refresh that
    follows makes `restoreSelection` consume it
-   (`PaneWidget.cpp:969-980`). The capture is pane-safe: `Done` can
+   (`PaneWidget.cpp:1350-1366`). The capture is pane-safe: `Done` can
    only run while the runner is alive, and the runner dies with the
    window and its panes (§1 of `research.md`).
 
@@ -220,8 +258,17 @@ Reasons, briefly:
      folder per job (`Engine::decideAboutFolder`'s memory of asked
      folders, `FileOps.cpp:390-426`), Merge folds in (deeper clashes
      asked per entry), Replace removes first, Skip leaves both sides.
+   "Already there" is the platform's own existence check
+   (`fs::exists` over a `symlink_status`, as `FileOps::nextFreeName`
+   uses — `FileOps.h:128-133`), so on macOS and Windows a name that
+   differs only by case lands on what is there and asks (AC-004 pins
+   the case-insensitive row); on a case-sensitive file system it is
+   written beside.
    The rules mirror the copy path faithfully but are this engine's
-   own code — `FileOps`' `Engine` is not touched.
+   own code — `FileOps`' `Engine` is not touched. §O adds an
+   `@MX:NOTE` on the clash rules naming `FileOps.cpp:303-426`
+   (`Engine::decide`, `Engine::decideAboutFolder`) as the mirror
+   source, so the two cannot drift silently.
 4. **Stop and failure (REQ-ARCH-011).** The engine records every path
    it wrote. A **stop** (tick returned false): completed entries stay,
    the entry being written is removed — exactly what a stopped copy
@@ -229,7 +276,11 @@ Reasons, briefly:
    mode the whole temp tree goes instead (nothing at the real name).
    A **failure** mid-job (space, limits, I/O): fresh-folder mode
    removes the temp tree; extract-here removes the recorded write set,
-   so the destination is left as the job found it. Why the
+   so nothing the job wrote remains. An original that a Replace answer
+   removed before the write is **not** restored — the copy engine
+   deletes it first the same way (`FileOps.cpp:372-378`) — which is
+   why the requirement says "nothing the job wrote remains", not "the
+   destination is left as the job found it". Why the
    difference: Stop is the user's own halt and the house keeps what
    is done on Stop; a failure is the job's, and the user cannot tell
    a half-written output from a whole one — so none of it stays.
@@ -240,13 +291,38 @@ Reasons, briefly:
 ## §F Decision 5: the safety rules, mechanically
 
 - **Path validation** (REQ-ARCH-007), per entry, in the listing pass
-  and again before each write: the path must be relative (no leading
-  `/`, no drive letter or UNC head), no component may be `..` or `.`,
-  and the entry type must be a plain file, a folder — or, in an
-  archive being compressed… no: this is extract-only — a symlink or
-  hardlink entry (anything else: devices, fifos) refuses the job with
-  the entry's path in the error. Nothing has been written yet when
-  the listing pass refuses.
+  and again before each write. The mechanism, pinned: the engine does
+  **its own split, on both separators, on every platform** — a `\` is
+  rewritten to `/` first (ZIP requires forward slashes per APPNOTE,
+  but Windows tools emit backslash names — a documented ecosystem
+  hazard, libarchive issue 2307, the .NET `ZipArchiveEntry` mitigation;
+  `fs::path`'s component split is NOT used, because it is
+  platform-dependent: on POSIX it would not see the `\` at all) —,
+  one trailing separator is stripped first (the folder marker the
+  formats carry, so `sub/` stays a legal folder entry), and every
+  component must pass `FileOps::isAllowedName` (`FileOps.h:126`) with
+  no component left empty. That single mechanism catches, at minimum:
+  a `..` component with either separator (`..` ends in a dot, which
+  `isAllowedName` refuses); an absolute path — a leading `/` or `\`
+  leaves an empty first component; a drive-letter head, absolute or
+  drive-relative (`C:` and `C:evil` hold the `:` `isAllowedName`
+  refuses); a UNC head (`\\server\share` — leading empty components);
+  a trailing space or dot; a reserved device name under its own name
+  or before an extension (`NUL`, `CON.txt`, `COM1` — the device check
+  reads the base before the first dot); and the characters Windows
+  forbids in any component (`* ? " < > |`, control characters). The
+  entry type must be a plain file or a folder: a symlink or hardlink
+  entry (anything else — devices, fifos) refuses the job, which by
+  construction also forecloses the two follow-on cases, a link whose
+  target points outside and a later file written through an earlier
+  link — the refusal happens before anything is written. An entry the
+  archive marks **encrypted** refuses the job the same way
+  (`archive_entry_is_encrypted` on the entry,
+  `archive_read_has_encrypted_entries` on the reader; libarchive
+  cannot decrypt zip, so without this the job would die mid-write —
+  the exact per-format reporting is an M0 confirmation, §B/§10 of
+  `research.md`). Every refusal names the entry's path in the error.
+  Nothing has been written yet when the listing pass refuses.
 - **Space** (REQ-ARCH-008): before the first write,
   `limits.freeBytesOf(target volume)` must be at least the listed
   total + `spaceMargin`; unknown (-1) passes the pre-check and leans
@@ -267,7 +343,7 @@ Reasons, briefly:
 ## §G Decision 6: the five actions, where they hang, what enables them
 
 `MainWindow::Actions` gains five members, all made in the tools block
-after `a.compare` (`MainWindow.cpp:329-332`), with the new
+after `a.compare` (`MainWindow.cpp:370-374`), with the new
 `file-archive` Lucide icon for the two compress actions and the
 shipped `folder-open` / `folder-plus` / `folder-input` for the extract
 trio:
@@ -281,26 +357,27 @@ trio:
 | `a.extractOtherPane` | Extract to the other pane | `pane()->extractSelected(Archives::OtherPane, otherPane()->directory())` | none |
 
 `otherPane()` is `pane() == m_left ? m_right : m_left` — `transfer`'s
-rule (`MainWindow.cpp:808`), inlined at the call site as DIRCMP's plan
+rule (`MainWindow.cpp:851`), inlined at the call site as DIRCMP's plan
 did. No keys: nothing is free that would not collide, and the context
 menu is the entry (`[NEEDS CLARIFICATION: shortcut keys]` —
-recommended: none, as Checksums has none, `MainWindow.cpp:320-326`;
+recommended: none, as Checksums has none, `MainWindow.cpp:361`;
 alternative: one key for the pair of compress actions).
 
 They join the panes' context-menu list (`menuActions`,
-`MainWindow.cpp:506-512`) and the File menu after `a.erase` under a
-separator (`:556-560` region). `refreshActions` (`:824-852`) gains:
+`MainWindow.cpp:548-556`) and the File menu after `a.erase` under a
+separator (`a.erase` at `:602`, the separators around it). 
+`refreshActions` (`:868-903`) gains:
 
 - compress actions: enabled on `work` (marks, or the cursor row);
 - `a.extractHere` / `a.extractOtherPane`: enabled when the effective
   selection is **one** recognised archive (`Archives::isArchive`),
   and `a.extractOtherPane` additionally when the other pane shows a
-  different folder (`:813-816`'s rule);
+  different folder (`:858-861`'s rule);
 - `a.extractOwnFolder`: enabled when **every** effective item is a
   recognised archive (one or more).
 
 `PaneWidget` gains two public methods beside `copyTo`/`moveTo`
-(`PaneWidget.cpp:1253-1269`):
+(`PaneWidget.cpp:1641-1657`):
 
 ```cpp
 void compressSelected(Archives::Format format);
@@ -309,7 +386,7 @@ void extractSelected(Archives::ExtractMode mode,
 ```
 
 The selection is read with the house pattern (marks, else the cursor
-row, `PaneWidget.cpp:1144-1147`). `compressSelected` computes the name
+row, `PaneWidget.cpp:1531-1535`). `compressSelected` computes the name
 (`Archives::archiveNameFor`), calls `m_runner.compress(paths, path,
 done)` with the `Done` of §D.5. `extractSelected` maps the mode:
 Here -> `m_runner.extract(archive, directory(), false, …)` per archive;
@@ -328,23 +405,24 @@ so the queue lists them and any one can be dropped before it starts
 | `src/ops/Archives.cpp` [ADD] | new | the measure walk, the compress writer, the listing/validation pass, the extract writer, the clash rules of §E.3, the rollback of §E.4, ~600 lines |
 | `src/ops/OperationRunner.h` [MODIFY] | beside `copy`/`move` `:43-44` | `void compress(...)` / `void extract(...)` with `Done`, per §G |
 | `src/ops/OperationRunner.cpp` [MODIFY] | beside `:132-150` | the two enqueue methods (titles "Compressing"/"Extracting", the Bridge handed to the work lambda) |
-| `src/app/MainWindow.h` [MODIFY] | `Actions` `:25-75` | the five members after `compare` `:67` |
-| `src/app/MainWindow.cpp` [MODIFY] | tools block `:307-332` | the five `make(...)` calls |
-| | `menuActions` `:506-512` | the five added to the context-menu list |
-| | File menu `:547-574` | the five after `a.erase` under a separator |
-| | `refreshActions` `:824-852` | the enable rules of §G |
-| `src/panels/PaneWidget.h` [MODIFY] | beside `copyTo` `:167` | `compressSelected`, `extractSelected` |
-| `src/panels/PaneWidget.cpp` [MODIFY] | beside `:1253-1269` | the two methods of §G |
-| `CMakeLists.txt` [MODIFY] | `app_core` `:21-86` | `src/ops/Archives.cpp` |
+| `src/app/MainWindow.h` [MODIFY] | `Actions` `:25-76` | the five members after `compare` `:68` |
+| `src/app/MainWindow.cpp` [MODIFY] | tools block `:344-374` | the five `make(...)` calls |
+| | `menuActions` `:548-556` | the five added to the context-menu list |
+| | File menu `:590-611` | the five after `a.erase` (`:602`) under a separator |
+| | `refreshActions` `:868-903` | the enable rules of §G |
+| `src/app/AboutDialog.cpp` [MODIFY] | `components()` `:36-45` | two component rows, one per library — libarchive (BSD-2) and zlib (zlib licence) — so the qrc'd texts of `resources/licenses/` have their consumer (audit M-2; the header stands unless a member is needed) |
+| `src/panels/PaneWidget.h` [MODIFY] | beside `copyTo` `:227` | `compressSelected`, `extractSelected` |
+| `src/panels/PaneWidget.cpp` [MODIFY] | beside `:1641-1657` | the two methods of §G |
+| `CMakeLists.txt` [MODIFY] | `app_core` `:21-88` | `src/ops/Archives.cpp` |
 | | after `:18` | the third-party glue of §B |
-| | `target_link_libraries` `:87` | the static libarchive/zlib targets |
-| | `APP_TESTS` `:147-149` | `archives` in the list |
+| | `target_link_libraries` `:89` | the static libarchive/zlib targets |
+| | `APP_TESTS` `:149-150` | `archives` in the list |
 | `resources/icons/file-archive.svg` [ADD] | new | the Lucide `file-archive` icon |
 | `resources/licenses/libarchive.txt`, `zlib.txt` [ADD] | new | the licence texts |
-| `resources/resources.qrc` [MODIFY] | `:44-48` | the two licence entries; the icon is found by name through `Icons::setIcon` |
-| `tests/archives.cpp` [ADD] | new | 16 slots (§I) |
+| `resources/resources.qrc` [MODIFY] | `:49-53` | the two licence entries; the icon is found by name through `Icons::setIcon` |
+| `tests/archives.cpp` [ADD] | new | 17 slots (§I) |
 | `tests/operationrunner.cpp` [MODIFY] | slots `:149-` | 2 new slots (§I) |
-| `tests/mainwindow.cpp` [MODIFY] | slots `:170-` | 5 new slots (§I) |
+| `tests/mainwindow.cpp` [MODIFY] | slots `:172-` | 5 new slots (§I) |
 
 Not modified: `FileOps.{h,cpp}`, `Dialogs.{h,cpp}`, `Settings.{h,cpp}`,
 `FileModel`, `FileProxyModel`, `FileView`, `Theme`, `Shell`, the
@@ -357,15 +435,30 @@ pick up nothing (statically linked into `app_core` — `research.md`
 
 ## §I The tests (RED -> GREEN) and the expected totals
 
-Twenty-three new slots over twelve criteria. `tests/archives.cpp`
+Twenty-four new slots over twelve criteria. `tests/archives.cpp`
 (engine slots first, `QTemporaryDir` per test, `ScriptedDialogs` for
 the clash questions — `tests/helpers.h:90-132`); the roundtrip
 fixtures are written by `Archives::compress` itself; the hostile
-entries are committed byte arrays (ustar headers, `research.md` §7);
-the `.tar.gz` fixture is written in the test through libarchive's own
-write API with the gzip filter (the test links what the app links).
-No slot uses a system tool; the stop tests set the flag from the
-engine's progress callback after the first report, deterministically.
+entries are committed byte arrays — the ustar headers of the plan-phase
+draft, now joined by zip-format arrays for the backslash, drive-letter,
+UNC, trailing-space/dot and device-name forms (validation must be
+format-agnostic, audit m-4/M-1; a stored zip entry is a local header,
+the name bytes and a data descriptor — small, exact, tool-free) —
+`research.md` §7; the `.tar.gz` fixture is written in the test through
+libarchive's own write API with the gzip filter (the test links what
+the app links). `pathsThatEscapeTheDestinationAreRefused` and
+`aSymlinkEntryRefusesTheExtract` are data-driven slots, one row per
+hostile fixture; `extractHereAsksAboutWhatIsInTheWay` carries the
+case-insensitive collision row (`EVIL.TXT` over an existing
+`evil.txt`, asserted per the platform's own case rule).
+No slot uses a system tool. The stop mechanism is stated **per
+program** (audit m-2): the four archives stop slots drive the engine
+directly, with a progress stub whose `tick` returns false after a
+chosen report — deterministic, no runner involved; the two
+operationrunner slots stop through the runner's `cancel()` from the
+GUI side — the Bridge is runner-internal (the work lambda receives
+`Bridge bridge(this)` it cannot swap, `OperationRunner.cpp:400-407`),
+which is what AC-011's own wording already says.
 
 | Milestone | AC | Slot (program) |
 |---|---|---|
@@ -383,6 +476,7 @@ engine's progress callback after the first report, deterministically.
 | M3 | AC-004 | `keepBothAndRenameWorkOnAnExtract` (archives) |
 | M3 | AC-007 | `pathsThatEscapeTheDestinationAreRefused` (archives) |
 | M3 | AC-007 | `aSymlinkEntryRefusesTheExtract` (archives) |
+| M3 | AC-007 | `anEncryptedEntryRefusesTheExtract` (archives) |
 | M3 | AC-011 | `aStoppedExtractHereKeepsWhatIsDone` (archives) |
 | M1 | AC-012 | `theSuffixRuleRecognisesTheListedSuffixes` (archives) |
 | M4 | AC-011 | `aCompressJobRunsThroughTheQueueAndCanBeStopped` (operationrunner) |
@@ -393,30 +487,39 @@ engine's progress callback after the first report, deterministically.
 | M5 | AC-005 | `extractEachSelectedArchiveIntoItsOwnFolder` (mainwindow) |
 | M5 | AC-006 | `extractToTheOtherPaneUnpacksThere` (mainwindow) |
 
-**Baselines, measured 2026-12-05** on the `build/bin` binaries (built
-15:29 that day, matching this tree; `cmake` was not run by this
-session), offscreen: `test_fileops` `47 passed, 0 failed, 1 skipped`;
-`test_operationrunner` `23 passed, 0 failed, 1 skipped`;
-`test_mainwindow` `52 passed, 0 failed`; `test_panewidget`
-`48 passed, 0 failed`; `test_operationswindow` `10 passed, 0 failed,
+**Baselines, measured 2026-12-05 and re-measured the same day on
+`main` at `9bdc7f4`** (the plan-phase numbers at `f36c839` —
+mainwindow 52, panewidget 48 — moved with the TABS `efb7a99` and COLS
+`7e5cc5d` merges; audit m-6), offscreen: `test_fileops` `47 passed,
+0 failed, 1 skipped`; `test_operationrunner` `23 passed, 0 failed,
+1 skipped`; `test_mainwindow` `58 passed, 0 failed`; `test_panewidget`
+`66 passed, 0 failed`; `test_operationswindow` `10 passed, 0 failed,
 1 skipped`; the suite `RC_TEST_TRASH=1 ctest --test-dir build
 --output-on-failure --timeout 120` → `100% tests passed, 0 tests
-failed out of 18` (41.8 s).
+failed out of 18` (70.1 s). These absolutes move again when
+THUMB-001 merges (§0: its branch adds slots to `test_mainwindow`,
+`test_panewidget` and `test_fileview` and two new programs); the
+**deltas are the claim**, absolutes re-measured at M0.
 
 Expected after the run, as **before + delta** (absolutes re-measured
 at M0; QtTest's `Totals` counts `initTestCase`/`cleanupTestCase`
 beyond the slots — the correction SPEC-OPS-001 measured):
 
-- `test_archives` (new): 16 slots → `Totals: 18 passed, 0 failed, 0
+- `test_archives` (new): 17 slots → `Totals: 19 passed, 0 failed, 0
   skipped` on macOS and Linux; on Windows the link face of AC-003
   skips (`#ifndef Q_OS_UNIX` `QSKIP`, the guard
-  `tests/fileops.cpp:646-648` uses) → `17 passed, 0 failed, 1 skipped`.
+  `tests/fileops.cpp:646-648` uses) → `18 passed, 0 failed, 1 skipped`.
 - `test_operationrunner` +2 slots → `Totals: 25 passed, 0 failed,
   1 skipped` (from the measured 23; the skip is the trash test's).
-- `test_mainwindow` +5 slots → `Totals: 57 passed, 0 failed` (from 52).
+- `test_mainwindow` +5 slots → `Totals: 63 passed, 0 failed` (from the
+  measured 58; THUMB-001's merge shifts the absolute first — M0
+  re-measures, the +5 is the claim).
 - `test_fileops` unchanged (47/0/1), `test_panewidget` unchanged
-  (48/0/0), `test_operationswindow` unchanged (10/0/1).
-- Suite: `0 tests failed out of 19`.
+  (66/0/0), `test_operationswindow` unchanged (10/0/1).
+- Suite: `0 tests failed out of` the M0-measured program count **+ 1**
+  (`test_archives` is a new program; 18 programs measured at
+  `9bdc7f4`, and THUMB-001's merge adds `test_thumbnails` and
+  `test_imageviewer` before this run starts).
 
 RED per slot: the header with empty bodies lands first (M1 opens with
 `Archives.h`), so the build stays green and the assertions fail —
@@ -427,32 +530,35 @@ missing members until M4/M5 add them.
 
 | M | Does | Ends with |
 |---|---|---|
-| M0 | The probe: re-read every cited line on the run's `main` (OPS-002 in, THUMB/TABS awaited per §0); add the vendored trees + CMake glue; one throwaway roundtrip probe (a zip and a tar written and read in a scratch binary, both architectures as built); the baselines of §I re-measured; the option names of §B pinned and written into `progress.md` | §H lines and §I totals confirmed or corrected; the probe facts recorded |
+| M0 | The probe: re-read every cited line on the run's `main` (OPS-002 in; THUMB-001 awaited per §0, TABS `efb7a99`/COLS `7e5cc5d` merged mid-plan); add the vendored trees + CMake glue; one throwaway roundtrip probe (a zip and a tar written and read in a scratch binary, both architectures as built); the baselines of §I re-measured; the option names of §B and the per-format encrypted-entry reporting of §F pinned and written into `progress.md` | §H lines and §I totals confirmed or corrected; the probe facts recorded |
 | M1 | `Archives.{h,cpp}`: `kindOf`/`isArchive`/`archiveNameFor`, the measure walk, the compress writer with the temp name and the stop-removes rule | 6 archives slots green |
 | M2 | The extract core: the listing/validation pass, the limits and the space check, fresh-folder mode, the gzip filter read | 5 more archives slots green (11 total) |
-| M3 | Extract-here mode: the clash rules, KeepBoth/Rename, the rollback, stop-keeps | 5 more archives slots green (16 total) |
+| M3 | Extract-here mode: the clash rules, KeepBoth/Rename, the rollback, stop-keeps | 6 more archives slots green (17 total) |
 | M4 | `OperationRunner::compress`/`extract` | 2 operationrunner slots green |
-| M5 | The five actions, the icon, the menus, `refreshActions` rules, the pane methods; the full suite and the counts of §I; the scope and frozen-code checks of §K | 5 mainwindow slots green; `progress.md` §E.2 |
+| M5 | The five actions, the icon, the menus, the About box's two licence rows, `refreshActions` rules, the pane methods; the full suite and the counts of §I; the scope and frozen-code checks of §K | 5 mainwindow slots green; `progress.md` §E.2 |
 
 ## §K Self-Verification
 
 | Check | Command | Expected |
 |---|---|---|
 | Build | `cmake --build build` | exit 0 |
-| New program | `QT_QPA_PLATFORM=offscreen ./build/bin/test_archives 2>&1 \| grep Totals` | `18 passed, 0 failed, 0 skipped` |
+| New program | `QT_QPA_PLATFORM=offscreen ./build/bin/test_archives 2>&1 \| grep Totals` | `19 passed, 0 failed, 0 skipped` |
 | Runner | `QT_QPA_PLATFORM=offscreen ./build/bin/test_operationrunner 2>&1 \| grep Totals` | before + 2 = `25 passed, 0 failed, 1 skipped` |
 | mainwindow | `QT_QPA_PLATFORM=offscreen ./build/bin/test_mainwindow 2>&1 \| grep Totals` | before + 5, `0 failed` |
 | fileops (untouched) | `QT_QPA_PLATFORM=offscreen ./build/bin/test_fileops 2>&1 \| grep Totals` | `47 passed, 0 failed, 1 skipped` |
-| Suite | `RC_TEST_TRASH=1 QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure --timeout 120` | `0 tests failed out of 19` |
-| Scope | `git diff --name-only -- src tests CMakeLists.txt resources` | exactly the files of §N (plus `third_party/`, untracked new trees listed in §N) |
+| Suite | `RC_TEST_TRASH=1 QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure --timeout 120` | `0 tests failed out of` the M0-measured program count + 1 |
+| Scope | `git diff --name-only -- src tests CMakeLists.txt resources` | exactly the files of §N (plus `third_party/`, untracked new trees listed in §N; a §N pair whose header needs no edit may be absent from the diff, no file outside §N may appear) |
 | Frozen code | `git diff --stat -- src/ops/FileOps.cpp src/ops/FileOps.h src/app/Dialogs.cpp src/app/Settings.cpp src/tools src/viewer .github installer scripts` | empty |
 
 ## §L Hazards and their handling
 
-- **H-1 The tree moves under the plan.** THUMB-001 and TABS-001 are
-  unmerged and touch `PaneWidget`/`MainWindow`; OPS-002 landed while
+- **H-1 The tree moves under the plan.** THUMB-001 is the one unmerged
+  SPEC (its sync is in flight); TABS-001 (`efb7a99`) and COLS-001
+  (`7e5cc5d`) landed while this plan was under audit — the plan's
+  citations were re-pinned to `9bdc7f4` in the revision, and THUMB's
+  merge will move the same seven files again. OPS-002 landed while
   this plan was written. M0 re-reads every citation; §0 pins the
-  wait-for-merge.
+  wait-for-merge and names the shared files.
 - **H-2 The vendored build misbehaves.** Option names, the MSVC CRT
   default (must stay shared, `/MD` — the redist DLLs the CI stages
   are the app's runtime), and universal-macOS per-arch builds are
@@ -478,8 +584,11 @@ missing members until M4/M5 add them.
   fixtures, and stops set from progress callbacks keep every slot
   fast; no menu is ever `exec`ed offscreen.
 - **H-7 The baselines drift.** Other SPECs land tests in
-  `test_operationrunner`/`test_mainwindow` before this run; the
-  deltas of §I are the claim, absolutes re-measured at M0.
+  `test_operationrunner`/`test_mainwindow` before this run — it
+  already happened once between the plan-phase draft and the revision
+  (mainwindow 52 → 58, panewidget 48 → 66 with the TABS/COLS merges),
+  and THUMB-001 moves them again; the deltas of §I are the claim,
+  absolutes re-measured at M0.
 - **H-8 `Done` and the panes.** §D.5's safety argument (Done runs
   while the runner is alive; the runner dies with the window) is
   pinned by `OperationRunner.cpp:363-398` today; if OPS-002's
@@ -515,6 +624,8 @@ missing members until M4/M5 add them.
 - `[MODIFY] src/ops/OperationRunner.cpp`
 - `[MODIFY] src/app/MainWindow.h`
 - `[MODIFY] src/app/MainWindow.cpp`
+- `[MODIFY] src/app/AboutDialog.{h,cpp}` (the About box shows the two
+  licence texts — audit M-2)
 - `[MODIFY] src/panels/PaneWidget.h`
 - `[MODIFY] src/panels/PaneWidget.cpp`
 - `[MODIFY] CMakeLists.txt`
@@ -522,7 +633,7 @@ missing members until M4/M5 add them.
 - `[MODIFY] tests/operationrunner.cpp`
 - `[MODIFY] tests/mainwindow.cpp`
 
-Sixteen first-party files plus the two vendored trees — the count
+Eighteen first-party files plus the two vendored trees — the count
 §Q reads. Not modified: `FileOps.{h,cpp}`, `Dialogs.{h,cpp}`,
 `Settings.{h,cpp}`, `FileModel`/`FileProxyModel`/`FileView`, `Theme`,
 `Shell`, the Updater, `.github/workflows/ci.yml`,
@@ -548,6 +659,11 @@ Depth: moderate (one new engine with safety-critical paths).
   `// @MX:REASON:` ARCH-002's archive reading (7-Zip/RAR browsing)
   starts from this signature and its listing pass rather than from a
   new reader.
+- `// @MX:NOTE: [SPEC-ARCH-001]` above the clash rules of §E.3 —
+  `// @MX:REASON:` these rules mirror `Engine::decide` and
+  `Engine::decideAboutFolder` (`FileOps.cpp:303-426`) on purpose; a
+  change there is a change here, or the extract's answers drift from
+  the copy's (audit m-8).
 
 ## §P Git environment
 
@@ -561,7 +677,7 @@ first run commit so the checkout stays buildable.
 
 ## §Q Tier fit
 
-Sixteen first-party files plus two vendored third-party trees: over
+Eighteen first-party files plus two vendored third-party trees: over
 M's 5-15 band, in L's ">15". The lines: ~900-1,100 product and ~800-900
 test lines, over 1,000 total — L's line either way. The requirements
 (12) and criteria (12) fit inside even M's 16/16 budget, and the

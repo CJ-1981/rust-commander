@@ -8,8 +8,10 @@
   session before this background agent started); the SPEC ID is the
   proposed one, so nothing goes to the roadmap's "Crossing out"
   section.
-- **Tier: L — re-estimated from the roadmap's M, honestly.** Sixteen
-  first-party files (over M's 5–15 band, in L's ">15"), about 900–1,100
+- **Tier: L — re-estimated from the roadmap's M, honestly.** Eighteen
+  first-party files (over M's 5–15 band, in L's ">15"; 16 at the
+  plan-phase draft, +2 when the audit's M-2 wired the licence texts
+  into the About box), about 900–1,100
   product lines plus 800–900 test lines (over 1,000 total), and two
   vendored third-party trees. The requirements (12) and criteria (12)
   fit even M's 16/16 budget, but the file and line counts are what
@@ -72,7 +74,10 @@
   (`plan.md` §0): both touch `PaneWidget`/`MainWindow`, which this
   SPEC edits too; the edits are textual, so they are not
   `depends_on`, but the run does not start until both have merged.
-  `SPEC-COLS-001` touches other regions.
+  `SPEC-COLS-001` touches other regions. *(Superseded 2026-12-05 in
+  the audit revision: TABS-001 merged at `efb7a99` and COLS-001 at
+  `7e5cc5d`; THUMB-001 is the one remaining wait and its shared
+  files are named in `plan.md` §0.)*
 - **Design route: not triggered.** Five menu actions on existing
   surfaces (the panes' context menu, the File menu, the operations
   window); no new screen or layout surface.
@@ -86,17 +91,23 @@
   web query. No code, test, CMake or README file was modified; no
   build was run. The only executions were the existing test binaries
   of `build/bin` (offscreen), for the baselines.
-- **Baseline** (measured 2026-12-05, binaries built 15:29 that day
-  matching this tree; not built by this session): `test_fileops`
-  `47 passed, 0 failed, 1 skipped`; `test_operationrunner` `23 passed,
-  0 failed, 1 skipped`; `test_mainwindow` `52 passed, 0 failed`;
-  `test_panewidget` `48 passed, 0 failed`; `test_operationswindow`
-  `10 passed, 0 failed, 1 skipped`; `RC_TEST_TRASH=1 ctest … --timeout
-  120` → `100% tests passed, 0 tests failed out of 18` (41.8 s).
-  Expected after the run: `test_archives` new 18 (17/0/1 on Windows —
-  the AC-003 link face is a Unix face), `test_operationrunner` +2,
-  `test_mainwindow` +5, the rest unchanged, suite 19/19 — re-measured
-  at M0, deltas are the claim.
+- **Baseline** (first measured 2026-12-05 at `main` `f36c839`,
+  binaries built 15:29 that day, not built by this session;
+  **re-measured the same day at `main` `9bdc7f4`** after the TABS
+  `efb7a99` and COLS `7e5cc5d` merges — audit m-6):
+  `test_fileops` `47 passed, 0 failed, 1 skipped`;
+  `test_operationrunner` `23 passed, 0 failed, 1 skipped`;
+  `test_mainwindow` `58 passed, 0 failed` (was 52);
+  `test_panewidget` `66 passed, 0 failed` (was 48);
+  `test_operationswindow` `10 passed, 0 failed, 1 skipped`;
+  `RC_TEST_TRASH=1 ctest … --timeout 120` → `100% tests passed,
+  0 tests failed out of 18` (70.1 s re-measured; 41.8 s first).
+  Expected after the run: `test_archives` new 17 slots → 19 (18/0/1
+  on Windows — the AC-003 link face is a Unix face),
+  `test_operationrunner` +2, `test_mainwindow` +5, the rest
+  unchanged, suite = the M0-measured program count + 1 — re-measured
+  at M0, deltas are the claim (THUMB-001's merge shifts the base
+  first).
 - **Phase 4 mode selection — solo (`serial`).** One implementer, M0
   to M5 (`plan.md` §J). Recommended invocation:
   `/moai run SPEC-ARCH-001 --solo`, from a `main` that carries
@@ -187,6 +198,85 @@ verification list), and what it found and fixed:
     the session's ground rules); no build was run and no tree state
     changed beyond this SPEC folder.
 
+### Plan-audit revision (2026-12-05)
+
+- **Plan audit, iteration 1** (`.moai/reports/plan-audit/`\
+  `SPEC-ARCH-001-review-1.md`, at `main` as of 2026-12-05,
+  post-`efb7a99`): **FAIL**, **0.81** against the **0.85** a Tier L
+  SPEC needs — Clarity 0.75, Completeness 0.75, Testability 0.75,
+  Traceability 1.0; **1 BLOCKING, 2 MAJOR, 8 MINOR** findings. Run by
+  an independent auditor that read only the six artifacts. **All
+  findings applied in place on 2026-12-05**, in the six files of this
+  folder:
+  - **B-1 (BLOCKING, clarification gate)** — the two
+    `[NEEDS CLARIFICATION]` markers are the owner's decisions and
+    stay open as they are: `plan.md` §B (the library choice — the
+    auditor independently confirmed the vendored libarchive + zlib
+    decision's facts and found them sound; the call itself is the
+    owner's, as the roadmap row also says) and `plan.md` §G (the
+    shortcut keys). The gate stands before Implementation Kickoff
+    Approval.
+  - **M-1 (MAJOR)** — applied: `spec.md` REQ-ARCH-007 rewritten so
+    the validation splits every entry path on **both separators**
+    (the engine's own split, not `fs::path`'s) and requires every
+    component to pass `FileOps::isAllowedName` (`FileOps.h:126`),
+    naming the cases — `..` with `/` and with `\`, absolute paths, a
+    leading `\`, drive letters absolute and relative, UNC heads,
+    trailing space/dot, reserved device names — plus the symlink
+    foreclosures (target-escape and write-through-link are impossible
+    by construction) and the encrypted-entry refusal (m-7's home);
+    `plan.md` §F pins the same mechanism; `acceptance.md` AC-007's
+    fixtures are extended to the zip-format arrays and the
+    link-then-file ustar array; `anEncryptedEntryRefusesTheExtract`
+    is the one new slot (24 tests, 17 archives slots).
+  - **M-2 (MAJOR)** — applied: `src/app/AboutDialog.{h,cpp}` joins
+    `plan.md` §H/§N with the two component rows in `components()`
+    (`AboutDialog.cpp:36-45`), `spec.md` §C's `[MODIFY]` list gains
+    it, `acceptance.md` §D.6's README rows gain the licence section,
+    M5 wires it; first-party file count 16 → 18 everywhere.
+  - **m-1** — applied: "the destination is left as the job found it"
+    reworded in `spec.md` REQ-ARCH-011 and `plan.md` §E.4 to what is
+    true — nothing the job wrote remains; a Replace-removed original
+    is not restored (`FileOps.cpp:372-378`).
+  - **m-2** — applied: `plan.md` §I states the stop mechanism per
+    program (archives slots via the engine's progress stub;
+    operationrunner slots via `cancel()`, the Bridge being
+    runner-internal — `OperationRunner.cpp:400-407`).
+  - **m-3** — applied: `plan.md` §B's off-list is now complete
+    against libarchive v3.7.7's defaults (`ENABLE_LZ4`,
+    `ENABLE_LIBXML2`, `ENABLE_EXPAT`, `ENABLE_ACL` and the rest
+    default ON; tools, `ENABLE_TEST`, `ENABLE_INSTALL`,
+    `BUILD_SHARED_LIBS`; no docs option; trees unpruned), with the
+    CMakeLists source opened and cited in `research.md`.
+  - **m-4** — applied: AC-007's fixture set covers zip-format arrays
+    for the backslash and drive-letter forms (validation is
+    format-agnostic).
+  - **m-5** — applied: `plan.md` §0 rewritten — TABS-001 (`efb7a99`)
+    and COLS-001 (`7e5cc5d`) merged, THUMB-001 is the one wait, the
+    seven shared files named, `ci.yml` flagged for the M0 re-read;
+    `depends_on` unchanged (THUMB is a coordination wait, not an API
+    dependency).
+  - **m-6** — applied: baselines re-measured at `main` `9bdc7f4`
+    (mainwindow 58, panewidget 66; the three untouched programs
+    matched) and written everywhere the old numbers stood.
+  - **m-7** — applied: the encrypted-entry refusal is REQ-ARCH-007's
+    clause and a `plan.md` §F bullet; the per-format reporting is an
+    M0 confirmation item (`research.md` §10, item 6), with
+    `archive.h` opened and cited.
+  - **m-8** — applied: `plan.md` §O gains the `@MX:NOTE` on the clash
+    rules pointing at `FileOps.cpp:303-426` as the mirror source.
+- **Citations re-pinned** the same day: every `file:line` of the
+  files the TABS/COLS merges moved (`MainWindow.{h,cpp}`,
+  `PaneWidget.{h,cpp}`, `CMakeLists.txt`, `resources/resources.qrc`,
+  `tests/mainwindow.cpp`) was re-read on `main` at `9bdc7f4` and
+  corrected in `spec.md` §B, `plan.md` §D-§H; `FileOps`,
+  `OperationRunner`, `Dialogs`, `Shell`, the Updater and `ci.yml`
+  did not move and their citations stand. Nothing cited comes from
+  THUMB-001's branch; its facts are marked read on `WT-thumb-images`.
+- **Iteration 2 has not been run.** No verdict is claimed for this
+  revision; the confirming re-audit is the orchestrator's to
+  schedule.
+
 ## §E.1 Plan-phase Audit-Ready Signal
 
 - Artifact set (Tier L, house set): spec.md, plan.md, acceptance.md,
@@ -200,18 +290,22 @@ verification list), and what it found and fixed:
   target, not a stage), `status: planned` (as the current planned
   siblings carry).
 - Requirements: 12 (REQ-ARCH-001..012); ceiling 25 for Tier L.
-- Acceptance criteria: 12 (AC-001..012) over 23 tests; ceiling 25.
+- Acceptance criteria: 12 (AC-001..012) over 24 tests (23 at the
+  draft; the audit's M-1/m-7 added `anEncryptedEntryRefusesTheExtract`);
+  ceiling 25.
 - `[NEEDS CLARIFICATION]` markers: 2 unique topics — `plan.md` §B
   (the library choice, with recommendation and alternative) and
   `plan.md` §G (the shortcut keys); `research.md` §6 restates the
   library one. None elsewhere; seven further defaults listed in the
   plan-phase record for the owner to overrule.
-- Independent plan audit: **not run** (no auditor agent available in
-  this session); the self-review above is the author's own pass and
-  does not replace the gate. The run's Phase 1 audit executes before
-  implementation.
-- plan_complete_at: 2026-12-05T15:20:00Z
-- plan_status: audit-ready
+- Independent plan audit: **iteration 1 run after this signal was
+  written** — FAIL at 0.81 (see "Plan-audit revision" above); the
+  revision applied every finding in place on 2026-12-05. Iteration 2
+  has not been run; the gate is the confirming re-audit, plus the
+  owner's answers to the two `[NEEDS CLARIFICATION]` markers.
+- plan_complete_at: 2026-12-05T15:20:00Z (revised in place later the
+  same day; no new verdict claimed)
+- plan_status: audit-ready (revision applied; re-audit pending)
 
 ## §E.2 Run-phase Evidence
 

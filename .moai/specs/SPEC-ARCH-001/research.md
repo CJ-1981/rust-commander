@@ -34,15 +34,16 @@ main job.
   handler (`OperationRunner.cpp:363-398`, `job.done(error)` at `:384`),
   after `jobEnded` has retired the row and before `finished` is emitted.
   It can safely touch the panes: the connection dies with the runner,
-  and the runner (a child of `MainWindow`, `MainWindow.cpp:118`) dies
+  and the runner (a child of `MainWindow`, `MainWindow.cpp:140` on
+  today's `main`) dies
   with the window and its panes — a `Done` that captures a pane can only
   run while that pane is alive.
 - `MainWindow` refreshes **both** panes on every `finished`
-  (`MainWindow.cpp:155-158`), so an archive that appeared while the job
+  (`MainWindow.cpp:177-181`), so an archive that appeared while the job
   ran is listed without any new code; the only pane work a compress
   needs afterwards is to put the mark on it (`PaneWidget::m_selectNext`,
-  set by `newFolder` at `PaneWidget.cpp:1091`, consumed by
-  `restoreSelection` at `:969-980`).
+  set by `newFolder` at `PaneWidget.cpp:1477`, consumed by
+  `restoreSelection` at `:1350-1366`).
 - The hold (Pause, OPS-001) is applied in `holdIfHeld` at every report
   (`OperationRunner.cpp:255-303`); Stop sets `m_cancelled`, which the
   worker sees at its next report (`OperationRunner.cpp:44-50`). A new
@@ -132,34 +133,35 @@ states them:
 
 - The panes' context menu is filled from the window's action list:
   `MainWindow::createActions` builds `menuActions` and hands it to both
-  panes (`MainWindow.cpp:506-512`); `PaneWidget::setMenuActions` stores
-  it (`PaneWidget.cpp:557-560`) and `fillContextMenu` appends every one
-  of them after Open (`PaneWidget.cpp:574-582`). There is one menu for
+  panes (`MainWindow.cpp:548-556` on today's `main`);
+  `PaneWidget::setMenuActions` stores
+  it (`PaneWidget.cpp:633-636`) and `fillContextMenu` appends every one
+  of them after Open (`PaneWidget.cpp:650-657`). There is one menu for
   a row and for empty space alike; a new action appears in both panes'
   context menus and in the File menu (the File menu adds them by hand,
-  `MainWindow.cpp:547-574` — the tools block `:563-567`).
+  `MainWindow.cpp:590-611` — the tools rows `:604-609`).
 - Actions are made with `make(&a.x, "icon", tr("…"), {keys}, handler)`
-  (`MainWindow.cpp:222-235`); the tool actions sit at
-  `MainWindow.cpp:307-332`. `refreshActions` decides what is enabled
-  per active pane (`MainWindow.cpp:824-852`) — where the extract
+  (`MainWindow.cpp:263`); the tool actions sit at
+  `MainWindow.cpp:344-374`. `refreshActions` decides what is enabled
+  per active pane (`MainWindow.cpp:868-903`) — where the extract
   actions' suffix rule goes.
 - What the selection is: `selectedPaths()`, with the row under the
   cursor standing in when nothing is marked — the pattern of
-  `deleteSelected` (`PaneWidget.cpp:1140-1165`) and `copyToOtherPane`
-  (`:1271-1291`). Operations are started pane-side (`copyTo`,
-  `PaneWidget.cpp:1253-1260` calls `m_runner.copy`).
+  `deleteSelected` (`PaneWidget.cpp:1528-1548`) and `copyToOtherPane`
+  (`:1659-1669`). Operations are started pane-side (`copyTo`,
+  `PaneWidget.cpp:1641-1648` calls `m_runner.copy`).
 - "The other pane" is `from == m_left ? m_right : m_left`
-  (`MainWindow::transfer`, `MainWindow.cpp:806-822`), with the
-  both-panes-same-folder tell at `:813-816`.
+  (`MainWindow::transfer`, `MainWindow.cpp:850-866`), with the
+  both-panes-same-folder tell at `:858-861`.
 - Double-click opens with the application: `openCursor` →
-  `Shell::open` (`PaneWidget.cpp:1027-1047`); nothing today treats an
+  `Shell::open` (`PaneWidget.cpp:1415-1436`); nothing today treats an
   archive specially (grepped `compress|extract|archive` over `src/`,
   `tests/`, `CMakeLists.txt`: only the Updater, below). `ARCH-002`
   (browse as folders) is a later SPEC; this one must keep Enter opening
   the archive with its application.
 - Free space on the target volume: `Shell::freeBytes(path)`
   (`src/ops/Shell.h:34`), -1 when it cannot be told; the status line
-  already shows it (`PaneWidget.cpp:1563-1566`).
+  already shows it (`PaneWidget.cpp:1982-1985`).
 
 ## §6 The library: what Qt has, and the candidates
 
@@ -200,7 +202,7 @@ everything else.
   exceptions (three files UC Regents 3-clause, one public domain, the
   four blake2 files triple-licensed CC0/OpenSSL/Apache). A notice text
   for the About box's licence list (`resources/licenses/`,
-  `resources.qrc:44-48`) covers it.
+  `resources.qrc:49-53` on today's `main`) covers it.
 - Getting it: no system headers on macOS — verified locally:
   `archive.h` is in neither `/usr/include` nor the CommandLineTools
   SDK, so the libarchive that brew installs (keg-only, single-arch)
@@ -305,21 +307,26 @@ recommendation and the bsdtar alternative.
 
 ## §7 Tests: the programs, the fixtures, the baselines
 
-- 18 programs today (`CMakeLists.txt:147-149` — `operationswindow`
-  joined with OPS-002), each run offscreen (`:154`); a new engine
+- 18 programs today (`CMakeLists.txt:149-150` — `operationswindow`
+  joined with OPS-002), each run offscreen (`:156`); a new engine
   program is one more `APP_TESTS` line and one executable.
 - Fixtures without a system tool, as the plan demands: roundtrip
   fixtures are **built by the code under test** (compress writes the
-  archive, extract reads it back); the hostile fixtures (a `..` entry,
-  an absolute-path entry, a symlink entry) are **committed byte
-  arrays** — a ustar header is 512 bytes and its fields are plain
-  octal text, so three small arrays (about 1-2 KiB each) pin the
-  negative cases exactly. No test spawns a tool.
+  archive, extract reads it back); the hostile fixtures are
+  **committed byte arrays** — the ustar headers of the draft (a `..`
+  entry, an absolute-path entry, a symlink entry; a ustar header is
+  512 bytes and its fields are plain octal text) now joined, at the
+  plan-audit revision, by zip-format arrays for the Windows name
+  forms (backslash separators, drive letters absolute and relative, a
+  UNC head, trailing space/dot, reserved device names), a two-entry
+  ustar array (a symlink followed by a file stored through it), and a
+  zip array with the encrypted general-purpose flag set — each a
+  small, exact, tool-free fixture. No test spawns a tool.
 - `tests/archives.cpp` will follow `tests/fileops.cpp`'s shape
   (engine slots first; `QTemporaryDir` per test; `ScriptedDialogs` for
   the clash questions), `tests/operationrunner.cpp` its `Fixture`
   (`:65-102`) and `waitPaused` (`:118-147`), `tests/mainwindow.cpp` its
-  `Fixture` (`:94-146`, left `/a` with `one.txt`, `two.txt`, `sub/`,
+  `Fixture` (`:95-152`, left `/a` with `one.txt`, `two.txt`, `sub/`,
   right `/b` with `note.txt`) and action triggering.
 - **Baselines, measured 2026-12-05** on the `build/bin` binaries
   (built 15:29 today, matching this tree; not built by this session),
@@ -329,6 +336,16 @@ recommendation and the bsdtar alternative.
   `48 passed, 0 failed`; `test_operationswindow` `10 passed, 0
   failed, 1 skipped`; the suite `RC_TEST_TRASH=1 ctest … --timeout
   120` → `100% tests passed, 0 tests failed out of 18` (41.8 s).
+- **Baselines re-measured 2026-12-05 (plan-audit revision)** on the
+  same binaries after the TABS `efb7a99` and COLS `7e5cc5d` merges
+  landed on `main` at `9bdc7f4` — the numbers the plan and the
+  acceptance head now carry: `test_fileops` 47/0/1 and
+  `test_operationrunner` 23/0/1 and `test_operationswindow` 10/0/1
+  unchanged; `test_mainwindow` **58/0/0** (was 52) and
+  `test_panewidget` **66/0/0** (was 48); the suite again
+  `100% tests passed, 0 tests failed out of 18` (70.1 s). THUMB-001's
+  merge will shift them again; the deltas are the claim, absolutes
+  re-measured at M0.
 
 ## §8 Branches and SPECs in flight (what moves under this plan)
 
@@ -354,6 +371,21 @@ recommendation and the bsdtar alternative.
 - Plans written in parallel by other sessions (SORT, PANELS, EDIT)
   write only under `.moai/specs/`; no `src/` conflict exists at plan
   time.
+- **Update, 2026-12-05 (plan-audit revision).** `SPEC-TABS-001`
+  merged at `efb7a99` and `SPEC-COLS-001` at `7e5cc5d` — their waits
+  are satisfied and this document's `f36c839` citations for
+  `MainWindow`, `PaneWidget`, `CMakeLists.txt`, `resources.qrc` and
+  `tests/mainwindow.cpp` were re-pinned to `main` at `9bdc7f4` in the
+  plan. `SPEC-THUMB-001` is now the one unmerged SPEC, in its sync
+  phase on `WT-thumb-images`; its branch diff (read on the branch)
+  adds `src/ops/Thumbnails.{h,cpp}`,
+  `src/panels/GridProxyModel.{h,cpp}`,
+  `src/viewer/ImageViewerWindow.{h,cpp}`, `tests/thumbnails.cpp`,
+  `tests/imageviewer.cpp` and touches exactly this SPEC's shared
+  surfaces: `MainWindow.{h,cpp}`, `PaneWidget.{h,cpp}`,
+  `CMakeLists.txt`, `resources/resources.qrc`,
+  `tests/mainwindow.cpp`, plus `.github/workflows/ci.yml`. Still not
+  a `depends_on` — nothing here stands on its APIs.
 
 ## §9 Conventions observed
 
@@ -387,7 +419,18 @@ recommendation and the bsdtar alternative.
    matters only if the owner overrides the library choice toward the
    system-tool route; then the Windows CI job probes it first.
 5. **The baselines of §7** are re-measured at M0 before the first
-   edit; other SPECs landing first shift them.
+   edit; other SPECs landing first shift them (they already did once —
+   TABS/COLS moved `test_mainwindow` to 58 and `test_panewidget` to
+   66; THUMB-001 will move them again).
+6. **Encrypted-entry reporting** (added at the plan-audit revision):
+   on the pinned libarchive, that `archive_entry_is_encrypted` and
+   `archive_read_has_encrypted_entries` report what this SPEC's
+   refusal needs for zip — the test fixture sets the zip
+   general-purpose encryption flag bit, and the listing pass must see
+   it; `archive.h` documents the reader-level call ("Returns 1 if the
+   archive contains at least one encrypted entry") and the
+   `ARCHIVE_READ_FORMAT_ENCRYPTION_*` constants. The per-format facts
+   are documentation until this probe runs.
 
 ## Sources (opened in this session)
 
@@ -400,6 +443,16 @@ recommendation and the bsdtar alternative.
 - https://github.com/libarchive/libarchive (README) — format lists.
 - https://raw.githubusercontent.com/libarchive/libarchive/master/COPYING —
   the BSD-2-clause statement and file-level exceptions.
+- https://raw.githubusercontent.com/libarchive/libarchive/v3.7.7/CMakeLists.txt
+  — read for the plan-audit revision: the option defaults the M0
+  configure must answer (`ENABLE_LZ4`/`ENABLE_LIBXML2`/`ENABLE_EXPAT`/
+  `ENABLE_ACL` and the rest default ON; the tool programs, `ENABLE_TEST`,
+  `ENABLE_INSTALL`, `BUILD_SHARED_LIBS`; no docs option exists).
+- https://raw.githubusercontent.com/libarchive/libarchive/v3.7.7/libarchive/archive.h
+  — read for the plan-audit revision: `archive_read_has_encrypted_entries`,
+  the passphrase API, the `ARCHIVE_READ_FORMAT_ENCRYPTION_*` constants
+  (the m-7 refusal's API surface; `archive_entry_is_encrypted` lives in
+  `archive_entry.h`).
 - https://github.com/zlib-ng/minizip-ng — ZIP-only, zlib licence,
   backends, CMake.
 - https://github.com/richgel999/miniz — MIT, single-file, ZIP
