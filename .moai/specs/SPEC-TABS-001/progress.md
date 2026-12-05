@@ -6,10 +6,10 @@
   `.moai/plans/roadmap.md` with neither a SPEC folder nor an "In
   progress" row (stage A merged or in run; every stage B item taken;
   WORK-001 committed). The row was added and committed first (`cce646d`).
-- **Tier:** M, the roadmap's own sizing. **The file count says L** (the L
-  rule is three milestones and ten files; `plan.md` §L lists eight and
-  fourteen). Kept at M in this draft because the count is carried by
-  small edits; **the owner decides at the plan review** (`plan.md`, top).
+- **Tier:** M. The roadmap's own sizing, and the owner's decision at the
+  plan review. **The file count says L** (the L rule is three milestones
+  and ten files; `plan.md` §L lists eight and fourteen); the owner kept M
+  on the argument that the count is carried by small edits.
 - **Route:** A (main-direct, late-branch). Nothing created at plan time.
 - **Mode:** tdd (RED -> GREEN -> REFACTOR, requirement by requirement).
 - **Interview:** skipped. Clarity 8/10 — the brief names the behaviours
@@ -27,9 +27,9 @@
   then `ctest --test-dir build --timeout 120`, offscreen): `17/17` in
   20.5 s; `test_panewidget` `Totals: 44 passed, 0 failed`;
   `test_mainwindow` `42 passed, 0 failed`; `test_fileview`
-  `18 passed, 0 failed`. Expected after the run: 57 / 44 / 19, suite
-  17/17 — re-measured at the start of the run, because the branches of
-  §0 below add tests first.
+  `18 passed, 0 failed`. Expected after the run: 61 / 45 / 19 (+17, +3,
+  +1; one AC per test, AC-001 to AC-023), suite 17/17 — re-measured at
+  the start of the run, because the branches below add tests first.
 - **Other SPECs in flight, and why the run waits**
   (`plan.md` §0, `research.md` §8):
   - `SPEC-WORK-001` is committed on `WT-work-spaces` (`127ae9a`), not
@@ -47,9 +47,9 @@
 - **Naming:** `SPEC-TABS-001`, the roadmap's proposed ID. Requirements
   `REQ-TABS-001..007` (the `REQ-TABS-` prefix is unused: no other SPEC
   folder carries it).
-- **Artifact set (this draft):** `spec.md`, `plan.md`, `research.md`,
-  `progress.md`. `acceptance.md` and `spec-compact.md` are written at
-  Phase 10, after the plan review.
+- **Artifact set:** `spec.md` (0.2.0), `plan.md`, `acceptance.md`,
+  `spec-compact.md`, `research.md`, `progress.md`. No `interview.md`
+  (skipped), no `tasks.md` (written by the run).
 - **`[NEEDS CLARIFICATION]` markers:** none in the documents. One topic
   is open by design and is settled by a probe, not by a question: the
   drag-out of a movable `QTabBar` that REQ-007 rests on (`plan.md` §J-1,
@@ -59,4 +59,12 @@
   orchestrator wrote the documents itself from one `Explore` research
   pass. The plan audit (Phase 11) runs as a `general-purpose` agent with
   the audit brief, or is reported as not run.
-- **Plan review:** put to the owner on 2026-12-05 — pending.
+- **Plan review (Decision Point 1), 2026-12-05:** the owner chose
+  *Proceed*, and confirmed as recommended: Tier M against the file
+  count, a locked tab pinned to one folder (Back and Forward cut at the
+  lock), all seven requirements with the probe (M0) before the drag
+  work. The draft was committed before the review (`cfefec4`).
+- **Phase 4 mode selection, re-stated:** solo. Tier L by file count was
+  not chosen, so `manager-lead` is not the route; the milestones of
+  `plan.md` §I are run by one implementer.
+- **Plan audit:** not run yet at the time of this line.

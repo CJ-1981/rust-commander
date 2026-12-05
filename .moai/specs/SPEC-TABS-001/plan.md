@@ -1,15 +1,15 @@
 # SPEC-TABS-001 — Implementation Plan
 
-Tier M is the roadmap's own sizing and the recommendation; **the file
-count says L**: the L rule is three milestones and ten files, and §L
-lists eight milestones and fourteen files. The plan review decides. The
+Tier M — the owner's decision at the plan review (2026-12-05), against
+the roadmap's own sizing too. **The file count says L**: the L rule is
+three milestones and ten files, and §L lists eight milestones and
+fourteen files. The
 count is carried by small edits (one line in `CMakeLists.txt`, one rule
 in `Theme.cpp`, two list entries, two icons, about ten lines each in
 `Settings`, `MainWindow` and `FileView`); the code that is really written
 is in two modules, `PaneWidget` and the new `TabBar`, about 450 source
-lines and 500 test lines by §G-§H. If the owner or the audit reads it as
-L, `tier: L` is set and the run gets the Tier L threshold (0.85 against
-0.75). Nothing is split to dodge the rule: the two halves of §D are the
+lines and 500 test lines by §G-§H. If the plan audit reads it as L, that is
+recorded in `progress.md` and put to the owner again. Nothing is split to dodge the rule: the two halves of §D are the
 natural split if one is wanted.
 
 Route A (main-direct, late-branch: nothing created at plan time; the run
@@ -18,9 +18,10 @@ may be ordered into a worktree). Development mode: `tdd`
 REFACTOR, requirement by requirement.
 
 Line numbers are those of `main` at `cce646d`, read on 2026-12-05.
-**They are re-read at the start of the run** — see §0. Every choice in
-§B-§F is a recommendation the owner has not confirmed; the plan review
-settles them.
+**They are re-read at the start of the run** — see §0. §B-§F began as
+recommendations; the owner confirmed them at the plan review on
+2026-12-05: Tier M, §B as written, all seven requirements with the
+probe (M0) first.
 
 ## §0 Precondition: which `main`, and one writer at a time
 
@@ -318,10 +319,12 @@ re-measures and the "after" figures below shift by what has landed.
 | 002 | `aLockedTabOpensAnotherFolderInANewTab` — navigateTo on a locked tab: two tabs, the new one current, after it, unlocked | panewidget | M1 |
 | 002 | `lockingKeepsTheTabOnOneFolder` — Back and Forward do nothing after locking; unlock records again | panewidget | M1 |
 | 003 | `aKeptTabRefusesToClose` — `closeTab` and `closeCurrentTab` leave it; the pin shows, the "×" does not | panewidget | M1 |
-| 001 | `theTabMenuTogglesLockAndKeep` — scripted right-click: the menu's actions tick and untick | panewidget | M2 |
+| 001 | `theTabMenuTogglesLockAndKeep` — a right-click sent on a tab: the seven items in order; the ticks untick and tick | panewidget | M2 |
+| 001 | `theTabMenuGreysWhatItCannot` — one tab: three items disabled | panewidget | M2 |
 | 004 | `closeOthersSparesTheKeptTabs` — three tabs, one kept: the current and the kept stay | panewidget | M2 |
 | 004 | `aClosedTabComesBackWithItsNameAndTicks` | panewidget | M2 |
-| 004 | `theClosedListHoldsTen` | panewidget | M2 |
+| 004 | `theClosedListHoldsTen` — twelve closed, ten reopen, in reverse | panewidget | M2 |
+| 004 | `aWorkspaceApplyLeavesTheClosedList` — `setTabStates` after a close | panewidget | M2 |
 | 004 | `reopenClosedTabHasItsKey` — `Ctrl+Shift+W` | mainwindow | M2 |
 | 002, 003 | `lockedAndKeptTabsSurviveARestart` — close, build a second `MainWindow` (the pattern of `tabsAndDividerAreSavedOnClosing`, `tests/mainwindow.cpp:605-639`) | mainwindow | M3 |
 | 002, 003 | `anOldSettingsFileHasNoTicks` — paths only, no names key: nothing locked or kept | mainwindow | M3 |
@@ -329,14 +332,17 @@ re-measures and the "after" figures below shift by what has landed.
 | 005 | `aFileDropOnATabLandsInItsFolder` — uri-list on tab 2's rect; the file is in tab 2's folder; tab 1 still current | panewidget | M4 |
 | 005 | `aTabDropFollowsTheModifiers` — Shift moves; the app's own format asks (Escape the menu as `:822-847` does) | panewidget | M4 |
 | 005 | `aFolderDroppedOnItsOwnTabDoesNothing` | panewidget | M4 |
-| 006 | `aDragHeldOverATabSwitchesToIt` — a few milliseconds' interval, enter, then `QTRY` for the switch; a drag over the bar's edge switches nothing | panewidget | M5 |
+| 006 | `aDragHeldOverATabSwitchesToIt` — a few milliseconds' interval, enter, then `QTRY` for the switch; leave, then the wait: nothing further | panewidget | M5 |
+| 006 | `aDragMovingToAnotherTabRestartsTheWait` — tab 2 entered, then tab 3 inside the interval: only tab 3, once | panewidget | M5 |
 | 007 | `aTabDroppedOnTheOtherPaneMovesThere` — two `PaneWidget`s in one widget; a `TabBar` subclass overriding `performTabDrag` to record, then a synthetic drop on the other pane | panewidget | M6 |
 | 007 | `aTabDroppedWithCtrlIsCopied` | panewidget | M6 |
 | 007 | `theLastTabIsNotMovedToTheOtherPane` — the copy still works | panewidget | M6 |
 
-Expected after the run: **panewidget 44 -> 57, mainwindow 42 -> 44,
-fileview 18 -> 19**, suite still 17/17 — plus whatever WORK-001 and the
-others added before. Every new test is written first and seen to fail
+Expected after the run: **panewidget 44 -> 61 (+17), mainwindow 42 -> 45
+(+3), fileview 18 -> 19 (+1)**, suite still 17/17 — plus whatever
+WORK-001 and the others added before. `acceptance.md` §D has one AC per
+test, AC-001 to AC-023. Tests per milestone: M1 3, M2 7, M3 2, M4 4,
+M5 2, M6 3. Every new test is written first and seen to fail
 (RED) on the reason it names, not on a missing symbol.
 
 ## §I Milestones (RED -> GREEN)
@@ -345,10 +351,10 @@ others added before. Every new test is written first and seen to fail
 |---|---|---|
 | M0 | The probe (§J-1): a throwaway check, on the run's branch, deleted before the first commit. Re-reads every line number on the new `main`; fixes the keys of §E | A yes/no for REQ-007, written into `progress.md` |
 | M1 | Flags on `Tab`, `insertTab`, `setTabLocked` / `setTabKept`, the lock branch in `showFolder`, `closeTab`'s refusal, the two icons | 3 tests green |
-| M2 | `TabBar` with the context menu, `closeOtherTabs`, the closed list, `reopenClosedTab`, the File-menu item | 5 tests green |
+| M2 | `TabBar` with the context menu, `closeOtherTabs`, the closed list, `reopenClosedTab`, the File-menu item | 7 tests green |
 | M3 | `Settings::tabFlags`, save at quit, apply at start | 2 tests green |
 | M4 | `FileView::dropAction`, the transfer tail, drops on a tab | 4 tests green |
-| M5 | The hover switch | 1 test green |
+| M5 | The hover switch | 2 tests green |
 | M6 | Drag-out and the pane as a drop site | 3 tests green |
 | M7 | The full suite, the counts of §H, the review list | `progress.md` §E |
 

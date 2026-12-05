@@ -1,8 +1,8 @@
 ---
 id: SPEC-TABS-001
 title: "Tab lock, keep open, drops and drags on tabs"
-version: "0.1.0"
-status: draft
+version: "0.2.0"
+status: planned
 created: 2026-12-05
 updated: 2026-12-05
 author: CJ-1981
@@ -21,6 +21,7 @@ tags: "tabs, panes, drag-drop, settings, ui"
 | Date | Author | Change |
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase) |
+| 2026-12-05 | MoAI (orchestrator) | 0.2.0: the owner approved the plan at the plan review — Tier M kept, a lock pins to one folder (§B of the plan), all seven requirements with the probe first; `acceptance.md` and `spec-compact.md` written |
 
 ## §A Overview
 
@@ -71,10 +72,14 @@ instead of all behaving the same.
 - The last tab of a pane still cannot be closed, and nothing in this SPEC
   changes how tabs are added, renamed or reordered today.
 
-> **Every choice below is a recommendation.** None was put to the owner
-> before this draft: the brief was precise enough to skip the interview
-> (clarity 8/10). `plan.md` §B-§E list the decisions in the order they
-> are most likely to change, and the plan review settles them.
+> **Owner's decisions, plan review of 2026-12-05.** No interview was run
+> (the brief was precise enough, clarity 8/10); the decisions were put
+> to the owner in full at the plan review and all four were confirmed as
+> recommended: Tier M (the file count said L), a locked tab is pinned to
+> one folder, and all seven requirements stay, with the Qt probe (M0)
+> before the drag work. The choices not asked about — the pin that
+> replaces the "×", the closed list in memory, `Ctrl+Shift+W`, the
+> menu's items — went with the approved plan.
 
 ## §B Background
 
@@ -104,10 +109,39 @@ instead of all behaving the same.
 ## §C Requirements (GEARS)
 
 Delta markers: `[MODIFY]` `PaneWidget`, `FileView`, `Settings`,
-`MainWindow`, `Theme`, `resources/resources.qrc`, `tests/panewidget.cpp`,
-`tests/mainwindow.cpp`, `tests/fileview.cpp`; `[CREATE]`
-`src/panels/TabBar.{h,cpp}`, two SVG icons. No new test program, no new
-dependency. The acceptance criteria are in `acceptance.md`.
+`MainWindow`, `Theme`, `resources/resources.qrc`, `CMakeLists.txt`,
+`tests/panewidget.cpp`, `tests/mainwindow.cpp`, `tests/fileview.cpp`;
+`[CREATE]` `src/panels/TabBar.{h,cpp}`, `resources/icons/lock.svg`,
+`resources/icons/pin.svg`. No new test program, no new dependency.
+
+Acceptance summary (Given-When-Then in `acceptance.md` §D; none run
+yet):
+
+| AC | REQ | test program · test | status |
+|---|---|---|---|
+| AC-001 | 002 | panewidget · aLockedTabOpensAnotherFolderInANewTab | planned |
+| AC-002 | 002 | panewidget · lockingKeepsTheTabOnOneFolder | planned |
+| AC-003 | 003 | panewidget · aKeptTabRefusesToClose | planned |
+| AC-004 | 001 | panewidget · theTabMenuTogglesLockAndKeep | planned |
+| AC-005 | 001 | panewidget · theTabMenuGreysWhatItCannot | planned |
+| AC-006 | 004 | panewidget · closeOthersSparesTheKeptTabs | planned |
+| AC-007 | 004 | panewidget · aClosedTabComesBackWithItsNameAndTicks | planned |
+| AC-008 | 004 | panewidget · theClosedListHoldsTen | planned |
+| AC-009 | 004 | panewidget · aWorkspaceApplyLeavesTheClosedList | planned |
+| AC-010 | 004, 001 | mainwindow · reopenClosedTabHasItsKey | planned |
+| AC-011 | 002, 003 | mainwindow · lockedAndKeptTabsSurviveARestart | planned |
+| AC-012 | 002, 003 | mainwindow · anOldSettingsFileHasNoTicks | planned |
+| AC-013 | 005 | fileview · theDropRuleIsOneFunction | planned |
+| AC-014 | 005 | panewidget · aFileDropOnATabLandsInItsFolder | planned |
+| AC-015 | 005 | panewidget · aTabDropFollowsTheModifiers | planned |
+| AC-016 | 005 | panewidget · aFolderDroppedOnItsOwnTabDoesNothing | planned |
+| AC-017 | 006 | panewidget · aDragHeldOverATabSwitchesToIt | planned |
+| AC-018 | 006 | panewidget · aDragMovingToAnotherTabRestartsTheWait | planned |
+| AC-019 | 007 | panewidget · aTabDroppedOnTheOtherPaneMovesThere | planned |
+| AC-020 | 007 | panewidget · aTabDroppedWithCtrlIsCopied | planned |
+| AC-021 | 007 | panewidget · theLastTabIsNotMovedToTheOtherPane | planned |
+| AC-022 | 007 | inside AC-019's test: the tab mime carries no urls | planned |
+| AC-023 | 007 | inside AC-021's test: own pane, other widget | planned |
 
 ### REQ-TABS-001 — The context menu of a tab
 
