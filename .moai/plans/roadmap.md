@@ -29,7 +29,6 @@ work sits in the main checkout.
 
 | SPEC | Phase | Started | Branch | Session note |
 |---|---|---|---|---|
-| CLASH-001 | run | 2026-12-05 | WT-clash-choices | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-clash-001`, cut from `main`. Planned as `SPEC-CLASH-001` (Tier M), plan audit PASS at 0.91. Run complete on the branch (`7f49fed`, four commits, one per milestone; 26 of 26 acceptance criteria pass, the suite is 17 of 17), evidence in `progress.md`; sync and merge not done yet |
 | SPEC-OPS-002 | run | 2026-12-05 | WT-ops-window | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-ops-002`, cut from `main` after SPEC-OPS-001 was merged |
 | SPEC-THUMB-001 | run | 2026-12-05 | WT-thumb-images | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-thumb-001`, cut from `main` by the owner's request while SPEC-VIEW-001 (also on the F3/F4 path) is still being run |
 | SPEC-SESS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; a follow-up to SPEC-WORK-001 asked for by the owner after trying it: tab names survive a restart. Planned in `WT-work-spaces`'s worktree, on top of the workspaces code |
@@ -73,7 +72,7 @@ comments, iCloud sync of connections, the license).
 | Getting around | Back, forward, up with the same selection; typed path with completion; auto-refresh | — | Single-click open, move to the nearest existing folder when one disappears, cloud badges, Download Now and Free Up Space |
 | Views and sorting | Four columns, sort by column, live filter, folder sizes, nine colour schemes, text size | Tile view with thumbnails, tile zoom | Date created, kind, extension, tags and other columns; choose and reorder columns; in-list tree; column view; pin to top; flat view; find big files; natural sort and folders-first as settings; empty-folder message; fonts; custom theme |
 | Previews | Text viewer | Image viewer with fit and zoom, more image formats | Quick Look, a preview in the other pane, a preview pane, hover preview, folder preview, hex viewer, slideshow |
-| Working with files | Copy, cut, paste, F5 and F6, new folder and file, trash, delete for good, checksums, duplicates, multi-rename, compare, keyboard marking | Copy path and name | Undo, Duplicate, Keep both and Rename on a clash, Move To and Copy To with recent folders, new folder with selection, paste text as a file, hide or unhide, permissions, Put Back, folder tree as text, Open With several files |
+| Working with files | Copy, cut, paste, F5 and F6, new folder and file, trash, delete for good, checksums, duplicates, multi-rename, compare, keyboard marking, Keep both and Rename on a clash, Merge or Replace when a folder meets a folder of the same name | Copy path and name | Undo, Duplicate, Move To and Copy To with recent folders, new folder with selection, paste text as a file, hide or unhide, permissions, Put Back, folder tree as text, Open With several files |
 | Copying | Progress window with Stop, Pause, Pause all and Resume, jobs queued one at a time | Speed and time left, a visible queue, close the window and keep copying (OPS-002) | Speed graph, instant same-disk copies |
 | Clipboard history | — | — | All of it |
 | Organize Automatically | — | — | All of it |
@@ -162,6 +161,9 @@ iteration 2 (0.94). Not run: it waits for `SPEC-OPS-001` to reach
   Whether trash should report progress.
 
 #### CLASH-001 — Keep both, Rename, and a Merge choice on a clash (S–M)
+
+Planned, run and merged on 2026-12-05 as `SPEC-CLASH-001` (Tier M),
+`main` at `afbe4ec`.
 
 - **Closes:** Keep both (a number added to the new name), Rename, and an
   explicit Merge or Replace when a folder meets a folder of the same name.

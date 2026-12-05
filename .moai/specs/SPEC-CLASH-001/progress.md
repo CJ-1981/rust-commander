@@ -342,7 +342,30 @@ files.
 
 ## §E.4 Sync-phase Audit-Ready Signal
 
-_<pending sync-phase>_
+```yaml
+sync_complete_at: 2026-12-05T20:45:00+01:00
+merge_commit_sha: afbe4ec
+sync_docs_commit_sha: 9b7dbbc
+status: completed
+docs_updated: README.md, .moai/project/product.md, .moai/project/structure.md
+independent_sync_audit: not run (the owner asked for resolve, sync and merge; the orchestrator verified instead)
+```
+
+- **Merge with `main`:** `main` had moved on and held the merged
+  `SPEC-OPS-001` (pause and resume), which adds its members at the same
+  two places in `src/ops/OperationRunner.h` and its nine tests at the
+  same place in `tests/operationrunner.cpp`. `main` was merged into the
+  branch (`140a83b`), both conflicts resolved by keeping both sides.
+- **Deviation from plan §G:** the `@MX:NOTE` on `m_answer` had been put
+  inside the five-member group; it now sits above the group, as the plan's
+  check asks.
+- **Verified by the orchestrator on `main` after the merge (`afbe4ec`):**
+  build exit 0; `test_fileops` `Totals: 43 passed, 0 failed, 1 skipped`;
+  `test_dialogs` `Totals: 9 passed, 0 failed, 0 skipped`;
+  `test_operationrunner` `Totals: 21 passed, 0 failed, 1 skipped` (nine
+  of them SPEC-OPS-001's; its trash test skips outside the suite run);
+  `test_panewidget` `Totals: 44 passed, 0 failed, 0 skipped`; suite
+  `100% tests passed, 0 tests failed out of 17`.
 
 ## Plan audit
 

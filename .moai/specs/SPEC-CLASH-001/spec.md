@@ -1,8 +1,8 @@
 ---
 id: SPEC-CLASH-001
 title: "Keep both, Rename and a folder Merge choice on a clash"
-version: "0.2.0"
-status: in-progress
+version: "0.3.0"
+status: completed
 created: 2026-12-05
 updated: 2026-12-05
 author: CJ-1981
@@ -23,6 +23,7 @@ depends_on: [SPEC-CLIP-001]
 |---|---|---|
 | 2026-12-05 | CJ-1981 (manager-spec) | Initial draft (plan-phase) |
 | 2026-12-05 | CJ-1981 (manager-spec) | Revision after plan audit 1 (FAIL, 0.85): the merge-move wording corrected to the pinned behaviour (the source folder is gone only when nothing in it was skipped); §E.1-C added for the rename name loop; static test counts corrected (panewidget 40, mainwindow 38); §0 extended with OPS-002; CMakeLists citations re-verified at HEAD `a837234`; the mutex clause of REQ-CLASH-015 moved to §D Constraints; `depends_on` as a list; UNDO-001 named as the roadmap's proposal |
+| 2026-12-05 | CJ-1981 (ZCode orchestrator) | Run phase complete (four milestones, one commit each), merged into `main` at `afbe4ec`; every acceptance criterion pass, status completed |
 
 ## §A Overview
 
@@ -176,32 +177,32 @@ first; no baseline is stated as fact here.
 
 | AC | Requirement | Test | Status |
 |---|---|---|---|
-| AC-001 | REQ-CLASH-002, REQ-CLASH-011, REQ-CLASH-016 | `test_fileops` `keepBothWritesTheNextFreeName` | pending |
-| AC-002 | REQ-CLASH-002, REQ-CLASH-011 | `test_fileops` `keepBothPutsAFolderBesideAFileOfTheSameName` | pending |
-| AC-003 | REQ-CLASH-011 | `test_fileops` `keepBothNamesADotfileWhole` | pending |
-| AC-004 | REQ-CLASH-011 | `test_fileops` `aCaseOnlyDifferenceCountsAsTaken` | pending |
-| AC-005 | REQ-CLASH-011 | `test_fileops` `keepBothSkipsNumbersThatAreTaken` | pending |
-| AC-006 | REQ-CLASH-002, REQ-CLASH-016 | `test_fileops` `replaceAllStillOverwritesAfterItIsChosen` | pending |
-| AC-007 | REQ-CLASH-003 | `test_fileops` `renameWritesTheTypedName` | pending |
-| AC-008 | REQ-CLASH-004 | `test_dialogs` `aTakenNameIsAskedForAgain` | pending |
-| AC-009 | REQ-CLASH-004 | `test_dialogs` `anInvalidNameIsAskedForAgain` | pending |
-| AC-010 | REQ-CLASH-004 | `test_fileops` `aCancelAfterARenameWritesNothing` | pending |
-| AC-011 | REQ-CLASH-005 | `test_fileops` `theEngineReasksWhenTheNameIsTakenInBetween` | pending |
-| AC-012 | REQ-CLASH-005 | `test_fileops` `theEngineFailsAfterThreeReasks` | pending |
-| AC-013 | REQ-CLASH-006, REQ-CLASH-007 | `test_fileops` `mergeOnCopyIsAskedOnceAndMerges` | pending |
-| AC-014 | REQ-CLASH-006, REQ-CLASH-007 | `test_fileops` `mergeOnMoveLeavesSkippedFilesBehind` | pending |
-| AC-015 | REQ-CLASH-006, REQ-CLASH-008 | `test_fileops` `replaceOnCopyRemovesTheDestinationFirst` | pending |
-| AC-016 | REQ-CLASH-006, REQ-CLASH-008 | `test_fileops` `replaceOnMoveMovesTheFolderInWhole` | pending |
-| AC-017 | REQ-CLASH-006, REQ-CLASH-009 | `test_fileops` `skipLeavesBothSidesAlone` | pending |
-| AC-018 | REQ-CLASH-006, REQ-CLASH-010 | `test_fileops` `cancelInTheFolderQuestionStopsTheJob` | pending |
-| AC-019 | REQ-CLASH-007 | `test_fileops` `deeperFoldersMergeSilently` | pending |
-| AC-020 | REQ-CLASH-013 | `test_fileops` `aSymlinkAtTheNameIsAskedTheOldWay` | pending |
-| AC-021 | REQ-CLASH-006, REQ-CLASH-016 | `test_fileops` `anAllAnswerReplacesOrSkipsTheFolderWithoutAsking` | pending |
-| AC-022 | REQ-CLASH-001, REQ-CLASH-012 | `test_dialogs` `theOverwriteKeysSitOnItsButtons` (extended: the two new captions and letters) | pending |
-| AC-023 | REQ-CLASH-012 | `test_dialogs` `theFolderQuestionKeysSitOnItsButtons` | pending |
-| AC-024 | REQ-CLASH-015 | `test_operationrunner` `aRenameAnswerCarriesTheNameAcrossTheThread` | pending |
-| AC-025 | REQ-CLASH-015 | `test_operationrunner` `theFolderQuestionIsAskedOnTheGuiThread`; the existing `reviewGoesAwayWhileAQuestionIsWaiting` stays green | pending |
-| AC-026 | REQ-CLASH-014 | indirect: the adapted call site compiles and is reviewed (§D.4) | pending |
+| AC-001 | REQ-CLASH-002, REQ-CLASH-011, REQ-CLASH-016 | `test_fileops` `keepBothWritesTheNextFreeName` | pass |
+| AC-002 | REQ-CLASH-002, REQ-CLASH-011 | `test_fileops` `keepBothPutsAFolderBesideAFileOfTheSameName` | pass |
+| AC-003 | REQ-CLASH-011 | `test_fileops` `keepBothNamesADotfileWhole` | pass |
+| AC-004 | REQ-CLASH-011 | `test_fileops` `aCaseOnlyDifferenceCountsAsTaken` | pass |
+| AC-005 | REQ-CLASH-011 | `test_fileops` `keepBothSkipsNumbersThatAreTaken` | pass |
+| AC-006 | REQ-CLASH-002, REQ-CLASH-016 | `test_fileops` `replaceAllStillOverwritesAfterItIsChosen` | pass |
+| AC-007 | REQ-CLASH-003 | `test_fileops` `renameWritesTheTypedName` | pass |
+| AC-008 | REQ-CLASH-004 | `test_dialogs` `aTakenNameIsAskedForAgain` | pass |
+| AC-009 | REQ-CLASH-004 | `test_dialogs` `anInvalidNameIsAskedForAgain` | pass |
+| AC-010 | REQ-CLASH-004 | `test_fileops` `aCancelAfterARenameWritesNothing` | pass |
+| AC-011 | REQ-CLASH-005 | `test_fileops` `theEngineReasksWhenTheNameIsTakenInBetween` | pass |
+| AC-012 | REQ-CLASH-005 | `test_fileops` `theEngineFailsAfterThreeReasks` | pass |
+| AC-013 | REQ-CLASH-006, REQ-CLASH-007 | `test_fileops` `mergeOnCopyIsAskedOnceAndMerges` | pass |
+| AC-014 | REQ-CLASH-006, REQ-CLASH-007 | `test_fileops` `mergeOnMoveLeavesSkippedFilesBehind` | pass |
+| AC-015 | REQ-CLASH-006, REQ-CLASH-008 | `test_fileops` `replaceOnCopyRemovesTheDestinationFirst` | pass |
+| AC-016 | REQ-CLASH-006, REQ-CLASH-008 | `test_fileops` `replaceOnMoveMovesTheFolderInWhole` | pass |
+| AC-017 | REQ-CLASH-006, REQ-CLASH-009 | `test_fileops` `skipLeavesBothSidesAlone` | pass |
+| AC-018 | REQ-CLASH-006, REQ-CLASH-010 | `test_fileops` `cancelInTheFolderQuestionStopsTheJob` | pass |
+| AC-019 | REQ-CLASH-007 | `test_fileops` `deeperFoldersMergeSilently` | pass |
+| AC-020 | REQ-CLASH-013 | `test_fileops` `aSymlinkAtTheNameIsAskedTheOldWay` | pass |
+| AC-021 | REQ-CLASH-006, REQ-CLASH-016 | `test_fileops` `anAllAnswerReplacesOrSkipsTheFolderWithoutAsking` | pass |
+| AC-022 | REQ-CLASH-001, REQ-CLASH-012 | `test_dialogs` `theOverwriteKeysSitOnItsButtons` (extended: the two new captions and letters) | pass |
+| AC-023 | REQ-CLASH-012 | `test_dialogs` `theFolderQuestionKeysSitOnItsButtons` | pass |
+| AC-024 | REQ-CLASH-015 | `test_operationrunner` `aRenameAnswerCarriesTheNameAcrossTheThread` | pass |
+| AC-025 | REQ-CLASH-015 | `test_operationrunner` `theFolderQuestionIsAskedOnTheGuiThread`; the existing `reviewGoesAwayWhileAQuestionIsWaiting` stays green | pass |
+| AC-026 | REQ-CLASH-014 | indirect: the adapted call site compiles and is reviewed (§D.4) | pass |
 
 ## §G Out of Scope
 
