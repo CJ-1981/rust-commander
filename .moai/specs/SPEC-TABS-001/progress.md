@@ -6,10 +6,16 @@
   `.moai/plans/roadmap.md` with neither a SPEC folder nor an "In
   progress" row (stage A merged or in run; every stage B item taken;
   WORK-001 committed). The row was added and committed first (`cce646d`).
-- **Tier:** M. The roadmap's own sizing, the owner's decision at the
-  plan review, and the table of `spec-workflow.md`: M is 5 to 15 files
-  and 300 to 1000 lines. `plan.md` §L lists fourteen files; about 450
-  source lines and 500 test lines are planned.
+- **Tier:** M — the roadmap's own sizing and the owner's decision at
+  the plan review. **The file count is over the Tier L line** (the table
+  of `spec-workflow.md`: L is more than 15 files): `plan.md` §L lists
+  eighteen files, nineteen with `README.md` (fifteen in `plan.md` §L
+  proper and three test files). The line count is not
+  (about 450 source lines against L's 1000). Two drafts of these
+  documents said "fourteen files" and then "Tier M by the rule", and a
+  third said sixteen: all three counted a `{h,cpp}` pair as one file
+  (plan audit 1, D1) or left the test files out (audit 2, N-1). The
+  owner keeps M as a recorded choice, and is told so.
 - **Route:** A (main-direct, late-branch). Nothing created at plan time.
 - **Mode:** tdd (RED -> GREEN -> REFACTOR, requirement by requirement).
 - **Interview:** skipped. Clarity 8/10 — the brief names the behaviours
@@ -71,9 +77,315 @@
   before the audit, all the orchestrator's own: (1) the plan review's
   tier question told the owner that three milestones and ten files make
   a Tier L; the table says L is more than 15 files, and this SPEC has
-  fourteen — it is Tier M by the rule, so the owner's "keep M" and the
-  table agree; (2) the draft's plan named 0.75 as the pass mark; Tier M
+  eighteen, so the owner's "keep M" is a choice against the file count,
+  not in agreement with the table (the Tier bullet above says so);
+  (2) the draft's plan named 0.75 as the pass mark; Tier M
   is **0.80**; (3) a Tier M SPEC carries **at most 16 acceptance
   criteria** — the draft had one per test, 23; they were grouped into
   sixteen over the same 21 tests, and no test was dropped.
-- **Plan audit:** not run yet at the time of this line.
+- **Plan audit, iteration 1** (`.moai/reports/plan-audit/`\
+  `SPEC-TABS-001-review-1.md`, at HEAD `8185475`): **FAIL**, 0.94
+  against the 0.80 a Tier M SPEC needs. The score clears the threshold;
+  three findings carry the verdict. Run by a `general-purpose` agent
+  from the `plan-auditor` definition (that agent type is not available
+  in this session), so it is independent of the author but not the
+  catalog's own auditor.
+  - **D1 (major) — the file count.** Applied: plan, progress, `spec.md`
+    HISTORY say eighteen files and that the count is over the L line
+    (audit 2, N-1 found sixteen written there first).
+  - **D2 (major) — the baseline "cannot be reproduced".** **Rebutted,
+    not applied.** The auditor counted test functions and found
+    `test_fileview` at 16; QtTest's `Totals` also counts
+    `initTestCase()` and `cleanupTestCase()`, which the binary prints as
+    PASS lines (checked after the audit: 16 + 2 = 18, 42 + 2 = 44,
+    40 + 2 = 42). The figures are the measured ones.
+  - **D3 (major) — `spec.md` §F had no `### Out of Scope — <topic>`
+    headings.** Applied: four sub-headings.
+  - **Minor, applied:** the Tabs gap row has six items, not five
+    (`acceptance.md` §D.6); `Theme.cpp` is `:142-149` and
+    `#paneMark[active]` is `:148`; Qt 6.5 is the minimum at
+    `CMakeLists.txt:17` and 6.10.3 the tested version at
+    `README.md:217`; the mainwindow `Fixture` is at `:92`; the hover
+    tests use an interval of a few milliseconds (plan §J-8 said 0);
+    SESS-001's key is `panes/<n>/tabNames` and it has no folder on
+    `main` (D9), recorded in `plan.md` §E.
+  - **Held under the audit:** every citation of `research.md`, §B and
+    §G; the 7 / 16 / 21 counts and the traceability; the roadmap brief
+    fully covered. The audit found `FileView` ignores a drag without
+    urls (`dropIsPossible` `:245-248`, `event->ignore()` `:907-911`), so
+    hazard J-5 is closed as verified, and that `setTabStates` adds to
+    the bar directly, so the `insertTab` rework of §G.2 is required.
+  - Applied on 2026-12-05 by the orchestrator and not re-audited yet.
+  - **Commit note.** The findings went in over three commits because a
+    script stopped twice on a mismatched line: `64656ce` carries only
+    `spec.md` (D1 in HISTORY, D3), `6bb686e` only `plan.md` and
+    `research.md` (D1, D5-D8, D9), and the third
+    `acceptance.md` and this file (D2's rebut, D4).
+- **Plan audit, iteration 2** (`.moai/reports/plan-audit/`\
+  `SPEC-TABS-001-review-2.md`, at HEAD `b0cee6e`, delta-scoped):
+  **FAIL**, 0.94. **D2 withdrawn** by the auditor: the three binaries
+  print `initTestCase()` and `cleanupTestCase()` as PASS lines, and the
+  measured 44 / 42 / 18 are right. D4-D9 and J-5 resolved. Three left,
+  applied afterwards and not re-audited at the time of this line:
+  - **N-1** — the documents said sixteen files; it is eighteen,
+    nineteen with `README.md`.
+  - **N-2** — a bullet of this file still said, in the present tense,
+    that the SPEC "has fourteen" and "is Tier M by the rule". Rewritten.
+  - **N-3** — `spec.md` §F had the four sub-headings as prose; now each
+    has `-` bullets, the house form.
+- **Plan audit, iteration 3** (`.moai/reports/plan-audit/`\
+  `SPEC-TABS-001-review-3.md`, at HEAD `f7925be`, scoped to N-1 to N-3):
+  **PASS**, 1.0 against the 0.80 a Tier M SPEC needs. N-1, N-2 and N-3
+  resolved; D2 withdrawn; D4-D9 and J-5 resolved. Two optional findings
+  stay open with no verdict weight: **D10** — code identifiers in the
+  requirement layer of `spec.md` (a house-style point, left as written,
+  because the requirements name the functions the tests call);
+  **D11** — taken: M0's row in `plan.md` §I now names the left-side
+  button layout.
+- **Plan complete.** Three audit iterations; the auditor was a
+  `general-purpose` agent working from the `plan-auditor` definition,
+  not the catalog's own agent type. Reports 1 to 3 are in
+  `.moai/reports/plan-audit/`.
+- plan_complete_at: 2026-12-05T11:18:18Z
+- plan_status: audit-ready
+
+## E. Run-phase record
+
+- **Baseline, re-measured 2026-12-05 in the `WT-tab-menus` worktree**
+  (`cmake --build build`: no work to do; the binaries match the tree):
+  suite **17/17**; `test_panewidget` **Totals: 48 passed, 0 failed**;
+  `test_mainwindow` **51 passed, 0 failed**; `test_fileview` **18
+  passed, 0 failed**. That is the 44 + 3 (WORK-001) and 42 + 7 + 2
+  (WORK-001 + SESS-001) the plan expected; fileview unchanged at 18.
+  Expected after M1-M3 of this SPEC: panewidget 48 -> 57 (+9),
+  mainwindow 51 -> 54 (+3), fileview 18 unchanged, suite 17/17.
+
+### M0 — the probe (2026-12-05)
+
+A throwaway QtTest program outside the repo (`/tmp/rc-tabs-m0-probe/`),
+13 checks, all passing, run on the offscreen platform against Qt 6.10.3.
+Deleted after the record; nothing of it is committed.
+
+**M0 probe for REQ-TABS-007: GO — the takeover from `mouseMoveEvent`
+works and the bar stays healthy, provided the pressed tab is remembered
+in `mousePressEvent` (`tabAt` answers -1 once the pointer is outside the
+bar), and provided the release is sent to the bar after the drag. A real
+`QDrag::exec` on the offscreen platform returns immediately (result 0,
+IgnoreAction) — it does not hang, and it does not leave the bar stuck.**
+
+- **(a) The takeover.** A movable `QTabBar` with three tabs: press on a
+  tab, move the pointer outside the bar's rect, start the "drag" from
+  `mouseMoveEvent` (the real `QDrag::exec` in one run, a recorded call in
+  the others), then send the bar the `QMouseEvent` release. Findings:
+  - `QTabBar::tabAt()` returns **-1** for a position outside the bar, so
+    the drag-out has to carry the index remembered at `mousePressEvent`
+    (the plan's `m_pressed` — confirmed necessary, not optional).
+  - After the takeover — accepted shape, cancelled shape (leave through
+    the bottom, nothing dropped), and two drags in a row — the bar is
+    healthy: a following plain click still switches tabs, a following
+    press-and-move still reorders, the tab count never changed, and no
+    tab was left in a half-moved state beyond what the base itself did.
+  - **The base does shift the dragged tab**: sweeping the pointer across
+    the bar (tab 1 through tab 3) moved the dragged tab to the end
+    (`beta, gamma, alpha`), and that order persisted after the release
+    outside. Plan §J-2 stands: the drop has to find the tab by its
+    button, and a cancelled drag leaves the tab where the bar put it.
+  - The real `QDrag::exec(Qt::CopyAction | Qt::MoveAction)` called
+    inside `mouseMoveEvent` on the offscreen platform **returned
+    immediately** with `IgnoreAction` — no nested-loop hang, no stuck
+    pressed state; click and reorder still worked after.
+  - Not established offscreen: what a real drop on a real target does to
+    the drag's own source (the offscreen platform has no native drag);
+    the mouse-capture feel of the takeover (whether the cursor shows the
+    drag pixmap). The plan's M7 hand check on macOS still owes that.
+- **(b) FileView with a no-url mime: ignored.** A synthetic
+  `QDragEnterEvent`, `QDragMoveEvent` and `QDropEvent` carrying a text
+  mime plus the app's own source format but **no urls**, sent to a
+  `FileView`'s viewport, came back **not accepted** in all three —
+  `dropIsPossible` refuses, the view calls `event->ignore()`, and a drop
+  that is ignored propagates to the parent. A tab drag (no urls) over
+  the file list will reach `PaneWidget`. Plan §J-5 confirmed by
+  experiment.
+- **(c) Side buttons.** With the pane's own close button on
+  `RightSide` (where `addTab` puts it today, `PaneWidget.cpp:688`) and a
+  16×16 `QToolButton` set on `LeftSide` of the same tab: **both buttons
+  sit inside the tab rect** (lock at the tab's left edge, close at the
+  right edge; `tabRect().contains(button->geometry().center())` for
+  both). `tabAt()` returns the tab's index for a press on either button;
+  in a real pass the press goes to the **child widget** (`childAt()`
+  answers the button), which is what the "×" relies on today. The
+  `RightSide` scan of `closeButton()`'s clicked lambda still finds the
+  right tab, including after a move of the tab (followed 1 -> 0).
+- **(d) The storage shape (read from code).**
+  `Settings::tabNames(int)` / `setTabNames` live under key
+  **`panes/<n>/tabNames`**, a plain QStringList index-for-index beside
+  `panes/<n>/tabs` (`Settings.cpp:139-147`, the SSOT anchor at `:134`).
+  `MainWindow` restores per tab: a loop over `startFolders(pane)` calling
+  `addTab(path)` per path and then `setTabTitle(index, names.at(index))`
+  when a name exists (`MainWindow.cpp:162-179`); the close event writes
+  `setTabPaths` and `setTabNames` (`MainWindow.cpp:1080-1083`).
+  **`setTabStates` does NOT go through `addTab`**: it rebuilds
+  `m_tabList` wholesale and then, under a `QSignalBlocker`, removes every
+  bar tab and adds them back with direct `m_tabs->addTab(tabTitle(i))` +
+  `setTabToolTip` + `setTabButton(i, RightSide, closeButton())`
+  (`PaneWidget.cpp:768-776`). Plan §G.2's rework through `insertTab` is
+  therefore **required, confirmed** (hazard §J-4).
+- **Tick key names fixed at M0**: `panes/<n>/locked` and
+  `panes/<n>/kept` — the matching convention beside `tabs` and
+  `tabNames` (short, per-pane, index-for-index lists; each entry `1` or
+  empty). SESS-001 shipped `tabNames` as the names key, so no better
+  name suggests itself; the working names stand.
+- **Line drift** (read at `cce646d` by the plan, present at the run's
+  start after WORK-001 + SESS-001 merged at `e0bd1f5`): PaneWidget.h —
+  `Tab` 175-180 -> 186-191, `m_tabs` 242 -> 253, `m_tabList` 250 -> 261,
+  `TabState` 54-59 -> 54-57, `setTabStates` decl 116 -> 116 (unchanged).
+  PaneWidget.cpp — `addTab` 655-683 -> 667-695, the `setTabButton` call
+  676 -> 688, `closeButton` 687-705 -> 699-717, `closeTab` 707-726 ->
+  719-738 (the refusal 710 -> 722), `setTabStates` body -> 743-785,
+  `renameTab` 728-742 -> 787-798, `navigateTo` 744-764 -> 814-834,
+  `showFolder` 766-786 -> 836-856, `loadTab` 788-811 -> 858-881,
+  `goBack`/`goForward` 813-843 -> 883-913, `goUp` 845-857 -> 915-927,
+  `dropped` 1390-1428 -> 1460-1498, `showContextMenu` 1430-1435 ->
+  1500-1505, `tab()` 630-642 -> 642-654, `tabTitle` 644-653 -> 656-665,
+  `canGoBack`/`canGoForward` 433-441 -> 445-453, `nextTab`/`previousTab`
+  572-586 -> 584-598, `setActive` -> 605, `eventFilter` 619-628 ->
+  631-640. Settings.cpp — `tabPaths` 91-99 -> 124-132, `storeIn` 6-12 ->
+  39-45. MainWindow.cpp — the startup loop 126-131 -> 162-179, `addPane`
+  connects 152-155 -> 200-207, `Ctrl+Shift+T` 325 -> 373, `newTab` 329 ->
+  377, `closeTab` action 341 -> 389, the File-menu entry 508 -> 559, the
+  View-menu entries 543-546 -> 597-600, `setActivePane` 711-727 ->
+  765-781, favorites 805-825 -> 859-890, the close save 932-933 ->
+  1080-1083. FileView — `performDrag` decl FileView.h 103-105 -> 105,
+  `dropIsPossible` 243-254 -> 243-255, `dropEvent` 920-954 -> 920-954
+  (unchanged). Theme.cpp tab rules 142-149 -> 142-146+148. Tests —
+  `tabsCanBeAddedSwitchedAndClosed` 580-599 -> 607-626,
+  `aDropFromOutsideCopies` 805-820 -> 832-847,
+  `aDropFromTheOtherPaneAsksFirst` 822-847 -> 849-874,
+  `tabsAndDividerAreSavedOnClosing` 605-639 -> 630-672, the mainwindow
+  `Fixture` 92 -> 93, `tabsHaveTheirKeys` 333-343 -> 358-380.
+  THUMB-001 has not merged: `FileView::updateDropRow` and `startDrag`
+  are still the old ones, so §G.3 is untouched by this milestone range.
+
+### M1 — flags on Tab, insertTab, the setters, the lock branch, the icons (2026-12-05)
+
+- **RED.** The three tests of `plan.md` §H for REQ-TABS-002/003 added to
+  `tests/panewidget.cpp` first. First build:
+  `error: no member named 'setTabLocked' in 'PaneWidget'` (and
+  `isTabLocked`, `isTabKept`) — the missing-symbol RED, recorded as the
+  plan's §H format allows, then GREEN below and an assertion-level pass.
+  A test bug was fixed on the way: the `goUp` half of
+  `aLockedTabOpensAnotherFolderInANewTab` first expected 4 tabs where the
+  move by AC-001 makes 5 (one gained per move).
+- **GREEN.** `Totals: 51 passed, 0 failed` (`48 + 3`); suite **17/17**;
+  `test_mainwindow` 51 and `test_fileview` 18 unchanged.
+- **What went in** (plan §G.2, §G.5): `locked`/`kept` on `Tab`;
+  `insertTab(int index, path, title = {}, select = {})` with `addTab`
+  delegating; a private `createTab` core (the list and bar entry of a tab,
+  buttons included) that `insertTab` loads from and `setTabStates`
+  rebuilds through, so a workspace apply carries the buttons while its
+  one-`loadTab()` contract (the WORK-001 note) holds; the public
+  `setTabLocked`/`setTabKept` and the test seam `isTabLocked`/`isTabKept`;
+  the lock branch in `showFolder` (a locked tab stays, the folder opens in
+  a plain tab right after it, `m_selectNext` handed over); `closeTab`
+  refuses a kept tab; Lucide `lock.svg` and `pin.svg` (downloaded
+  unmodified from the Lucide repo into a scratch dir, checked plain and
+  tiny) listed in `resources.qrc`; the `@MX:NOTE` + `@MX:REASON` pair on
+  the lock branch (plan §M).
+- **Deviations from plan.md, recorded:**
+  - `isTabLocked`/`isTabKept` are not named in §G.2 (only the setters
+    are), but AC-001/AC-003 assert "neither locked nor kept" — the two
+    const getters are the seam for that.
+  - §G.2 says `setTabStates` rebuilds "through `insertTab`"; it rebuilds
+    through the `createTab` core of `insertTab` instead, because a full
+    `insertTab` per state would reload and emit per tab and break
+    WORK-001's pinned one-apply-one-load behaviour (its test counts 3
+    emissions).
+  - Probed at M0 and confirmed: `QTabBar::setTabButton` does **not**
+    delete the widget it replaces on Qt 6.10.3, so `setTabLocked` /
+    `setTabKept` `deleteLater()` the replaced button themselves.
+  - plan §G.5 says the icon source is "written in the file header, as the
+    existing icons do" — the existing icons carry no per-file header; the
+    source is documented in `resources/icons/README.md`, which is out of
+    this run's file list, so the note went into `resources.qrc` beside
+    the two entries instead.
+- **Commit:** see the next line of this file.
+
+### M2 — the tab's menu, close others, reopen a closed tab (2026-12-05)
+
+- **RED.** The six panewidget tests and the one mainwindow test of plan
+  §H added first. Build:
+  `error: no member named 'closeOtherTabs' in 'PaneWidget'` (and
+  `reopenClosedTab`, `canReopenClosedTab`; the mainwindow build stops on
+  `reopenTab` not being an `Actions` member) — the missing-symbol RED.
+- **GREEN.** `test_panewidget` `Totals: 57 passed, 0 failed` (`48 + 9`);
+  `test_mainwindow` `Totals: 52 passed, 0 failed` (`51 + 1`); suite
+  **17/17**; `test_fileview` 18 unchanged. All seven went green on the
+  first run of the built implementation, including the ten-deep list and
+  the workspace apply.
+- **What went in** (plan §G.1, §G.2, §F): `src/panels/TabBar.{h,cpp}` —
+  a `QTabBar` subclass with `Qt::CustomContextMenu` and the
+  `tabContextMenuRequested(int, QPoint)` signal only (the drops and the
+  drag-out are M4-M6 and are not stubbed); PaneWidget's bar is a `TabBar`;
+  `fillTabMenu`/`showTabMenu` with the seven commands — New tab, Rename…,
+  Lock tab (ticked), Keep tab open (ticked), Reopen closed tab, a
+  separator, Close tab, Close other tabs (plan §F's "—") — the closing
+  commands disabled under two tabs and Reopen disabled when the pane's
+  list is empty; `closeOtherTabs()` from the top down;
+  `ClosedTab`/`m_closed` in memory, newest last, trimmed to ten in
+  `closeTab`; `reopenClosedTab()`/`canReopenClosedTab()` inserting right
+  after the current tab with its ticks; `MainWindow`'s `reopenTab`
+  "Reopen closed tab" `Ctrl+Shift+W`, in the File menu right after Close
+  tab.
+- **Deviations from plan.md / acceptance.md, recorded:**
+  - The menu is `popup()`ed, not `exec()`ed (heap `QMenu` with
+    `WA_DeleteOnClose`), so AC-004's read-and-trigger test does not have
+    to fight a nested event loop; the pane's file-list context menu keeps
+    its `exec()`.
+  - A right-click beside the tabs (`tabAt` -1) opens nothing; REQ-TABS-001
+    only speaks of a right-click on a tab.
+  - AC-006's parenthetical "`/t11` down to `/t2`" cannot hold with twelve
+    closes and the oldest dropped: naming the twelve `/t2../t13`, the ten
+    held are `/t4../t13` and they reopen `/t13` down to `/t4`. The test
+    pins the requirement's own words (newest ten held, reverse order of
+    closing, then nothing and `canReopenClosedTab()` false); the
+    parenthetical names look drifted from an earlier count.
+  - The reopen action's icon is `refresh-cw` (an existing icon); the plan
+    names none.
+- **Commit:** see the next line of this file.
+
+### M3 — the ticks survive a restart (2026-12-05)
+
+- **RED.** The two mainwindow tests of plan §H added first. Build:
+  `error: no member named 'tabFlags' in 'Settings'` (and `TabFlags`) —
+  the missing-symbol RED.
+- **GREEN.** `test_mainwindow` `Totals: 54 passed, 0 failed` (`51 + 3`);
+  suite **17/17**; `test_panewidget` 57 and `test_fileview` 18 unchanged.
+- **What went in** (plan §E, §G.2, §G.4): `Settings::TabFlags` (locked,
+  kept) and `tabFlags(pane)`/`setTabFlags(pane, …)` under **`panes/<n>/locked`**
+  and **`panes/<n>/kept`** — the key names fixed at M0, each entry `1` or
+  empty, index for index beside `tabs` and `tabNames`, written where the
+  paths are written (`MainWindow::closeEvent`) and applied at startup
+  after the tabs are made; `PaneWidget::TabFlags` and
+  `tabFlags()`/`setTabFlags()`, in the two-types pattern WORK-001 set for
+  `TabState`/`WorkspaceTab`. A store without the keys reads as an empty
+  vector: nothing locked, nothing kept, nothing asked.
+- **No deviation** from plan.md beyond the two-types conversion (the plan
+  leaves the struct's home to the run; the `TabState` precedent decided
+  it).
+- **Commit:** see the next line of this file.
+
+### The run so far (M0-M3)
+
+- Commits: `48acdbf` (M1), `e6135d0` (M2), and the M3 commit after this
+  record. M0 is recorded here and in no commit of its own.
+- Totals: `test_panewidget` 48 -> **57** (+9, AC-001..006),
+  `test_mainwindow` 51 -> **54** (+3, AC-007, AC-008), `test_fileview`
+  **18** unchanged; suite **17/17**.
+- Stability: `test_panewidget` and `test_mainwindow`, five runs each after
+  M3 — all five exit 0.
+- Warnings: the two the tree already had (a nodiscard in `Updater.cpp`,
+  a multi-character constant in `tests/mainwindow.cpp`); none new in the
+  files touched.
+- M4-M6 (drops on a tab, the hover switch, the drag to the other pane) and
+  M7 are not part of this run half; `TabBar` carries only the context
+  menu, with room for the rest.

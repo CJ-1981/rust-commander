@@ -156,6 +156,18 @@ public:
     {
     }
 
+    // Whether the job can ask more than once (several items, or a folder).
+    void setCanAskAgain(const QStringList &sources)
+    {
+        m_canAskAgain = sources.size() > 1;
+        for (const QString &source : sources) {
+            std::error_code ec;
+            if (fs::is_directory(fs::symlink_status(toPath(source), ec))) {
+                m_canAskAgain = true;
+            }
+        }
+    }
+
     bool copy(const QStringList &sources, const QString &targetFolder, QString *error,
               FileOps::Totals *totals);
     bool move(const QStringList &sources, const QString &targetFolder,
@@ -178,15 +190,28 @@ private:
         Stopped,  // the user cancelled
     };
 
+    // What to do about a destination folder of the same name.
+    enum class Folder {
+        Merge,    // the contents go into what is there
+        Replace,  // what is there is deleted before anything is written
+        Skipped,  // both sides are left as they are
+        Stopped,  // the user cancelled
+    };
+
     bool begin(const QStringList &paths, QString *error);
     static Placement placement(const fs::path &from, const fs::path &to);
-    // What to do about `target`, which exists.
-    FileOps::Existing decide(const fs::path &target, QString *error);
+    // What to do about `target`, which exists. Keep both and Rename rewrite
+    // it: the item is written under the free name beside it.
+    FileOps::Answer decide(fs::path &target, QString *error);
     // Asks about `to` and, when the answer is "overwrite", makes room.
-    Target clearTarget(const fs::path &to, QString *error);
-    bool copyEntry(const fs::path &from, const fs::path &to, int depth, QString *error);
+    Target clearTarget(fs::path &to, QString *error);
+    // What to do about a destination folder of the same name: the "all"
+    // answers govern it, otherwise it is asked about once per job.
+    Folder decideAboutFolder(const fs::path &to, QString *error);
+    // `to` is by value: Keep both and Rename rewrite it before the write.
+    bool copyEntry(const fs::path &from, fs::path to, int depth, QString *error);
     bool copyFile(const fs::path &from, const fs::path &to, QString *error);
-    bool moveEntry(const fs::path &from, const fs::path &to, int depth,
+    bool moveEntry(const fs::path &from, fs::path to, int depth,
                    const FileOps::MoveOptions &options, QString *error);
     // Removes `path` and what is in it, one entry at a time.
     bool removeTree(const fs::path &path, QString *error);
@@ -197,6 +222,13 @@ private:
     FileOps::Progress &m_progress;
     bool m_skipAll = false;
     bool m_overwriteAll = false;
+    // False while the job is one plain file: it can clash once, so there is
+    // nothing for an "all" answer to apply to, and the question is told so.
+    bool m_canAskAgain = true;
+    // Destinations the folder question was answered for, and the answers,
+    // in step: asked about once per destination folder and per job.
+    QStringList m_askedMerge;
+    QList<FileOps::Existing> m_mergeAnswers;
     qint64 m_done = 0;
     qint64 m_total = 0;
     // @MX:WARN: [AUTO] m_done stays units (bytes plus one per file and folder); m_doneBytes stays bytes. The two look alike and differ by the +1 per entry: feeding one into the other silently breaks the bar and the hold.
@@ -268,49 +300,129 @@ Engine::Placement Engine::placement(const fs::path &from, const fs::path &to)
     return Placement::Go;
 }
 
-FileOps::Existing Engine::decide(const fs::path &target, QString *error)
+FileOps::Answer Engine::decide(fs::path &target, QString *error)
 {
     if (m_overwriteAll) {
-        return FileOps::Existing::Overwrite;
+        return {FileOps::Existing::Overwrite};
     }
     if (m_skipAll) {
-        return FileOps::Existing::Skip;
+        return {FileOps::Existing::Skip};
     }
     if (!m_prompt) {
-        return FileOps::Existing::Cancel;
+        return {FileOps::Existing::Cancel};
     }
-    const FileOps::Existing answer = m_prompt->ask(toQString(target));
-    switch (answer) {
-    case FileOps::Existing::OverwriteAll:
-        m_overwriteAll = true;
-        return FileOps::Existing::Overwrite;
-    case FileOps::Existing::SkipAll:
-        m_skipAll = true;
-        return FileOps::Existing::Skip;
-    case FileOps::Existing::Cancel:
-        fail(error, {});
-        return answer;
-    default:
-        return answer;
+    FileOps::Answer answer = m_prompt->ask(toQString(target), m_canAskAgain);
+    // A Rename answered with a name that is taken in the meantime is asked
+    // about again; three re-asks at most, then the job fails with an error.
+    int renameReasks = 0;
+    while (true) {
+        switch (answer.choice) {
+        case FileOps::Existing::OverwriteAll:
+            m_overwriteAll = true;
+            return {FileOps::Existing::Overwrite};
+        case FileOps::Existing::SkipAll:
+            m_skipAll = true;
+            return {FileOps::Existing::Skip};
+        case FileOps::Existing::Cancel:
+            fail(error, {});
+            return answer;
+        case FileOps::Existing::KeepBoth: {
+            const fs::path folder = target.parent_path();
+            target = folder
+                     / toPath(FileOps::nextFreeName(toQString(folder),
+                                                    toQString(target.filename())));
+            return answer;
+        }
+        case FileOps::Existing::Rename: {
+            const fs::path proposed = target.parent_path() / toPath(answer.name);
+            std::error_code ec;
+            if (!fs::exists(fs::symlink_status(proposed, ec))) {
+                target = proposed;
+                return answer;
+            }
+            if (++renameReasks > 3) {
+                fail(error, tr("%1 already exists.").arg(toQString(proposed)));
+                return answer;
+            }
+            answer = m_prompt->ask(toQString(target), m_canAskAgain);
+            if (answer.choice == FileOps::Existing::Cancel) {
+                fail(error, {});
+                return answer;
+            }
+            break;  // answered otherwise: round the loop once more
+        }
+        case FileOps::Existing::Merge:
+            // Never arrives here: the folder question is answered in the
+            // folder branch of copyEntry and moveEntry.
+            return answer;
+        default:
+            return answer;
+        }
     }
 }
 
-Engine::Target Engine::clearTarget(const fs::path &to, QString *error)
+Engine::Target Engine::clearTarget(fs::path &to, QString *error)
 {
     std::error_code ec;
     if (!fs::exists(fs::symlink_status(to, ec))) {
         return Target::Free;
     }
-    const FileOps::Existing decision = decide(to, error);
-    if (decision != FileOps::Existing::Overwrite) {
-        return decision == FileOps::Existing::Skip ? Target::Skipped : Target::Stopped;
-    }
-    fs::remove_all(to, ec);
-    if (ec) {
-        fail(error, toQString(to), ec);
+    const FileOps::Answer answer = decide(to, error);
+    switch (answer.choice) {
+    case FileOps::Existing::Overwrite:
+        fs::remove_all(to, ec);
+        if (ec) {
+            fail(error, toQString(to), ec);
+            return Target::Stopped;
+        }
+        return Target::Free;
+    case FileOps::Existing::Skip:
+        return Target::Skipped;
+    case FileOps::Existing::KeepBoth:
+    case FileOps::Existing::Rename:
+        // The name was rewritten: the write goes to the free name beside it.
+        return Target::Free;
+    default:
         return Target::Stopped;
     }
-    return Target::Free;
+}
+
+Engine::Folder Engine::decideAboutFolder(const fs::path &to, QString *error)
+{
+    // The "all" answers govern every target of the job, folders included,
+    // and are not asked about again.
+    if (m_overwriteAll) {
+        return Folder::Replace;
+    }
+    if (m_skipAll) {
+        return Folder::Skipped;
+    }
+    // Asked about once per destination folder and per job; a second source
+    // item that meets the same destination follows the stored answer.
+    const QString key = QDir::cleanPath(toQString(to));
+    const int answeredAt = m_askedMerge.indexOf(key);
+    if (answeredAt >= 0) {
+        return m_mergeAnswers.at(answeredAt) == FileOps::Existing::Overwrite ? Folder::Replace
+               : m_mergeAnswers.at(answeredAt) == FileOps::Existing::Skip    ? Folder::Skipped
+                                                                             : Folder::Merge;
+    }
+    if (!m_prompt) {
+        return Folder::Stopped;
+    }
+    const FileOps::Existing answer = m_prompt->askMerge(toQString(to));
+    m_askedMerge.append(key);
+    m_mergeAnswers.append(answer);
+    switch (answer) {
+    case FileOps::Existing::Merge:
+        return Folder::Merge;
+    case FileOps::Existing::Overwrite:
+        return Folder::Replace;
+    case FileOps::Existing::Skip:
+        return Folder::Skipped;
+    default:
+        fail(error, {});  // Cancel: stopped by the user, as everywhere
+        return Folder::Stopped;
+    }
 }
 
 // Copies `from` onto `to`, which must not exist yet.
@@ -378,7 +490,7 @@ bool Engine::copyFile(const fs::path &from, const fs::path &to, QString *error)
     return true;
 }
 
-bool Engine::copyEntry(const fs::path &from, const fs::path &to, int depth, QString *error)
+bool Engine::copyEntry(const fs::path &from, fs::path to, int depth, QString *error)
 {
     if (depth > kMaxDepth) {
         return tooDeep(from, error);
@@ -410,8 +522,32 @@ bool Engine::copyEntry(const fs::path &from, const fs::path &to, int depth, QStr
         bool merge = false;
         if (fs::exists(fs::symlink_status(to, ec))) {
             if (fs::is_directory(to, ec) && !fs::is_symlink(to, ec)) {
-                // A folder of that name is there already: the contents go in.
-                merge = true;
+                // A folder of that name is there already. The job's own
+                // items are asked about; folders deeper inside a merged or
+                // replaced folder keep merging silently.
+                if (depth > 0) {
+                    merge = true;
+                } else {
+                    switch (decideAboutFolder(to, error)) {
+                    case Folder::Merge:
+                        merge = true;
+                        break;
+                    case Folder::Replace: {
+                        // @MX:WARN: [AUTO] the Replace branch of a folder clash deletes the destination before anything is written
+                        // @MX:REASON: there is no undo (UNDO-001 is the roadmap's proposal); a Stop or an error after it leaves nothing at the destination — change the order at your peril
+                        std::error_code rmError;
+                        fs::remove_all(to, rmError);
+                        if (rmError) {
+                            return fail(error, toQString(to), rmError);
+                        }
+                        break;
+                    }
+                    case Folder::Skipped:
+                        return true;  // both sides stay as they are
+                    case Folder::Stopped:
+                        return false;
+                    }
+                }
             } else {
                 switch (clearTarget(to, error)) {
                 case Target::Free:
@@ -465,7 +601,7 @@ bool Engine::copyEntry(const fs::path &from, const fs::path &to, int depth, QStr
     return tick(toQString(to), error);
 }
 
-bool Engine::moveEntry(const fs::path &from, const fs::path &to, int depth,
+bool Engine::moveEntry(const fs::path &from, fs::path to, int depth,
                        const FileOps::MoveOptions &options, QString *error)
 {
     if (depth > kMaxDepth) {
@@ -476,26 +612,70 @@ bool Engine::moveEntry(const fs::path &from, const fs::path &to, int depth,
     const bool isFolder = !isLink && fs::is_directory(from, ec);
 
     if (isFolder && fs::exists(to, ec) && fs::is_directory(to, ec) && !fs::is_symlink(to, ec)) {
-        // A folder of that name is there already: the contents move in. (A
-        // link of that name is not a folder of that name, as in a copy: what
-        // is in the way is asked about below.)
-        add(Work{.folders = 1});
-        if (!tick(toQString(from), error)) {
-            return false;
-        }
-        std::error_code itError;
-        fs::directory_iterator it(from, fs::directory_options::skip_permission_denied, itError);
-        if (itError) {
-            return fail(error, toQString(from), itError);
-        }
-        for (const fs::directory_entry &entry : it) {
-            if (!moveEntry(entry.path(), to / entry.path().filename(), depth + 1, options, error)) {
+        // A folder of that name is there already. (A link of that name is
+        // not a folder of that name, as in a copy: what is in the way is
+        // asked about below.) The job's own items are asked about; folders
+        // deeper inside keep merging silently.
+        if (depth > 0) {
+            // Today's merge, unchanged: the contents move in.
+            add(Work{.folders = 1});
+            if (!tick(toQString(from), error)) {
                 return false;
             }
+            std::error_code itError;
+            fs::directory_iterator it(from, fs::directory_options::skip_permission_denied, itError);
+            if (itError) {
+                return fail(error, toQString(from), itError);
+            }
+            for (const fs::directory_entry &entry : it) {
+                if (!moveEntry(entry.path(), to / entry.path().filename(), depth + 1, options,
+                               error)) {
+                    return false;
+                }
+            }
+            // What was skipped stays behind, and so does the folder then.
+            fs::remove(from, ec);
+            return true;
         }
-        // What was skipped stays behind, and so does the folder then.
-        fs::remove(from, ec);
-        return true;
+        switch (decideAboutFolder(to, error)) {
+        case Folder::Merge:
+            // The contents move in one by one. What was skipped stays
+            // behind, and so does the folder then: the bare fs::remove
+            // below fails silently on the folder it could not empty.
+            add(Work{.folders = 1});
+            if (!tick(toQString(from), error)) {
+                return false;
+            }
+            {
+                std::error_code itError;
+                fs::directory_iterator it(from, fs::directory_options::skip_permission_denied,
+                                          itError);
+                if (itError) {
+                    return fail(error, toQString(from), itError);
+                }
+                for (const fs::directory_entry &entry : it) {
+                    if (!moveEntry(entry.path(), to / entry.path().filename(), depth + 1, options,
+                                   error)) {
+                        return false;
+                    }
+                }
+            }
+            fs::remove(from, ec);
+            return true;
+        case Folder::Replace:
+            // As in a copy (see the WARN there): what is at the destination
+            // is deleted before anything is written. The source then goes
+            // over whole through the whole-item path below.
+            fs::remove_all(to, ec);
+            if (ec) {
+                return fail(error, toQString(to), ec);
+            }
+            break;
+        case Folder::Skipped:
+            return true;  // without fs::remove(from): the source folder stays
+        case Folder::Stopped:
+            return false;
+        }
     }
 
     switch (clearTarget(to, error)) {
@@ -660,6 +840,7 @@ bool copy(const QStringList &sources, const QString &targetFolder, OverwriteProm
 {
     clear(error);
     Engine engine(&prompt, progress);
+    engine.setCanAskAgain(sources);
     return engine.copy(sources, targetFolder, error, totals);
 }
 
@@ -668,6 +849,7 @@ bool move(const QStringList &sources, const QString &targetFolder, OverwriteProm
 {
     clear(error);
     Engine engine(&prompt, progress);
+    engine.setCanAskAgain(sources);
     return engine.move(sources, targetFolder, options, error, totals);
 }
 
@@ -802,6 +984,30 @@ bool isAllowedName(const QString &name, QString *reason)
         reason->clear();
     }
     return true;
+}
+
+// The one place that computes "name 2". PaneWidget::unusedName deliberately
+// does not split the extension — do not merge the two.
+// @MX:ANCHOR: [AUTO] nextFreeName — the Keep both namer, reached by the engine and fit for the dialogs
+// @MX:REASON: the "base 2" style and the extension split live here alone; a second namer would let the two drift apart
+QString nextFreeName(const QString &folder, const QString &name)
+{
+    // Split at the last dot; a dot that starts the name is no split, so
+    // ".gitignore" stays whole and ".config.json" splits as ".config" + ".json".
+    QString base = name;
+    QString extension;
+    const int dot = name.lastIndexOf(QLatin1Char('.'));
+    if (dot > 0) {
+        base = name.left(dot);
+        extension = name.mid(dot);
+    }
+    for (int n = 2;; ++n) {
+        const QString candidate = base + QLatin1Char(' ') + QString::number(n) + extension;
+        std::error_code ec;
+        if (!fs::exists(fs::symlink_status(toPath(folder + QLatin1Char('/') + candidate), ec))) {
+            return candidate;
+        }
+    }
 }
 
 bool isProtected(const QString &path, const QString &home)

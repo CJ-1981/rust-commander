@@ -74,9 +74,18 @@ public:
         return !m_runner->m_cancelled.load();
     }
 
-    FileOps::Existing ask(const QString &target) override
+    FileOps::Answer ask(const QString &target) override
     {
         return m_runner->askOnGuiThread(target);
+    }
+    FileOps::Answer ask(const QString &target, bool canAskAgain) override
+    {
+        return m_runner->askOnGuiThread(target, canAskAgain);
+    }
+
+    FileOps::Existing askMerge(const QString &folder) override
+    {
+        return m_runner->askMergeOnGuiThread(folder);
     }
 
 private:
@@ -408,21 +417,39 @@ void OperationRunner::run(Job job)
 
 // Called on the worker thread. The question is asked on the GUI thread;
 // this thread waits for the answer.
-FileOps::Existing OperationRunner::askOnGuiThread(const QString &target)
+FileOps::Answer OperationRunner::askOnGuiThread(const QString &target, bool canAskAgain)
+{
+    return askGuiThreadQuestion(false, target, canAskAgain);
+}
+
+FileOps::Existing OperationRunner::askMergeOnGuiThread(const QString &folder)
+{
+    return askGuiThreadQuestion(true, folder, true).choice;
+}
+
+// The one hand-off for both questions: the question is queued to the GUI
+// thread, which puts up the dialog its kind asks for and stores the answer
+// under the mutex. The mutex guards only the two short sections here and is
+// never held while a dialog is up; a question abandoned by the destructor
+// is a Cancel for the worker.
+FileOps::Answer OperationRunner::askGuiThreadQuestion(bool merge, const QString &path,
+                                                      bool canAskAgain)
 {
     {
         const std::lock_guard<std::mutex> lock(m_mutex);
         if (m_abandoned) {
-            return FileOps::Existing::Cancel;
+            return {FileOps::Existing::Cancel};
         }
         m_answered = false;
     }
 
     QMetaObject::invokeMethod(
             this,
-            [this, target] {
-                const FileOps::Existing answer =
-                        m_closing ? FileOps::Existing::Cancel : m_dialogs.askOverwrite(target);
+            [this, merge, path, canAskAgain] {
+                const FileOps::Answer answer = m_closing
+                        ? FileOps::Answer(FileOps::Existing::Cancel)
+                        : (merge ? FileOps::Answer(m_dialogs.askMerge(path))
+                                 : m_dialogs.askOverwrite(path, canAskAgain));
                 {
                     const std::lock_guard<std::mutex> lock(m_mutex);
                     m_answer = answer;
@@ -434,7 +461,7 @@ FileOps::Existing OperationRunner::askOnGuiThread(const QString &target)
 
     std::unique_lock<std::mutex> lock(m_mutex);
     m_answerGiven.wait(lock, [this] { return m_answered || m_abandoned; });
-    return m_abandoned ? FileOps::Existing::Cancel : m_answer;
+    return m_abandoned ? FileOps::Answer(FileOps::Existing::Cancel) : m_answer;
 }
 
 // @MX:WARN: [AUTO] the dialog's canceled->cancel connection is not carried over: Esc and the close button now only hide the operations window, and the work goes on. Do not "restore" the old stop-on-close — Stop is the only stop.

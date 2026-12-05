@@ -107,19 +107,26 @@ public:
     {
         told.append(title + ": " + message);
     }
-    FileOps::Existing askOverwrite(const QString &target) override
+    FileOps::Answer askOverwrite(const QString &target) override
     {
         targets.append(target);
         return overwrite.isEmpty() ? FileOps::Existing::Cancel : overwrite.takeFirst();
+    }
+    FileOps::Existing askMerge(const QString &folder) override
+    {
+        mergeTargets.append(folder);
+        return merge.isEmpty() ? FileOps::Existing::Cancel : merge.takeFirst();
     }
 
     std::optional<QString> text = std::nullopt;  // the answer to a text question
     bool echoOffered = false;                    // ... or the name that was offered
     Answer answer = Answer::Yes;
     QList<FileOps::Existing> overwrite;
+    QList<FileOps::Existing> merge;
     QString offered;
     QStringList questions;
     QStringList told;
     QStringList targets;
+    QStringList mergeTargets;
     int textsAsked = 0;
 };

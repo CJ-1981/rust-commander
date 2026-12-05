@@ -157,7 +157,7 @@ copied: one helper that `dropEvent` and the tab bar both call.
 `m_active` (`src/app/MainWindow.h:120-123`); `leftPane()`, `rightPane()`,
 `activePane()` (`:83-86`). `activated` → `setActivePane`
 (`MainWindow.cpp:711-727`) draws the 2-px accent line above the tabs
-(`PaneWidget.cpp:593-612`, `Theme.cpp:149-150`) and moves the focus.
+(`PaneWidget.cpp:593-612`, `Theme.cpp:148`) and moves the focus.
 `transfer` (`:735-751`) is F5/F6 between the panes. Swap (Ctrl+U) re-parents
 the whole panes and moves no tab.
 
@@ -183,7 +183,10 @@ CMake with Ninja; one executable per file under `build/bin`, the offscreen
 platform, `ctest --test-dir build --output-on-failure --timeout 120`
 (`CMakeLists.txt:139-153`, `README.md:259`).
 
-**Baseline, measured 2026-12-05 at `cce646d`:** `17/17` programs pass in
+**Baseline, measured 2026-12-05 at `cce646d`** (`cmake --build build`:
+nothing to do, so the binaries match the tree; `Totals` is QtTest's own
+count, which includes `initTestCase()` and `cleanupTestCase()`): `17/17`
+programs pass in
 about 20 s; `test_panewidget` `Totals: 44 passed, 0 failed`,
 `test_mainwindow` `42 passed, 0 failed`, `test_fileview`
 `18 passed, 0 failed`.
@@ -195,7 +198,7 @@ about 20 s; `test_panewidget` `Totals: 44 passed, 0 failed`,
   (`:134-144`). Existing: `tabsCanBeAddedSwitchedAndClosed` (`:580-599`,
   the last tab stays), `aDropFromOutsideCopies` (`:805-820`),
   `aDropFromTheOtherPaneAsksFirst` (`:822-847`).
-- `tests/mainwindow.cpp`: `Fixture` (`:75-130`) writes `setTabPaths` and
+- `tests/mainwindow.cpp`: `Fixture` (`:92`) writes `setTabPaths` and
   builds a `MainWindow(nullptr, &dialogs)`; keys go through
   `QTest::keyClick` / `pressSequence`. Existing:
   `tabsHaveTheirKeys` (`:333-343`), `tabsAndDividerAreSavedOnClosing`
@@ -239,8 +242,8 @@ helper touches.
   `§A`…`§G`; requirements `REQ-<STEM>-NNN` under "§C Requirements (GEARS)"
   (`SPEC-WORK-001/spec.md`). A Tier M SPEC has an `acceptance.md`
   (`SPEC-CLASH-001`, `SPEC-OPS-002`).
-- Qt 6.5 minimum, developed on Qt 6.10.3 (`CMakeLists.txt:17`); C++20
-  (`:12`); macOS 13 deployment.
+- Qt 6.5 minimum (`CMakeLists.txt:17`), tested on Qt 6.10.3
+  (`README.md:217`); C++20 (`CMakeLists.txt:12`); macOS 13 deployment.
 - `@MX` tags: `NOTE` / `WARN` / `REASON` / `TODO`, usually tagged
   `[SPEC-ID]` (`PaneWidget.cpp:88-89`, `MainWindow.cpp:194-196`).
 - Lucide icons (ISC) as SVG under `resources/icons/`, listed in
@@ -250,7 +253,7 @@ helper touches.
 ## §10 Design
 
 There is no `.moai/design/system.md`. The look of a tab is the style sheet
-in `src/app/Theme.cpp:144-151` (`QTabBar::tab`, `:hover`, `:selected`,
+in `src/app/Theme.cpp:142-149` (`QTabBar::tab`, `:hover`, `:selected`,
 `#paneMark[active="true"]`, `#tabClose`), built from palette tokens such
 as `@accent@`, `@hover@`, `@muted@` (`Theme.cpp:23-40`). No colour is
 defined for a locked or a kept tab.

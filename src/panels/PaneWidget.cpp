@@ -430,6 +430,18 @@ QStringList PaneWidget::tabPaths() const
     return paths;
 }
 
+QVector<PaneWidget::TabState> PaneWidget::tabStates() const
+{
+    QVector<TabState> states;
+    states.reserve(m_tabList.size());
+    for (const Tab &entry : m_tabList) {
+        // The name as it is stored: an empty one is derived from the folder
+        // again by whoever shows the tab next.
+        states.append(TabState {entry.path, entry.title});
+    }
+    return states;
+}
+
 bool PaneWidget::canGoBack() const
 {
     return tab().position > 0;
@@ -725,6 +737,53 @@ void PaneWidget::closeTab(int index)
     emit stateChanged();
 }
 
+// @MX:NOTE: [SPEC-WORK-001] one rebuild, one loadTab(), one explicit stateChanged() on purpose: composing the
+// replace from addTab would reload and emit per tab and leave the pane on its last tab. The bar's signals are
+// blocked during the rebuild, as addTab's are.
+void PaneWidget::setTabStates(const QVector<TabState> &tabs)
+{
+    // The last tab stays: a pane always shows a folder.
+    if (tabs.isEmpty()) {
+        return;
+    }
+    // The pane leaves every folder it showed: as navigateTo does for the one
+    // folder it leaves, their marks are dropped — coming back, nothing is
+    // marked until it is marked again, and the cursor comes back just the same.
+    rememberSelection(false);
+    for (const Tab &entry : m_tabList) {
+        m_remembered[entry.path].selected = QStringList();
+    }
+    QList<Tab> replaced;
+    replaced.reserve(tabs.size());
+    for (const TabState &state : tabs) {
+        Tab created;
+        created.path = QDir::cleanPath(state.path);
+        created.title = state.title;
+        created.history = {created.path};
+        created.position = 0;
+        replaced.append(created);
+    }
+    m_tabList = replaced;
+
+    const QSignalBlocker block(m_tabs);
+    while (m_tabs->count() > 0) {
+        m_tabs->removeTab(m_tabs->count() - 1);
+    }
+    for (int index = 0; index < replaced.size(); ++index) {
+        m_tabs->addTab(tabTitle(index));
+        m_tabs->setTabToolTip(index, replaced.at(index).path);
+        m_tabs->setTabButton(index, QTabBar::RightSide, closeButton());
+    }
+    // The first stored tab is current after an apply, not the last.
+    m_tabs->setCurrentIndex(0);
+    // currentChanged was blocked on purpose: the tab is loaded here, once.
+    m_selectNext.clear();
+    m_lastCursorRow = -1;
+    m_reloading = false;
+    loadTab();
+    emit stateChanged();
+}
+
 void PaneWidget::renameTab(int index)
 {
     if (index < 0 || index >= m_tabList.size()) {
@@ -736,7 +795,18 @@ void PaneWidget::renameTab(int index)
     if (!title) {
         return;
     }
-    m_tabList[index].title = title->trimmed();
+    setTabTitle(index, title->trimmed());
+}
+
+// @MX:NOTE: [SPEC-SESS-001] the non-asking setter: renameTab asks through the Dialogs seam, this one only
+// sets, because the restart restore must stay silent; renameTab delegates its tail here so the store and
+// display of a name is one site. The title is stored as given — the caller trims.
+void PaneWidget::setTabTitle(int index, const QString &title)
+{
+    if (index < 0 || index >= m_tabList.size()) {
+        return;
+    }
+    m_tabList[index].title = title;
     m_tabs->setTabText(index, tabTitle(index));
     emit stateChanged();
 }

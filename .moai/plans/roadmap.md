@@ -29,12 +29,15 @@ work sits in the main checkout.
 
 | SPEC | Phase | Started | Branch | Session note |
 |---|---|---|---|---|
-| CLASH-001 | run | 2026-12-05 | WT-clash-choices | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-clash-001`, cut from `main`. Planned as `SPEC-CLASH-001` (Tier M), plan audit PASS at 0.91 |
-| OPS-002 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet |
+| SPEC-DIRCMP-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `DIRCMP-001`. Plan committed (`a77263e`), self-reviewed only It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
+| SPEC-CLIPHIST-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `CLIPHIST-001`. Plan committed (`2f03902`), self-reviewed only A draft at the top of Tier M, not audit-ready. It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
+| SPEC-FLAT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `FLAT-001`. Plan committed (`4b99bec`), self-reviewed only Tier L, not the M of its brief. It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
+| SPEC-PALETTE-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PALETTE-001`. Plan committed (`2e3bac5`), self-reviewed only: it waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
+| SPEC-OPS-002 | run | 2026-12-05 | WT-ops-window | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-ops-002`, cut from `main` after SPEC-OPS-001 was merged. Its row was closed by mistake in `f65e0a2`, which also set the SPEC's status to implemented: nothing of this SPEC is on `main`, the work is uncommitted in the worktree. Restored here, status back to the run's |
+| SPEC-TABS-001 | run | 2026-12-05 | WT-tab-menus | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-tabs-001`, cut from `main` at `a8dfc2c` by the owner's request while SPEC-THUMB-001 (which edits `addTab`, `closeTab` and `showFolder` too) is still being run. Planned as Tier M (the owner's choice), plan audit PASS at 1.0 on iteration 3. Its row was closed by mistake in `f65e0a2`, which also set the SPEC's status to implemented: nothing of this SPEC is on `main`, the work is uncommitted in the worktree. Restored here, status back to the run's |
 | SPEC-THUMB-001 | run | 2026-12-05 | WT-thumb-images | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-thumb-001`, cut from `main` by the owner's request while SPEC-VIEW-001 (also on the F3/F4 path) is still being run |
-| SPEC-SESS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; a follow-up to SPEC-WORK-001 asked for by the owner after trying it: tab names survive a restart. Planned in `WT-work-spaces`'s worktree, on top of the workspaces code |
+| SPEC-COLS-001 | run | 2026-12-05 | WT-cols-columns | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-cols-001`, cut from `main` at `320b4c5`. Tier S (the owner's choice), plan audit PASS at 1.0. The row was closed by mistake in `f65e0a2`, which also set the SPEC's status to implemented: nothing of this SPEC is on `main`. Restored here, status back to the run's. Started before `SPEC-THUMB-001` merged, by the owner's choice: both change `FileView.{h,cpp}` and `tests/fileview.cpp`, so the second to merge resolves that conflict. The brief's premise that the list is built on `QFileSystemModel` is wrong: the list is the custom `FileModel` |
 | UNDO-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. Its dependencies `SPEC-OPS-001` and `SPEC-CLASH-001` are still being run in their worktrees, so the plan reads their branches |
-| TABS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. The first roadmap item without a SPEC or a row when the session started |
 
 ## State when this was written
 
@@ -72,7 +75,7 @@ comments, iCloud sync of connections, the license).
 | Getting around | Back, forward, up with the same selection; typed path with completion; auto-refresh | — | Single-click open, move to the nearest existing folder when one disappears, cloud badges, Download Now and Free Up Space |
 | Views and sorting | Four columns, sort by column, live filter, folder sizes, nine colour schemes, text size | Tile view with thumbnails, tile zoom | Date created, kind, extension, tags and other columns; choose and reorder columns; in-list tree; column view; pin to top; flat view; find big files; natural sort and folders-first as settings; empty-folder message; fonts; custom theme |
 | Previews | Text viewer | Image viewer with fit and zoom, more image formats | Quick Look, a preview in the other pane, a preview pane, hover preview, folder preview, hex viewer, slideshow |
-| Working with files | Copy, cut, paste, F5 and F6, new folder and file, trash, delete for good, checksums, duplicates, multi-rename, compare, keyboard marking | Copy path and name | Undo, Duplicate, Keep both and Rename on a clash, Move To and Copy To with recent folders, new folder with selection, paste text as a file, hide or unhide, permissions, Put Back, folder tree as text, Open With several files |
+| Working with files | Copy, cut, paste, F5 and F6, new folder and file, trash, delete for good, checksums, duplicates, multi-rename, compare, keyboard marking, Keep both and Rename on a clash, Merge or Replace when a folder meets a folder of the same name | Copy path and name | Undo, Duplicate, Move To and Copy To with recent folders, new folder with selection, paste text as a file, hide or unhide, permissions, Put Back, folder tree as text, Open With several files |
 | Copying | Progress window with Stop, Pause, Pause all and Resume, jobs queued one at a time | Speed and time left, a visible queue, close the window and keep copying (OPS-002) | Speed graph, instant same-disk copies |
 | Clipboard history | — | — | All of it |
 | Organize Automatically | — | — | All of it |
@@ -162,6 +165,10 @@ iteration 2 (0.94). Not run: it waits for `SPEC-OPS-001` to reach
 
 #### CLASH-001 — Keep both, Rename, and a Merge choice on a clash (S–M)
 
+Planned, run and merged on 2026-12-05 as `SPEC-CLASH-001` (Tier M),
+`main` at `afbe4ec`; a follow-up the same day (`66617ad`) hides Replace
+all and Skip all when a single plain file is copied.
+
 - **Closes:** Keep both (a number added to the new name), Rename, and an
   explicit Merge or Replace when a folder meets a folder of the same name.
 - **Where:** the overwrite prompt in `src/app/Dialogs.{h,cpp}`, the copy and
@@ -201,6 +208,17 @@ iteration 2 (0.94). Not run: it waits for `SPEC-OPS-001` to reach
   state).
 - **Depends on:** stage A (`SPEC-UI-001` and `SPEC-THUMB-001` both change
   `PaneWidget`).
+
+Planned on 2026-12-05 as `SPEC-TABS-001` (Tier M, the owner's choice at
+the plan review: eighteen files is over the Tier L line by count, about
+450 lines is under it). Plan audit passed on iteration 3 (1.0). **Not
+run: it waits for three SPECs to reach `main`** — `SPEC-WORK-001`
+(committed on `WT-work-spaces`, not merged), `SPEC-SESS-001` (a draft
+there, which sets how tab names are stored) and `SPEC-THUMB-001`
+(running; it rewrites the drop code in `FileView`). The plan adds what
+the brief did not spell out: a context menu on the tab, and a drag of a
+tab into the other pane that is probed first because it rests on Qt
+behaviour nobody has tried (`SPEC-TABS-001/plan.md` §J-1).
 
 #### COLS-001 — Column chooser (M)
 
@@ -397,3 +415,29 @@ When a SPEC is planned, add its real ID and folder name here if they differ
 from the proposal, so later sessions do not plan the same work twice. When
 it is committed, move its line from the roadmap to the gap table's "Have"
 column.
+
+- `WORK-001` is planned, run and merged as `SPEC-WORK-001` (workspaces;
+  `WT-work-spaces`, merged into `main` on 2026-12-05). Its plan left
+  "tab names do not survive a restart" out, as a candidate for TABS-001.
+  The owner asked for it after trying the workspaces; it is planned and
+  run as `SPEC-SESS-001`, a follow-up on the same branch (`17b8d31`).
+  TABS-001 does not need to take it on again.
+- `TABS-001` is planned as `SPEC-TABS-001` (`WT-tab-menus`, Tier M). Its
+  run is in progress and nothing of it is on `main`. (An earlier line
+  here said it was merged: wrong, from `f65e0a2`, which took a branch
+  with no commits yet for a merged one.)
+- `COLS-001` is planned as `SPEC-COLS-001` (`WT-cols-columns`). It was
+  cut down to the Created and Extension columns (Tier S); choosing and
+  reordering the other columns is still open. The list is the custom
+  `FileModel`, not `QFileSystemModel`. Its run is in progress and nothing
+  of it is on `main`. (An earlier line here said it was merged: wrong,
+  from `f65e0a2`.)
+- `OPS-001` is planned and merged as `SPEC-OPS-001` (pause and resume only,
+  Tier S, `completed`); the queue, speed and time left of its brief were
+  split into `SPEC-OPS-002` (`WT-ops-window`, Tier M, status `planned`).
+  Its run is in progress and nothing of it is on `main`. (An earlier line
+  here said it was merged: wrong, from `f65e0a2`.)
+- `CLASH-001` is planned and merged as `SPEC-CLASH-001` (`completed`).
+- `SESS-001` (tab names survive a restart) was not in the roadmap; it is
+  planned and merged as `SPEC-SESS-001` on `WT-work-spaces`, status
+  `implemented`, sync phase pending.

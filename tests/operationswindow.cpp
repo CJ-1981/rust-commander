@@ -34,13 +34,18 @@ public:
     {
         told.append(title + ": " + text);
     }
-    FileOps::Existing askOverwrite(const QString &target) override
+    FileOps::Answer askOverwrite(const QString &target) override
     {
         targets.append(target);
         return script.isEmpty() ? FileOps::Existing::Cancel : script.takeFirst();
     }
+    FileOps::Existing askMerge(const QString &) override
+    {
+        return merge.isEmpty() ? FileOps::Existing::Cancel : merge.takeFirst();
+    }
 
-    QList<FileOps::Existing> script;
+    QList<FileOps::Existing> script;  // a plain Existing converts: no name
+    QList<FileOps::Existing> merge;
     QStringList targets;
     QStringList told;
 };

@@ -16,7 +16,9 @@ on the offscreen platform:
 Before-counts, measured at `main` `cce646d` on 2026-12-05:
 `test_panewidget` `Totals: 44 passed, 0 failed`, `test_mainwindow`
 `42 passed, 0 failed`, `test_fileview` `18 passed, 0 failed`, the suite
-`17/17`. The run re-measures them before the first edit (WORK-001,
+`17/17`. QtTest's `Totals` counts `initTestCase()` and
+`cleanupTestCase()`: 42 + 2, 40 + 2 and 16 + 2 test functions. The run
+re-measures them before the first edit (WORK-001,
 SESS-001 and THUMB-001 add tests first, `plan.md` §0) and every total
 below is judged as **before + N new**:
 
@@ -40,7 +42,7 @@ The list equals `plan.md` §L. Nothing under `src/ops`, `src/tools`,
 | AC-003 | `aKeptTabRefusesToClose`: three tabs, tab 2 kept | `closeTab(1)` and `closeCurrentTab()` on it; the tab's buttons are read; the pin is clicked | still three tabs; the kept tab shows a pin button and no "×"; an unlocked tab shows no lock icon; after the click the "×" is back and `closeTab` closes it | REQ-TABS-003 |
 | AC-004 | `theTabMenuTogglesLockAndKeep`: two tabs, a right-click sent on tab 1. `theTabMenuGreysWhatItCannot`: one tab | the menu is read; Lock tab and Keep tab open are triggered | it offers New tab, Rename…, Lock tab, Keep tab open, Reopen closed tab, Close tab, Close other tabs, in that order, for the tab under the pointer; the two ticks are unticked, Close other tabs is enabled; after the triggers both are ticked and the tab is locked and kept; a second round unticks both. With one tab: Reopen closed tab, Close tab and Close other tabs are disabled, the rest enabled | REQ-TABS-001, REQ-TABS-002, REQ-TABS-003 |
 | AC-005 | `closeOthersSparesTheKeptTabs`: four tabs, tab 2 kept, tab 3 current | Close other tabs | tabs 1 and 4 are gone; tab 2 (kept) and tab 3 stay, in that order; tab 3 is still current | REQ-TABS-004 |
-| AC-006 | `aClosedTabComesBackWithItsNameAndTicks`: tabs `/a` (named "Project", locked) and `/b`; `/a` closed. `theClosedListHoldsTen`: one base tab, twelve more closed one by one. `aWorkspaceApplyLeavesTheClosedList`: one closed tab | Reopen closed tab, once; twelve times; `setTabStates({{"/x"}})` | once: the new tab is right after the current one and is current; it shows `/a`, "Project" and the lock icon; it is not kept; the list is empty and Reopen is disabled. Twelve: the first ten reopen in reverse order of closing (`/t11` down to `/t2`); the eleventh and the twelfth add nothing and `canReopenClosedTab()` is false. Apply: the list still holds the closed tab, the applied tab is neither locked nor kept | REQ-TABS-004 |
+| AC-006 | `aClosedTabComesBackWithItsNameAndTicks`: tabs `/a` (named "Project", locked) and `/b`; `/a` closed. `theClosedListHoldsTen`: one base tab, twelve more closed one by one. `aWorkspaceApplyLeavesTheClosedList`: one closed tab | Reopen closed tab, once; twelve times; `setTabStates({{"/x"}})` | once: the new tab is right after the current one and is current; it shows `/a`, "Project" and the lock icon; it is not kept; the list is empty and Reopen is disabled. Twelve: the ten newest reopen in reverse order of closing (`/t13` down to `/t4`; the oldest two, `/t2` and `/t3`, were dropped when the list filled); the eleventh and the twelfth reopen add nothing and `canReopenClosedTab()` is false. Apply: the list still holds the closed tab, the applied tab is neither locked nor kept | REQ-TABS-004 |
 | AC-007 | `tests/mainwindow.cpp` `reopenClosedTabHasItsKey`: a `MainWindow` with two pane tabs, one of them just closed | `Ctrl+Shift+W` through `pressSequence`; the File menu is read | the tab is back; the File menu lists "Reopen closed tab" right after "Close tab", with that key | REQ-TABS-004, REQ-TABS-001 |
 | AC-008 | `lockedAndKeptTabsSurviveARestart`: tabs `/a` (locked, named "A") and `/b` (kept); the window is closed. `anOldSettingsFileHasNoTicks`: a store written by `setTabPaths` only | a second `MainWindow` is built; then one on the old store | pane 0 shows `/a` locked with the name "A" and `/b` kept, and the store holds both tick lists beside the paths. On the old store: both tabs come back, neither locked nor kept, nothing asked | REQ-TABS-002, REQ-TABS-003 |
 | AC-009 | `tests/fileview.cpp` `theDropRuleIsOneFunction`: a uri-list mime, with and without the app's own source format | `FileView::dropAction` is called with no key, Ctrl, Shift, Alt | no key: Copy and `ask` false for a foreign mime, Copy and `ask` true for the app's own; Ctrl: Copy, `ask` false; Shift or Alt: Move, `ask` false — and `dropChoosesCopyOrMove` still passes on the same answers | REQ-TABS-005 |
@@ -133,4 +135,4 @@ one requirement or more; no criterion is unbacked.
       on a tab, the drag to the other pane, `Ctrl+Shift+W`.
 - [ ] The roadmap's "In progress" row is closed when the SPEC is
       committed, and the "Have" column of the gap table's Tabs row gains
-      the five items.
+      the six items of that row (`roadmap.md`, Tabs).

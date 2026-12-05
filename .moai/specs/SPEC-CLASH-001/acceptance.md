@@ -1,7 +1,8 @@
 # SPEC-CLASH-001 — Acceptance Criteria
 
 Format: Given-When-Then, binary-testable. Requirements (GEARS) live in
-`spec.md` §C. Draft of 2026-12-05; no criterion has been run yet.
+`spec.md` §C. Written on 2026-12-05. Every criterion was run in the run phase; the
+evidence is in `progress.md` §E.2 (AC-026 by review of the call site).
 
 All commands run from the repository root (the worktree of plan.md §L).
 The scope checks for this SPEC:
