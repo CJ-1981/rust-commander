@@ -1202,6 +1202,49 @@ orchestrator made this change itself and re-ran the suite: `100% tests
 passed, 0 tests failed out of 19`. The real Mac press is the owner's to
 confirm.
 
+### E.2.5 Merge of main into the branch — DONE
+
+`main` (130 commits to `9bdc7f4`: SPEC-COLS-001's six columns and chooser,
+SPEC-TABS-001's tab menus, drops and drags, and the SPECs around them)
+merged into `WT-thumb-images` at `d672128`; nothing of the branch was
+rewritten and nothing was pushed. Six files conflicted; every one kept
+both sides.
+
+- `CMakeLists.txt` — the union of both source lists (TabBar,
+  OperationsWindow, Highlighter from main; GridProxyModel, Thumbnails,
+  ImageViewerWindow from the branch) and both test lists
+  (`operationswindow`; `thumbnails`, `imageviewer`).
+- `src/panels/FileView.h` — both public APIs and member groups beside
+  each other (the Look/tile/previews block and the columns/
+  hide-extensions block), both signal sets (`cursorChanged`,
+  `selectionChanged`; `columnsChanged`).
+- `src/panels/FileView.cpp` — the details delegate carries the branch's
+  thumbnail/previews seams and main's `hideExtensions` seam, and its
+  paint both replaces the icon with the preview and trims the name by
+  the shared extension rule; `setupDetailsHeader()` is main's (six
+  sections, the header menu, `updateColumns()`), the drop event asks
+  main's one `dropAction()` rule, and the grid, the view↔file index
+  mapping and the path-carried selection stay the branch's.
+- `tests/fileview.cpp`, `tests/mainwindow.cpp`, `tests/panewidget.cpp`
+  — every helper and every slot of both sides kept; no test of either
+  side was adapted, weakened or dropped (the fixtures never actually
+  clashed, the conflicts were additive).
+
+One semantic gap fixed beyond the markers: main's hide-extensions trim
+painted only the details rows, and a tile's name would have kept the
+extension. `TileDelegate` now takes the same seam and trims by
+`fileExtension` exactly as the list does (a file's extension goes, a
+folder's dotted name stays whole); new `test_fileview`
+`tilesFollowTheExtensionsChoice` pins it on the rendered tile.
+
+After the merge: `cmake -S . -B build && cmake --build build` clean, and
+`RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout
+120` — `100% tests passed, 0 tests failed out of 20`, three full runs in
+a row (the three merged programs also three extra runs each). Totals:
+fileview 33, panewidget 69, mainwindow 65, thumbnails 11 passed 1
+skipped (the local Qt's missing WebP/TIFF plugins, as at M7), all others
+as on their own sides; 442 passed, 0 failed over the twenty programs.
+
 ### M6 — CI and delivery (REQ-022; AC-022) — DONE, the CI half awaits its run
 
 Solo, serial; on top of M5 (`f4d4c8d`). Committed on `WT-thumb-images`
