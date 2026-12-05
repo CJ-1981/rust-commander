@@ -6,11 +6,12 @@ late-branch: nothing created at plan time). Development mode: `tdd`
 (`quality.yaml` `constitution.development_mode`), RED -> GREEN ->
 REFACTOR, test by test.
 
-Line numbers are those of `main` read on 2026-12-05, **before
+Line numbers are those of `main` at `46cf3fd`, read on 2026-12-05
+after SPEC-WORK-001 / SPEC-SESS-001 merged (`e0bd1f5`) and **before
 SPEC-THUMB-001 merges** — see §0. They are re-read at the start of the
 run, on the `main` the run finds, before each edit (H-1). The
 research this plan rests on was read-only; every citation below was
-re-read in the source on 2026-12-05.
+re-read in the source on 2026-12-05, after that merge.
 
 ## §0 Precondition: which `main`, and the Stage C order
 
@@ -27,8 +28,10 @@ its siblings change the same pane code:
   column layouts" out of scope. **This SPEC's run starts only after
   THUMB-001 is merged**, and takes its chosen-set state into THUMB's
   version of `updateColumns` and `setFileModel`.
-- **`SPEC-WORK-001` / `SPEC-TABS-001`** (planned) add tests to
-  `test_mainwindow` / `test_panewidget`; the baselines of §I are
+- **`SPEC-WORK-001` / `SPEC-SESS-001`** (merged, `e0bd1f5`) grew both
+  programs (the workspace slots and the tab-name round-trip), and
+  `SPEC-TABS-001` / `SPEC-THUMB-001` may land in the same window; the
+  §I baselines below are measured on today's `main` and are
   re-measured at the start of the run.
 
 ## §A Context
@@ -39,7 +42,7 @@ choice living in the paint path, one menu on each pane's header, two
 per-pane settings lists, one connection pair in the main window.
 Nothing outside `src/panels`, `src/app` and the two test programs
 changes; `PaneWidget` is not modified (the main window reaches each
-pane's view directly, `PaneWidget.h:60`).
+pane's view directly, `PaneWidget.h:67`).
 
 ## §B Decision 1 (most likely to change): how a name is shown without its extension
 
@@ -54,11 +57,11 @@ keeps returning the full name (`FileModel.cpp:354-355`).
 Why here:
 
 - The two readers of the *displayed* name — quick search
-  (`FileView.cpp:641`) and Select group (`MainWindow.cpp:647`) — keep
+  (`FileView.cpp:641`) and Select group (`MainWindow.cpp:701`) — keep
   matching the full name with **zero changes**; the live filter
   (`FileProxyModel.cpp:99-104`), the sort key (`FileModel.cpp:408-409`),
-  rename (`PaneWidget.cpp:1050-1057`), copy names
-  (`PaneWidget.cpp:1265-1276`) and multi-rename read paths or the
+  rename (`PaneWidget.cpp:1120-1137`), copy names
+  (`PaneWidget.cpp:1335-1347`) and multi-rename read paths or the
   record, and are untouched by construction. AC-003 and AC-004 pin it.
 - One branch in one function that already post-processes `opt.text`;
   no new role, no consumer edit.
@@ -94,7 +97,7 @@ one:
 
 - **Selection ranges — safe, research corrected.** The ranges end at
   `siblingAtColumn(FileModel::ColumnCount - 1)` (`FileView.cpp:749`,
-  `:778`, `:803`, `MainWindow.cpp:659`) or `index(to, ColumnCount - 1)`
+  `:778`, `:803`, `MainWindow.cpp:713`) or `index(to, ColumnCount - 1)`
   (`FileView.cpp:778`, `:803`): they span **logical** columns 0..last,
   which is every column there is. The visual order plays no part in a
   `QItemSelectionRange`. Nothing to fix.
@@ -147,12 +150,14 @@ only shows the house already uses `CustomContextMenu` where a
 `contextMenuEvent` would collide — which is exactly the situation on
 `FileView`, whose row context menu
 (`FileView::contextMenuEvent` -> `PaneWidget::showContextMenu`,
-`PaneWidget.cpp:1430-1435`) must keep working, and does: the header is
+`PaneWidget.cpp:1500-1505`) must keep working, and does: the header is
 a child widget with its own policy.
 
 ## §E Decision 4: the settings and when they are written
 
-Two keys per pane, beside `panes/<n>/tabs` (`Settings.cpp:91-99`):
+Two keys per pane, beside `panes/<n>/tabs` (`Settings.cpp:124-132`;
+SESS-001's `panes/<n>/tabNames` already sits beside it in the same
+per-pane pattern):
 
 - `panes/<0|1>/columns` — a list of stable column ids in display
   order: `"name"`, `"size"`, `"type"`, `"modified"`, `"created"`,
@@ -169,20 +174,23 @@ QStringList &)` and `extensionsHidden(int pane)` / `setExtensionsHidden(int
 pane, bool)` — four one-line accessors in the shape of `tabPaths`.
 
 **Written on change**, not at quit: every setting of this app except
-the tabs and the layout is written the moment it changes (every setter
-in `Settings.cpp` writes through), and a column choice is a deliberate
-configuration act, not "what happened to be open". The tabs' at-quit
-pattern (`MainWindow::closeEvent`, `:932-933`) was the alternative and
-is rejected: it would lose the choice on a crash for no saving of code.
+the tabs, their names and the layout is written the moment it changes
+(every setter in `Settings.cpp` writes through), and a column choice
+is a deliberate configuration act, not "what happened to be open".
+The tabs' at-quit pattern (`MainWindow::closeEvent`, `:1080-1081`)
+was the alternative and is rejected: it would lose the choice on a
+crash for no saving of code.
 
 Wiring: `FileView` emits `columnsChanged()` for any of the three
 choices; `MainWindow` connects it for each pane at construction
-(alongside the existing pane connections, `MainWindow.cpp:118-124`)
-with the pane's index in the lambda, calling the two setters at once.
-Restore: after the startup tabs are made (`MainWindow.cpp:126-131`),
-each pane's view is given the stored layout. `MainWindow.h` needs no
-member (lambdas); `PaneWidget` needs none (`files()`,
-`PaneWidget.h:60`).
+(alongside the existing pane connections in `addPane()`,
+`MainWindow.cpp:200-207`; both panes are built at `:130-131`) with
+the pane's index in the lambda, calling the two setters at once.
+Restore: after the startup tabs are made (`MainWindow.cpp:160-179`;
+since SESS-001 the same loops also put the stored tab names back),
+each pane's view is given the stored layout — right beside the
+layout restore at `:180-185`. `MainWindow.h` needs no member
+(lambdas); `PaneWidget` needs none (`files()`, `PaneWidget.h:67`).
 
 ## §F Decision 5: how the chosen set meets the auto-hide chain
 
@@ -253,10 +261,10 @@ place to change.
 | | `updateColumns` `:300-319` | walk the chosen columns, keep-priority of §F |
 | | new | the menu builder + its actions; the slots behind them; `columnsChanged()` emission |
 | `src/app/Settings.h` [MODIFY] | beside the pane accessors | the four one-line declarations of §E |
-| `src/app/Settings.cpp` [MODIFY] | beside `tabPaths` `:91-99` | the four bodies, written through at once |
-| `src/app/MainWindow.cpp` [MODIFY] | constructor `:118-131` | connect each pane's `columnsChanged` with its index (§E); apply the stored layout after the startup tabs |
+| `src/app/Settings.cpp` [MODIFY] | beside `tabPaths` `:124-132` | the four bodies, written through at once |
+| `src/app/MainWindow.cpp` [MODIFY] | constructor — startup tabs `:160-179` | connect each pane's `columnsChanged` with its index (§E); apply the stored layout after the startup tabs, beside the layout restore |
 | `tests/fileview.cpp` [MODIFY] | slots `:166-182` | six new slots (§I) |
-| `tests/mainwindow.cpp` [MODIFY] | slots `:158-212` | two new slots (§I) |
+| `tests/mainwindow.cpp` [MODIFY] | slots `:170-233` | two new slots (§I) |
 
 Not modified: `FileProxyModel.{h,cpp}` except `lessThan`'s two
 branches (listed above, `FileProxyModel.cpp:107-148` — the file is in
@@ -291,13 +299,18 @@ correction note):
 - `test_fileview`: 16 slots (`tests/fileview.cpp:167-182`), no
   fixtures -> `Totals: 18 passed`. **After: 22 slots -> `Totals: 24
   passed, 0 failed, 0 skipped`.**
-- `test_mainwindow`: 36 test slots (`tests/mainwindow.cpp:159-208`;
-  `initTestCase` at `:159` and `init()` are fixtures, `init()` is not
-  counted) -> `Totals: 38 passed` — matching OPS-001's measured
-  `38/0/0`. **After: 38 slots -> `Totals: 40 passed, 0 failed, 0
+- `test_mainwindow`: 49 test slots (51 declarations at
+  `tests/mainwindow.cpp:171-233`; `initTestCase` at `:171` and
+  `init()` at `:172` are fixtures, `init()` is not counted) ->
+  `Totals: 51 passed` — OPS-001's measured `38/0/0` predates the four
+  review slots and the tests WORK-001/SESS-001 appended, so it is no
+  cross-check. **After: 51 slots -> `Totals: 53 passed, 0 failed, 0
   skipped`.**
-- Unchanged, re-measured at run start: `test_filemodel` 11 slots ->
-  13; `test_panewidget` 42 slots -> 44 (TABS-001 measured 44).
+- Unchanged by this SPEC, re-measured at run start: `test_filemodel`
+  11 slots -> 13; `test_panewidget` 47 declarations
+  (`tests/panewidget.cpp:232-290`, `initTestCase` at `:232` the only
+  fixture) = 46 test slots -> `Totals: 48` (TABS-001's measured 44
+  predates the four slots SESS-001 appended).
 
 RED per slot: written against the new API, the build fails on the
 missing members; where the API exists first (the M1 columns), the
@@ -322,8 +335,8 @@ the menu (defaults); M2 is the feature; M3 is the remembering.
 |---|---|---|
 | Build | `cmake --build build` | exit 0 |
 | fileview | `QT_QPA_PLATFORM=offscreen ./build/bin/test_fileview 2>&1 \| grep Totals` | `24 passed, 0 failed, 0 skipped` |
-| mainwindow | `QT_QPA_PLATFORM=offscreen ./build/bin/test_mainwindow 2>&1 \| grep Totals` | `40 passed, 0 failed, 0 skipped` |
-| Neighbours | `test_filemodel`, `test_panewidget` | 13/0/0 and 44/0/0, re-measured at M0 |
+| mainwindow | `QT_QPA_PLATFORM=offscreen ./build/bin/test_mainwindow 2>&1 \| grep Totals` | `53 passed, 0 failed, 0 skipped` |
+| Neighbours | `test_filemodel`, `test_panewidget` | 13/0/0 and 48/0/0, re-measured at M0 |
 | Suite | `RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120` | `0 tests failed out of 17` |
 | Scope | `git diff --name-only -- src tests CMakeLists.txt resources` | exactly the files of §N |
 | Frozen code | `git diff --stat -- src/ops src/tools src/viewer resources` | empty |
@@ -331,10 +344,12 @@ the menu (defaults); M2 is the feature; M3 is the remembering.
 ## §L Hazards and their handling
 
 - **H-1 The tree moves under the plan.** THUMB-001 rewrites
-  `FileView` before this run starts, and WORK-001/TABS-001 may land in
-  the same window; line numbers in §H are pre-merge. M0 re-reads every
-  citation on the run's `main` and the chosen-set state is merged into
-  THUMB's `updateColumns` / `setFileModel` (§0).
+  `FileView` before this run starts, and TABS-001 may land in the same
+  window; WORK-001/SESS-001 landed after the plan was drafted, and
+  the citations of §H/§I were re-read against `main` at `46cf3fd`,
+  which carries them. M0 re-reads every citation on the run's `main`
+  and the chosen-set state is merged into THUMB's `updateColumns` /
+  `setFileModel` (§0).
 - **H-2 A storage without birth times cannot be produced here.** The
   temp folders of the tests sit on a filesystem that always answers;
   the empty cell (AC-001) and the sort-first rule for missing moments
@@ -360,7 +375,7 @@ the menu (defaults); M2 is the feature; M3 is the remembering.
 - **H-7 `init()` of `test_mainwindow` runs before every slot** and
   resets settings; AC-007 writes settings inside its slots and cleans
   after itself, as `tabsAndDividerAreSavedOnClosing`
-  (`tests/mainwindow.cpp:605-639`) already does.
+  (`tests/mainwindow.cpp:630-672`) already does.
 - **H-8 Sort indicator.** Clicking the new headers sorts through the
   existing `setSortingEnabled` path (`FileView.cpp:206-207`); nothing
   new to handle, but AC-008 drives the proxy directly to stay off the

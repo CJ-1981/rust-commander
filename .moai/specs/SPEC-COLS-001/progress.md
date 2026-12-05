@@ -32,7 +32,9 @@
   menu exists in the app); the narrow-pane give-away hides Type before
   Modified, which is not "right to left"; the selection ranges ending
   at the last column survive reordering (they span logical columns);
-  `test_mainwindow` counts 36 test slots (Totals 38), not 40.
+  `test_mainwindow` counts 49 test slots on the current `main`
+  (Totals 51) — the `36/38` first written here was OPS-001's earlier
+  measurement, corrected by the run-gate audit (§E.1 below).
 - **Worktree / branch:** none created. Plan runs in the main
   checkout. The run waits for SPEC-THUMB-001 to merge (it reworks
   `FileView`); THUMB-001's own out-of-scope note ("other column
@@ -67,6 +69,19 @@
   aid outside the two-artifact set. Report:
   `.moai/reports/plan-audit/SPEC-COLS-001-review-1.md`.
 - The owner approved the plan on 2026-12-05 and chose to keep Tier S.
+- Run-gate plan audit, iteration 2 (2026-12-05): **FAIL**, score 1.0,
+  on one blocking defect (D1) — the `test_mainwindow` baseline bullet
+  carried OPS-001's stale `36/38` measurement — and on the citation
+  drift the SPEC-WORK-001 / SPEC-SESS-001 merge (`e0bd1f5`) left in
+  the `MainWindow.cpp` / `Settings.cpp` / `PaneWidget` /
+  `tests/mainwindow.cpp` references. Both were fixed against the
+  current `main` (`46cf3fd`): every drifted citation re-read in the
+  source and corrected, the §I baselines re-measured (mainwindow 49
+  test slots -> `Totals: 51`, +2 new -> 53; panewidget 46 -> 48;
+  fileview 18 -> 24 and filemodel 13 unchanged), and the false
+  `status: implemented` frontmatter (flipped by the roadmap-hygiene
+  commit) restored to draft. Report:
+  `.moai/reports/plan-audit/SPEC-COLS-001-review-2.md`.
 - plan_complete_at: 2026-12-05T00:00:00Z
 - plan_status: audit-ready
 

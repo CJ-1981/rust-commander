@@ -33,11 +33,11 @@ slot and milestone.
 
 Expected totals (deltas are the claim; absolutes re-measured at M0):
 `test_fileview` +6 slots -> `Totals: 24 passed, 0 failed, 0 skipped`;
-`test_mainwindow` +2 slots -> `Totals: 40 passed, 0 failed, 0
-skipped`; `test_filemodel` 13 and `test_panewidget` 44 unchanged.
+`test_mainwindow` +2 slots -> `Totals: 53 passed, 0 failed, 0
+skipped`; `test_filemodel` 13 and `test_panewidget` 48 unchanged.
 Qt's framework counts `initTestCase` and `cleanupTestCase` beyond the
-slots (baselines re-counted from source: fileview 16 -> 18,
-mainwindow 36 -> 38).
+slots (baselines re-counted on today's `main`: fileview 16 -> 18,
+mainwindow 49 -> 51, panewidget 46 -> 48).
 
 ## Files to modify
 
