@@ -538,3 +538,125 @@ IgnoreAction) — it does not hang, and it does not leave the bar stuck.**
   does.
 - **Commit:** see the next line of this file.
 
+### M7 — the final checks (2026-12-05)
+
+All commands run in the `WT-tab-menus` worktree, offscreen, at HEAD
+`fd4e211` (the M6 commit).
+
+- **Clean build, no new warnings.** The tree was deleted and reconfigured
+  (`rm -rf build`, fresh `cmake -B build`), then `cmake --build build`:
+  three warnings, all pre-existing and in files this SPEC's second half
+  did not touch — the `nodiscard` in `src/app/Updater.cpp:243`, the
+  multi-character constant in `tests/mainwindow.cpp:532`, and a
+  deprecated `qWarn` in `tests/compare.cpp:33` (in the tree before the
+  run; not one of the two the M0-M3 record names, and equally not mine).
+  Nothing in `TabBar.{h,cpp}`, `PaneWidget.{h,cpp}`, `FileView.{h,cpp}`,
+  `Theme.cpp` or `tests/panewidget.cpp`.
+- **Suite.** `ctest --test-dir build --output-on-failure --timeout 120`:
+  **17/17** (33.3 s).
+- **Totals at the end of the run:** `test_panewidget`
+  `Totals: 65 passed, 0 failed` (57 + 8: M4 3, M5 2, M6 3);
+  `test_mainwindow` `Totals: 54 passed, 0 failed` (unchanged);
+  `test_fileview` `Totals: 19 passed, 0 failed` (18 + 1) — the counts
+  the run was given.
+- **Stability.** Five runs in a row each, all exit 0:
+  `test_panewidget` 65 passed ×5, `test_mainwindow` 54 passed ×5.
+- **Working tree.** `git status --porcelain`: only
+  `.moai/state/config-cache.json` (runtime telemetry, not committed) —
+  everything else is in the four commits below.
+- **MX tags.** The four of plan §M for this half are in place: the
+  `@MX:WARN` on `TabBar::mouseMoveEvent` (the release to the base),
+  the `@MX:NOTE` on the button-named tab in `handOverTab`, the
+  `@MX:ANCHOR` on `FileView::dropAction` (the header carries it beside
+  the declaration, the .cpp beside the definition), and M1's lock-branch
+  note is untouched.
+
+### Drifted citations
+
+The plan and the acceptance file were read at `cce646d`; M0's record
+carries the drift to the run's start. These are the ones this half met:
+
+- plan §G.3, `FileView.cpp:920-954` (`dropEvent`) with the decision at
+  `:941-944`: at M4's start the decision block stood at `:934-945`; after
+  the extraction `dropAction` is `FileView.cpp:259-278` and `dropEvent`
+  `:940`.
+- plan §G.2, `dropped` at `PaneWidget.cpp:1390-1428` → `1460-1498` at the
+  run's start (M0 recorded): after the M4 split `dropped` is `:1848`,
+  `startTransfer` `:1863`, `droppedOnTab` `:1897`.
+- plan §G.1, `FileView.h:103-105` (`performDrag`) → `:105` at the run's
+  start (M0 recorded) → `:112` now (`dropAction`'s declaration went in at
+  `:63-66`).
+- plan §G.5 / audit, `Theme.cpp:142-149`: the tab rules now `:142-147`,
+  the new `dropping` rule at `:146`.
+- acceptance §D.1 (AC-011), `tests/panewidget.cpp:822-847`
+  (`aDropFromTheOtherPaneAsksFirst`) → `849-874` at the run's start →
+  the definition is at `:1052` now (the M4 drop helpers went in above
+  it). Its timed-Escape pattern is unchanged and reused as the AC asks.
+- acceptance §D.1 (AC-008), `tests/mainwindow.cpp:605-639`: M0 recorded
+  `630-672`; this half did not touch that file, and nothing drifted
+  further.
+
+### Review list — likely problem spots, edges without a test, assumptions
+
+- **The dropping highlight is per-bar.** The `dropping` property lives on
+  the `QTabBar` (no per-tab widget exists for one), so the style rule
+  answers for the bar's tabs while a file drag sits on one of them. AC-013
+  reads the property off the bar; the look is a hand check (below). A
+  one-tab highlight would need painting in `TabBar::paintEvent`, not a
+  style rule — left out of this run on purpose.
+- **The moved tab's "history" is small by design.** AC-014's moved tab is
+  locked, and the lock cut its history to the one folder (§B), so the test
+  asserts `canGoBack()` false. `handOverTab` copies `entry.history`
+  whatever it holds; a move of an unlocked tab with a long history has no
+  test.
+- **A kept tab's copy is kept too** (`receiveTab` sets the tick the same
+  way); AC-015 asserts the lock only, not the pin. A kept tab's MOVE also
+  works (`handOverTab` does not refuse kept tabs — a move is not a
+  close); untested.
+- **A moved-away tab is not on the closed list** — `handOverTab` does not
+  push a `ClosedTab`, so Reopen closed tab cannot bring it back. Intended
+  (a move is not a close); no test pins it.
+- **Two tabs showing the same folder:** the button names the exact tab, so
+  the right one moves; no test builds that setup.
+- **A tab drag dropped on the source pane's file list** rides on M0's
+  probe (b) (FileView ignores no-url mimes, the event propagates to the
+  pane) and on `draggedFrom` refusing the pane itself; AC-016 covers the
+  pane-direct delivery, not the propagation.
+- **The proposed action of the real drag** (Move; Copy with Ctrl) is set
+  in the base `performTabDrag` and is not observable offscreen —
+  `QDrag::exec` returns `IgnoreAction` at once there (M0). Hand check.
+- **No drag pixmap is set** for a tab drag; the platform shows its default
+  drag cursor. Hand check.
+- **Assumption:** `m_pressButton` is never null in production (every tab
+  gets a close or pin in `createTab`). A null would put "0" in the mime,
+  find no tab at the far end, and the drop would be refused — safe by
+  construction, and the tests never hit it.
+- **Assumption:** `QApplication::allWidgets()` validation is enough to
+  make the mime's pointer safe; a foreign process cannot know our
+  addresses, so a forged format finds no widget and is refused.
+
+### What the offscreen platform cannot show — hand checks owed on macOS
+
+1. **A real file drag onto a tab** (AC-010's shape): the highlighted tab's
+   look — remembering the per-bar caveat above — the copy landing in that
+   tab's folder, and the current tab not changing.
+2. **A real tab drag-out** (AC-014..016's shape, §D.4, §J-1): the takeover
+   past the bar's edge, the bar healthy right after (a plain click
+   switches, a press-and-move reorders), the drop landing in the other
+   pane, and a **cancelled** drag (Escape mid-drag): the tab stays where
+   the bar's own move put it — §J-2's accepted behaviour — and nothing
+   arrives in the other pane.
+3. **The hover switch** under a real, perfectly still drag (600 ms).
+4. **The proposed action**: a plain drag proposes Move, Ctrl proposes
+   Copy — what the receiving side negotiates.
+
+### The run, closed
+
+- Commits of the second half: `25508c6` (M4), `7f1d9c2` (M5), `fd4e211`
+  (M6), and this record. M7 needed no code fix, so it has none.
+- Totals: `test_panewidget` 57 -> **65** (+8, AC-009..016 over 8 tests),
+  `test_mainwindow` **54** unchanged, `test_fileview` 18 -> **19** (+1,
+  AC-009); suite **17/17**.
+- The hand checks above are owed by the owner on macOS; nothing in the
+  tests claims them.
+
