@@ -1148,6 +1148,22 @@ check mark follows it. `test_panewidget`'s `ctrl1SwapsListAndTiles`
 42), `test_panewidget` 44 passed, ctest `100% tests passed, 0 tests
 failed out of 19`, exit 0.
 
+### E.2.2 Second follow-up — the Thumbnails item in the View menu — DONE
+
+The owner's second hand test, on the build of `1fc4c61`: the Tiles entry
+is in the View menu and works, Cmd+L works by its key, and the menu holds
+no Thumbnails entry. That matches the plan as written (plan.md §H put
+`a.thumbnails` in the button row only), not a regression; the owner
+expects the switch beside the Tiles entry. One line in
+`MainWindow::createMenus`: `a.thumbnails` is added to the View menu right
+before `a.tiles`. The test above gained the matching assertion (RED
+first: "the View menu holds no Thumbnails entry", then GREEN). The
+orchestrator made this change itself (two lines) and re-ran the suite:
+`100% tests passed, 0 tests failed out of 19`. Whether the physical
+Cmd+1 now fires on macOS was not confirmed by the owner's answer: the
+question put to them about the menu was answered "tiles work fine", and
+the key itself remains a hand check.
+
 ### M6 — CI and delivery (REQ-022; AC-022) — DONE, the CI half awaits its run
 
 Solo, serial; on top of M5 (`f4d4c8d`). Committed on `WT-thumb-images`
