@@ -1164,6 +1164,27 @@ Cmd+1 now fires on macOS was not confirmed by the owner's answer: the
 question put to them about the menu was answered "tiles work fine", and
 the key itself remains a hand check.
 
+### E.2.3 Third follow-up — the rows of the list after the tiles — DONE
+
+The owner's third hand test: after leaving the tile view, the rows of
+the list kept the height of the tiles (a screenshot showed rows about
+157 px high). Cause: the tiles set their cell height on the vertical
+header's default section, and the way back to the list (`setLook`,
+Details branch) never re-applied the list's own row height; only
+`setShowsPreviews` did. So with the previews on, the list came back with
+tile-height rows. Diagnosed with a temporary probe in `test_mainwindow`
+(row height 40 in the list, 166 in tiles, still 166 after leaving them;
+switching the previews off from the tiles gave 30, so that path was
+already right). Fix: `FileView::applyDetailsRowHeight()` holds the one
+rule and is called from `setShowsPreviews` and from the Details branch
+of `setLook`. Test: `test_mainwindow`
+`leavingTheTilesGivesTheListItsRowsBack` (40 with the previews, the tile
+height in tiles, 40 after leaving them, the original height after
+switching the previews off from the tiles). The orchestrator made this
+change itself and re-ran the suite: `100% tests passed, 0 tests failed
+out of 19`. The regression test was written after the fix; the failing
+state is the probe's output above, not a run of the test itself.
+
 ### M6 — CI and delivery (REQ-022; AC-022) — DONE, the CI half awaits its run
 
 Solo, serial; on top of M5 (`f4d4c8d`). Committed on `WT-thumb-images`
