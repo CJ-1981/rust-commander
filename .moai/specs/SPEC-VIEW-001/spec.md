@@ -66,9 +66,10 @@ code, scripts and config files at a glance without leaving the app.
   `kSchemes[]` (`src/app/Theme.cpp:15-57`, `:192-230`), the flag
   `g_dark` (`:245`) and the accessors `accent()`, `muted()`, `hover()`
   (`:353-366`).
-- `QSyntaxHighlighter` is part of Qt Widgets, already linked
-  (`CMakeLists.txt:83`). It adds character formats to the layout and
-  never touches the text.
+- `QSyntaxHighlighter` is part of Qt GUI, reached through
+  `Qt6::Widgets`, which interface-links `Qt6::Gui`; nothing is added to
+  the link line (`CMakeLists.txt:83`). It adds character formats to the
+  layout and never touches the text.
 - Evidence with file:line: `research.md`.
 
 ## §C Requirements (GEARS)
@@ -119,23 +120,23 @@ Detailed Given-When-Then scenarios: `acceptance.md`.
 
 | AC | Requirement | Test | Status |
 |---|---|---|---|
-| AC-001 | REQ-VIEW-001, REQ-VIEW-005, REQ-VIEW-008, REQ-VIEW-012 | `test_viewer` `keywordsAndCommentsAreColoredInCppInViewAndEdit` | pending |
-| AC-002 | REQ-VIEW-006, REQ-VIEW-010 | `test_viewer` `aBlockCommentIsColoredAcrossLines` | pending |
-| AC-003 | REQ-VIEW-005 | `test_viewer` `aKeywordInsideAStringStaysAString` | pending |
-| AC-004 | REQ-VIEW-002 | `test_viewer` `anUnknownTypeHasNoColoredRanges` | pending |
-| AC-005 | REQ-VIEW-008 | `test_viewer` `aHighlightedFileSavesTheSameBytes` | pending |
-| AC-006 | REQ-VIEW-003, REQ-VIEW-004 | `test_viewer` `everyKnownTypeResolvesToItsLanguage` | pending |
-| AC-007 | REQ-VIEW-011 | `test_viewer` `lightAndDarkGiveDifferentSyntaxColors` | pending |
-| AC-008 | REQ-VIEW-011, §E | `test_viewer` `syntaxColorsAreReadableOnEveryScheme` | pending |
-| AC-009 | REQ-VIEW-009, REQ-VIEW-008 | `test_viewer` `malformedInputIsColoredWithoutHarm` | pending |
-| AC-010 | REQ-VIEW-002 | `test_viewer` `aFileThatIsNotTextGetsNoHighlighter` | pending |
-| AC-011 | REQ-VIEW-006 | `test_viewer` `aPythonTripleQuoteStringSpansLines` | pending |
-| AC-012 | REQ-VIEW-006 | `test_viewer` `anHtmlCommentSpansLines` | pending |
-| AC-013 | REQ-VIEW-007 | `test_viewer` `markdownHeadingsCodeAndLinksAreColored` | pending |
-| AC-014 | REQ-VIEW-010 | `test_viewer` `aLargeFileOpensAndIsColoredInTime` | pending |
-| AC-005a | REQ-VIEW-008 | inside AC-005 (edge case) | pending |
-| AC-006a | REQ-VIEW-003 | inside AC-006 (edge case) | pending |
-| AC-009a | REQ-VIEW-009 | inside AC-009 (edge case) | pending |
+| AC-001 | REQ-VIEW-001, REQ-VIEW-005, REQ-VIEW-008, REQ-VIEW-012 | `test_viewer` `keywordsAndCommentsAreColoredInCppInViewAndEdit` | pass |
+| AC-002 | REQ-VIEW-006, REQ-VIEW-010 | `test_viewer` `aBlockCommentIsColoredAcrossLines` | pass |
+| AC-003 | REQ-VIEW-005 | `test_viewer` `aKeywordInsideAStringStaysAString` | pass |
+| AC-004 | REQ-VIEW-002 | `test_viewer` `anUnknownTypeHasNoColoredRanges` | pass |
+| AC-005 | REQ-VIEW-008 | `test_viewer` `aHighlightedFileSavesTheSameBytes` | pass |
+| AC-006 | REQ-VIEW-003, REQ-VIEW-004 | `test_viewer` `everyKnownTypeResolvesToItsLanguage` | pass |
+| AC-007 | REQ-VIEW-011 | `test_viewer` `lightAndDarkGiveDifferentSyntaxColors` | pass |
+| AC-008 | REQ-VIEW-011, §E | `test_viewer` `syntaxColorsAreReadableOnEveryScheme` | pass |
+| AC-009 | REQ-VIEW-009, REQ-VIEW-008 | `test_viewer` `malformedInputIsColoredWithoutHarm` | pass |
+| AC-010 | REQ-VIEW-002 | `test_viewer` `aFileThatIsNotTextGetsNoHighlighter` | pass |
+| AC-011 | REQ-VIEW-006 | `test_viewer` `aPythonTripleQuoteStringSpansLines` | pass |
+| AC-012 | REQ-VIEW-006 | `test_viewer` `anHtmlCommentSpansLines` | pass |
+| AC-013 | REQ-VIEW-007 | `test_viewer` `markdownHeadingsCodeAndLinksAreColored` | pass |
+| AC-014 | REQ-VIEW-010 | `test_viewer` `aLargeFileOpensAndIsColoredInTime` | pass |
+| AC-005a | REQ-VIEW-008 | inside AC-005 (edge case) | pass |
+| AC-006a | REQ-VIEW-003 | inside AC-006 (edge case) | pass |
+| AC-009a | REQ-VIEW-009 | inside AC-009 (edge case) | pass |
 
 ## §G Out of Scope
 

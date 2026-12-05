@@ -129,14 +129,19 @@ add empty declarations first and record a failing assertion before the
 body. AC-004 and AC-010 have no other RED: their negative assertions
 hold before the wiring exists, so the compile error for `forFile` is
 their whole RED. The positive assertion of AC-004 (exactly one
-highlighter on a `.cpp`) is the real guard and stays RED until M4.
+highlighter on a `.cpp`) is the real guard and is written in M4 (a
+settled correction of the run brief), so every milestone is fully
+green; its negative part is written in M2.
 
 ### M0 — Probe (before any test; `research.md` §9)
 
 A throw-away program outside the repository, offscreen: does
 `layout()->formats()` after `rehighlight()` show the ranges set by a
 `highlightBlock` in a `QPlainTextEdit`? Does a plain document show none?
-Is `rehighlight()` synchronous? Record the answers in `progress.md`.
+Is `rehighlight()` synchronous? Does
+`document()->findChildren<QSyntaxHighlighter *>()` find a highlighter
+whose subclass declares no `Q_OBJECT` of its own (it should, through the
+base class)? Record the answers in `progress.md`.
 The test helpers below assume yes / none / `processEvents()` needed; if
 the probe says otherwise, the helper is adjusted, not the criteria.
 
@@ -153,7 +158,8 @@ the probe says otherwise, the helper is adjusted, not the criteria.
    `syntaxColorsAreReadableOnEveryScheme` in `tests/viewer.cpp`.
    Build fails: no `Theme::syntaxColors`.
 3. GREEN: `SyntaxColors` + `syntaxFor(bool)` + `syntaxColors()` per §D.
-4. Build, run: `Totals: 11 passed` (9 + 2).
+4. Build, run: `Totals: 13 passed` (11 + 2; the run started from 11
+   passing slots, not the 9 this plan was written against).
 
 ### M2 — `Highlighter`, resolution and the simple rules (REQ-VIEW-003, 004, 005; AC-003, 004, 006)
 
@@ -176,15 +182,14 @@ tests write files of their own names under `f.root.path()`.
 
 GREEN: `Highlighter.h/.cpp` with C/C++ fully and the other languages of
 the table with their comment, string, keyword and number rules. Expected:
-`Totals: 14 passed`. AC-004's positive assertion is still RED here, as
-meant.
+`Totals: 16 passed` (13 + 3).
 
 ### M3 — Lines that span, Markdown, malformed input (REQ-VIEW-006, 007, 009; AC-002, 009, 011, 012, 013)
 
 RED first, then GREEN with the block-state logic of §C step 4 and the
 Markdown rules (the fence lines only, the interior plain — D1; a
-quote that never closes ends at its line — D3). Expected: `Totals: 19
-passed` (AC-004's positive assertion still RED until M4).
+quote that never closes ends at its line — D3). Expected: `Totals: 21
+passed` (16 + 5).
 
 ### M4 — Viewer and saving (REQ-VIEW-001, 002, 008, 010, 012; AC-001, AC-004's positive assertion, AC-005, AC-010, AC-014)
 
@@ -198,7 +203,8 @@ RED: the tests, in this order.
 | `aFileThatIsNotTextGetsNoHighlighter` | a `photo.cpp` holding a zero byte (`Fixture(QByteArray("text first\x00 then not", 20))` pattern, `:200-215`): `isText()` false, no highlighter on the document, placeholder text |
 
 GREEN: `ViewerWindow.cpp:99` per §E (the call inside the `if (m_isText)`
-block, before `:120`). Expected: `Totals: 23 passed`.
+block, before `:120`). Expected: `Totals: 25 passed` (21 + 4, AC-004's
+positive assertion included).
 
 ### M5 — Build and verification
 
@@ -224,7 +230,7 @@ block, before `:120`). Expected: `Totals: 23 passed`.
 | Check | Command | Expected |
 |---|---|---|
 | Build | `cmake --build build` | exit 0 |
-| Viewer tests | `QT_QPA_PLATFORM=offscreen ./build/bin/test_viewer 2>&1 \| grep Totals` | `23 passed, 0 failed, 0 skipped` |
+| Viewer tests | `QT_QPA_PLATFORM=offscreen ./build/bin/test_viewer 2>&1 \| grep Totals` | `25 passed, 0 failed, 0 skipped` |
 | Suite | `RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120` | `0 tests failed out of 17` |
 | Additive CMake | `git diff -- CMakeLists.txt \| grep '^-[^-]'` | nothing |
 | Viewer edit | `git diff -- src/viewer/ViewerWindow.cpp \| grep '^-[^-]'` | nothing |
@@ -278,9 +284,10 @@ block, before `:120`). Expected: `Totals: 23 passed`.
 - An open window keeps its colors after a theme change (out of scope,
   `spec.md` §G): e.g. a window opened under a light scheme shows light
   colors on a dark base until reopened.
-- Rule-based misses: a keyword in a comment marker that the comment
-  rule doesn't know (`#` in shell inside a string is a string, fine; a
-  `//` in a URL inside a string is a string). Unusual files color
+- Rule-based misses: comments are applied before strings, so a comment
+  marker inside a single-line string takes the positions first and the
+  overlapping string match is skipped whole (`//` in a URL inside a
+  string colors as a comment from the marker on). Unusual files color
   imperfectly, never wrongly enough to mislead.
 - `.moai/project/product.md` is updated in the sync phase, not here.
 

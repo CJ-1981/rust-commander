@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -133,6 +134,10 @@ private slots:
     void aPythonTripleQuoteStringSpansLines();
     void anHtmlCommentSpansLines();
     void markdownHeadingsCodeAndLinksAreColored();
+    void keywordsAndCommentsAreColoredInCppInViewAndEdit();
+    void aLargeFileOpensAndIsColoredInTime();
+    void aHighlightedFileSavesTheSameBytes();
+    void aFileThatIsNotTextGetsNoHighlighter();
 };
 
 void TestViewer::escapeClosesTheViewer()
@@ -414,6 +419,13 @@ void TestViewer::anUnknownTypeHasNoColoredRanges()
     QTextDocument doc;
     QVERIFY(Highlighter::forFile(f.path, &doc) == nullptr);
     QVERIFY(doc.findChildren<QSyntaxHighlighter *>().isEmpty());
+
+    // A window on a known type, on the other hand, has exactly one.
+    const QString codePath = f.root.path() + QStringLiteral("/code.cpp");
+    writeFile(codePath, "int main() { return 0; } // c\n");
+    ViewerWindow code(codePath, ViewerWindow::Mode::Edit, f.dialogs);
+    QTRY_VERIFY(!coloredTexts(code.editor()->document(), 0).isEmpty());
+    QCOMPARE(code.editor()->document()->findChildren<QSyntaxHighlighter *>().size(), 1);
 }
 
 void TestViewer::everyKnownTypeResolvesToItsLanguage()
@@ -635,6 +647,163 @@ void TestViewer::markdownHeadingsCodeAndLinksAreColored()
     QCOMPARE(rangesOf(&doc, 2, colors.string), QStringList({QStringLiteral("[link](http://x)")}));
     QVERIFY(rangesOf(&doc, 2, colors.comment).contains(QStringLiteral("`code`")));
     QCOMPARE(rangesOf(&doc, 2, colors.keyword), QStringList({"*", "*"}));
+}
+
+void TestViewer::keywordsAndCommentsAreColoredInCppInViewAndEdit()
+{
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/code.cpp");
+    writeFile(path, "int main() {\n    // say it\n    return 0;\n}\n");
+
+    // The viewer (F3).
+    {
+        ViewerWindow viewer(path, ViewerWindow::Mode::View, f.dialogs);
+        QVERIFY(viewer.isText());
+        QVERIFY(viewer.editor()->isReadOnly());
+        // The coloring arrives with the first pass over the document.
+        QTRY_VERIFY(!coloredTexts(viewer.editor()->document(), 0).isEmpty());
+        // Line 0: the keyword, and nothing over main or the parentheses.
+        QCOMPARE(rangesOf(viewer.editor()->document(), 0, colors.keyword),
+                 QStringList({"int"}));
+        QCOMPARE(coloredTexts(viewer.editor()->document(), 0).size(), 1);
+        // Line 1 is one comment range.
+        QCOMPARE(rangesOf(viewer.editor()->document(), 1, colors.comment),
+                 QStringList({QStringLiteral("// say it")}));
+        // Line 2: return and the 0 after it.
+        QCOMPARE(rangesOf(viewer.editor()->document(), 2, colors.keyword),
+                 QStringList({"return"}));
+        QCOMPARE(rangesOf(viewer.editor()->document(), 2, colors.number),
+                 QStringList({"0"}));
+        QVERIFY(!viewer.isModified());
+    }
+
+    // The editor (F4), in a fresh window.
+    {
+        ViewerWindow editor(path, ViewerWindow::Mode::Edit, f.dialogs);
+        QVERIFY(editor.isText());
+        QVERIFY(!editor.editor()->isReadOnly());
+        QTRY_VERIFY(!coloredTexts(editor.editor()->document(), 0).isEmpty());
+        QCOMPARE(rangesOf(editor.editor()->document(), 0, colors.keyword),
+                 QStringList({"int"}));
+        QCOMPARE(rangesOf(editor.editor()->document(), 1, colors.comment),
+                 QStringList({QStringLiteral("// say it")}));
+        QCOMPARE(rangesOf(editor.editor()->document(), 2, colors.keyword),
+                 QStringList({"return"}));
+        QVERIFY(!editor.isModified());
+    }
+}
+
+void TestViewer::aLargeFileOpensAndIsColoredInTime()
+{
+    // 10,000 lines of the same shape.
+    QString text;
+    text.reserve(10000 * 32);
+    for (int line = 0; line < 10000; ++line) {
+        text += QStringLiteral("int i%1 = %1; // line %1\n").arg(line);
+    }
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/big.cpp");
+    writeFile(path, text.toUtf8());
+
+    QElapsedTimer timer;
+    timer.start();
+    ViewerWindow viewer(path, ViewerWindow::Mode::View, f.dialogs);
+    QVERIFY(viewer.isText());
+
+    // The 5 s is a liveness bound: Qt colors the whole document in one pass.
+    QTRY_VERIFY_WITH_TIMEOUT(!coloredTexts(viewer.editor()->document(), 0).isEmpty(), 5000);
+    qInfo() << "big.cpp open and line 0 colored in" << timer.elapsed() << "ms";
+
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+    QCOMPARE(rangesOf(viewer.editor()->document(), 0, colors.keyword),
+             QStringList({"int"}));
+    QVERIFY(!rangesOf(viewer.editor()->document(), 0, colors.comment).isEmpty());
+    QCOMPARE(rangesOf(viewer.editor()->document(), 9999, colors.keyword),
+             QStringList({"int"}));
+    QVERIFY(!rangesOf(viewer.editor()->document(), 9999, colors.comment).isEmpty());
+}
+
+void TestViewer::aHighlightedFileSavesTheSameBytes()
+{
+    const QByteArray content = "int a;\nint b;\n";
+    Fixture f;
+    const QString cppPath = f.root.path() + QStringLiteral("/code.cpp");
+    const QString txtPath = f.root.path() + QStringLiteral("/code.txt");
+    writeFile(cppPath, content);
+    writeFile(txtPath, content);
+
+    // The same edit on both, at the same cursor position.
+    {
+        ViewerWindow viewer(cppPath, ViewerWindow::Mode::Edit, f.dialogs);
+        QTRY_VERIFY(!coloredTexts(viewer.editor()->document(), 0).isEmpty());
+        QTextCursor cursor(viewer.editor()->document());
+        cursor.setPosition(5);
+        viewer.editor()->setTextCursor(cursor);
+        viewer.editor()->insertPlainText(QStringLiteral("x"));
+        QVERIFY(viewer.save());
+        QFile saved(cppPath);
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QCOMPARE(saved.readAll(), QByteArray("int ax;\nint b;\n"));
+    }
+    {
+        ViewerWindow viewer(txtPath, ViewerWindow::Mode::Edit, f.dialogs);
+        QVERIFY(coloredTexts(viewer.editor()->document(), 0).isEmpty());
+        QTextCursor cursor(viewer.editor()->document());
+        cursor.setPosition(5);
+        viewer.editor()->setTextCursor(cursor);
+        viewer.editor()->insertPlainText(QStringLiteral("x"));
+        QVERIFY(viewer.save());
+        QFile saved(txtPath);
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QCOMPARE(saved.readAll(), QByteArray("int ax;\nint b;\n"));
+    }
+
+    // A Latin-1 file with \r\n: the letters survive, the endings too.
+    {
+        const QByteArray latin = "caf\xE9\r\nx\r\n";
+        const QString latinCpp = f.root.path() + QStringLiteral("/latin.cpp");
+        const QString latinTxt = f.root.path() + QStringLiteral("/latin.txt");
+        writeFile(latinCpp, latin);
+        writeFile(latinTxt, latin);
+        ViewerWindow viewer(latinCpp, ViewerWindow::Mode::Edit, f.dialogs);
+        ViewerWindow plain(latinTxt, ViewerWindow::Mode::Edit, f.dialogs);
+        viewer.editor()->moveCursor(QTextCursor::End);
+        viewer.editor()->insertPlainText(QStringLiteral("x"));
+        plain.editor()->moveCursor(QTextCursor::End);
+        plain.editor()->insertPlainText(QStringLiteral("x"));
+        QVERIFY(viewer.save());
+        QVERIFY(plain.save());
+
+        QFile one(latinCpp);
+        QVERIFY(one.open(QIODevice::ReadOnly));
+        const QByteArray savedCpp = one.readAll();
+        QFile two(latinTxt);
+        QVERIFY(two.open(QIODevice::ReadOnly));
+        const QByteArray savedTxt = two.readAll();
+        QCOMPARE(savedCpp, savedTxt);
+        QCOMPARE(savedCpp, QByteArray("caf\xE9\r\nx\r\nx"));
+        QVERIFY(savedCpp.contains('\xE9'));
+        QVERIFY(!savedCpp.contains('\xEF'));
+    }
+}
+
+void TestViewer::aFileThatIsNotTextGetsNoHighlighter()
+{
+    // A known type by name, but not text: it keeps the placeholder and is
+    // left alone.
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/photo.cpp");
+    const QByteArray bytes("text first\x00 then not", 20);
+    writeFile(path, bytes);
+
+    ViewerWindow viewer(path, ViewerWindow::Mode::View, f.dialogs);
+    QVERIFY(!viewer.isText());
+    QVERIFY(viewer.editor()->document()->findChildren<QSyntaxHighlighter *>().isEmpty());
+    QVERIFY(viewer.editor()->toPlainText().contains(QStringLiteral("Not a text file")));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), bytes);
 }
 
 QTEST_MAIN(TestViewer)
