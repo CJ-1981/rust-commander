@@ -2,7 +2,7 @@
 id: SPEC-CLASH-001
 title: "Keep both, Rename and a folder Merge choice on a clash"
 version: "0.2.0"
-status: planned
+status: in-progress
 created: 2026-12-05
 updated: 2026-12-05
 author: CJ-1981

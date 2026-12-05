@@ -60,11 +60,285 @@ _<appended by the orchestrator after the plan audit passes>_
 
 ## §E.2 Run-phase Evidence
 
-_<pending run-phase>_
+### Baseline (before the first edit)
+
+Built and run in the worktree `rust-commander-spec-clash-001`, branch
+`WT-clash-choices`, on 2026-12-05, tree clean at `5e98737`. Qt's totals
+count `initTestCase` and `cleanupTestCase` as passed, so these figures are
+the static counts plus two, plus one skip in fileops (`trash` needs
+`RC_TEST_TRASH=1`; it stays skipped through the run — "0 skipped" below
+means no NEW skip):
+
+| Binary | Totals (verbatim) |
+|---|---|
+| `test_fileops` | `Totals: 24 passed, 0 failed, 1 skipped, 0 blacklisted, 69ms` |
+| `test_dialogs` | `Totals: 6 passed, 0 failed, 0 skipped, 0 blacklisted, 475ms` |
+| `test_operationrunner` | `Totals: 11 passed, 0 failed, 0 skipped, 0 blacklisted, 1913ms` |
+| `test_panewidget` | `Totals: 41 passed, 0 failed, 0 skipped, 0 blacklisted, 4553ms` |
+
+Expected after each milestone = before + the new tests of plan §F:
+M1 fileops +6; M2 fileops +4, dialogs +2; M3 fileops +9, dialogs +1;
+M4 operationrunner +2, panewidget unchanged. Final: fileops 43 passed
+(1 skipped), dialogs 9, operationrunner 13, panewidget 41.
+
+### M1 — the namer and Keep both in the engine
+
+**RED** (a compile error, accepted as the first RED for a new API — the
+six tests of plan §F M1 reference `FileOps::Existing::KeepBoth`, which no
+implementation declares yet). `cmake --build build`, verbatim:
+
+```
+/Users/chimin/Documents/script/rust-commander-spec-clash-001/tests/fileops.cpp:829:42: error: no member named 'KeepBoth' in 'FileOps::Existing'
+/Users/chimin/Documents/script/rust-commander-spec-clash-001/tests/fileops.cpp:829:71: error: no member named 'KeepBoth' in 'FileOps::Existing'
+/Users/chimin/Documents/script/rust-commander-spec-clash-001/tests/fileops.cpp:830:42: error: no member named 'KeepBoth' in 'FileOps::Existing'
+/Users/chimin/Documents/script/rust-commander-spec-clash-001/tests/fileops.cpp:860:42: error: no member named 'KeepBoth' in 'FileOps::Existing'
+/Users/chimin/Documents/script/rust-commander-spec-clash-001/tests/fileops.cpp:883:42: error: no member named 'KeepBoth' in 'FileOps::Existing'
+/Users/chimin/Documents/script/rust-commander-spec-clash-001/tests/fileops.cpp:909:42: error: no member named 'KeepBoth' in 'FileOps::Existing'
+/Users/chimin/Documents/script/rust-commander-spec-clash-001/tests/fileops.cpp:932:42: error: no member named 'KeepBoth' in 'FileOps::Existing'
+/Users/chimin/Documents/script/rust-commander-spec-clash-001/tests/fileops.cpp:957:75: error: no member named 'KeepBoth' in 'FileOps::Existing'
+/Users/chimin/Documents/script/rust-commander-spec-clash-001/tests/fileops.cpp:958:42: error: no member named 'KeepBoth' in 'FileOps::Existing'
+9 errors generated.
+```
+
+**GREEN** implementation: the three enum values, `FileOps::Answer` with
+its converting constructor, `OverwritePrompt::ask` returning `Answer` +
+the new pure `askMerge` (minimal `return Cancel` bodies in `GuiDialogs`
+and `Bridge` until M2/M3 bring the real dialogs), `decide` /
+`clearTarget` rewritten by Keep both, `FileOps::nextFreeName`, the one
+`ChecksumWindow` call site reading `answer.choice`, and the scripted
+classes of `tests/helpers.h`, `tests/fileops.cpp`,
+`tests/operationrunner.cpp`, `tests/panewidget.cpp` adapted to compile
+with unchanged behaviour (converting constructor keeps every existing
+`script = {...}` line compiling).
+
+**GREEN** (verbatim `Totals:` of every binary run):
+
+```
+test_fileops:         Totals: 30 passed, 0 failed, 1 skipped, 0 blacklisted, 137ms
+test_dialogs:         Totals: 6 passed, 0 failed, 0 skipped, 0 blacklisted, 762ms
+test_operationrunner: Totals: 11 passed, 0 failed, 0 skipped, 0 blacklisted, 2535ms
+test_panewidget:      Totals: 41 passed, 0 failed, 0 skipped, 0 blacklisted, 5757ms
+```
+
+fileops = before + 6, the other three unchanged, as expected. REFACTOR:
+none needed beyond the plan's shape (the `decide` loop is the one new
+structure; `copyEntry` / `moveEntry` take `to` by value so `clearTarget`
+can rewrite it — recursion passes fresh temporaries, so by value is the
+only spelling that binds).
+
+### M2 — Rename in the engine and the dialog
+
+**Pre-RED correction**: the engine-side Rename loop of `decide` had been
+written in M1 (plan §E's "After" column names it there), ahead of its
+failing tests. Per the TDD contract it was deleted before M2's RED —
+from `decide` (the re-ask loop), from `clearTarget` (the `Rename` ->
+`Target::Free` case) — so Rename fell to the default stopped path, and
+was re-derived test-first in this milestone's GREEN. The first RED of
+the four engine tests was the fixture compile error `no viable
+overloaded '='` at `tests/fileops.cpp:1001/1027/1054/1082` (the script
+list could not carry a name); fixed mechanically by typing
+`Answers::script` as `QList<FileOps::Answer>` (the converting
+constructor keeps every earlier `script = {...}` line compiling), and
+the RED was then captured at runtime, verbatim:
+
+```
+FAIL!  : TestFileOps::renameWritesTheTypedName() 'FileOps::copy({source + "/report.pdf"}, target, answers, progress, &error)' returned FALSE. ()
+FAIL!  : TestFileOps::aCancelAfterARenameWritesNothing() Compared values are not the same
+FAIL!  : TestFileOps::theEngineReasksWhenTheNameIsTakenInBetween() 'FileOps::copy({source + "/report.pdf"}, target, answers, progress, &error)' returned FALSE. ()
+FAIL!  : TestFileOps::theEngineFailsAfterThreeReasks() '!error.isEmpty()' returned FALSE. ()
+Totals: 30 passed, 4 failed, 1 skipped, 0 blacklisted, 99ms
+```
+
+```
+FAIL!  : TestDialogs::theOverwriteKeysSitOnItsButtons() 'keepBoth' returned FALSE. (the Keep both button is missing)
+FAIL!  : TestDialogs::aTakenNameIsAskedForAgain() 'nameWasAskedFor' returned FALSE. ()
+FAIL!  : TestDialogs::anInvalidNameIsAskedForAgain() 'nameWasAskedFor' returned FALSE. ()
+Totals: 5 passed, 3 failed, 0 skipped, 0 blacklisted, 726ms
+```
+
+**GREEN**: the Rename loop re-derived in `decide` and `clearTarget` (the
+end state is byte-identical to the code M1 had carried ahead; the RED
+above is the proof of the test-first derivation, and the git delta of
+M2's engine side is therefore empty — the test and dialog side carries
+the diff), the two new buttons and the name loop in
+`GuiDialogs::askOverwrite` / `askForNewName`, and
+`theOverwriteKeysSitOnItsButtons` extended with the two new captions and
+letters (AC-022; it keeps its slot). Verbatim `Totals:` of every binary
+run:
+
+```
+test_fileops:         Totals: 34 passed, 0 failed, 1 skipped, 0 blacklisted, 111ms
+test_dialogs:         Totals: 8 passed, 0 failed, 0 skipped, 0 blacklisted, 474ms
+test_operationrunner: Totals: 11 passed, 0 failed, 0 skipped, 0 blacklisted, 1843ms
+test_panewidget:      Totals: 41 passed, 0 failed, 0 skipped, 0 blacklisted, 4106ms
+```
+
+fileops = before + 10, dialogs = before + 2, the other two unchanged, as
+expected. No assertion was weakened while stabilising the two real-modal
+tests; the drive mechanics alone changed, twice:
+- a synthesized plain letter key does not arrive at a button whose
+  shortcut is the two-sequence "N, Ctrl+N" (it arms the chord and is
+  swallowed, and the next Esc with it — the first attempt hung the modal
+  loop for that reason). The tests now click the Rename… button
+  directly; the letters themselves stay pinned by
+  `theOverwriteKeysSitOnItsButtons`.
+- keys sent to the `QInputDialog` are only answered on Return and Esc
+  (it is a plain `QDialog` there); the typed name goes to its
+  `QLineEdit` child, seeded by `selectAll()` + `keyClicks`, and both
+  callbacks fall back null-safely.
+
+### M3 — the folder question
+
+**RED** (runtime failures: the engine merges silently and never calls
+`askMerge`, and `GuiDialogs::askMerge` is M1's `return Cancel` stub —
+no new API was needed by the tests, so no compile RED). Verbatim:
+
+```
+FAIL!  : TestFileOps::mergeOnCopyIsAskedOnceAndMerges() Compared values are not the same
+FAIL!  : TestFileOps::mergeOnMoveLeavesSkippedFilesBehind() Compared values are not the same
+FAIL!  : TestFileOps::replaceOnCopyRemovesTheDestinationFirst() Compared values are not the same
+FAIL!  : TestFileOps::replaceOnMoveMovesTheFolderInWhole() Compared values are not the same
+FAIL!  : TestFileOps::skipLeavesBothSidesAlone() Compared values are not the same
+FAIL!  : TestFileOps::cancelInTheFolderQuestionStopsTheJob() '!FileOps::copy({source + "/one", source + "/two"}, target, answers, progress, &error)' returned FALSE. ()
+FAIL!  : TestFileOps::deeperFoldersMergeSilently() Compared values are not the same
+FAIL!  : TestFileOps::anAllAnswerReplacesOrSkipsTheFolderWithoutAsking() Compared values are not the same
+Totals: 35 passed, 8 failed, 1 skipped, 0 blacklisted, 121ms
+```
+
+```
+FAIL!  : TestDialogs::theFolderQuestionKeysSitOnItsButtons() Compared values are not the same
+Totals: 8 passed, 1 failed, 0 skipped, 0 blacklisted, 518ms
+```
+
+`aSymlinkAtTheNameIsAskedTheOldWay` passes in RED and in GREEN: it
+guards today's behaviour (a link at the folder's name gets the file
+question) against this milestone's change, exactly as AC-020 words it.
+
+**GREEN**: the folder branches of `copyEntry` / `moveEntry` ask for the
+job's own items (`depth == 0`) through `Engine::decideAboutFolder` —
+OverwriteAll -> Replace, SkipAll -> Skip, then the answer remembered
+under the cleaned destination path, then the question — with Merge
+keeping today's path byte for byte, Replace deleting the destination
+before anything is written (the move falls through to the whole-item
+path, the copy creates the folder fresh), Skip leaving both sides and,
+on a move, the source folder untouched, Cancel an empty error;
+`GuiDialogs::askMerge` is the small modal of plan §D. Verbatim
+`Totals:` of every binary run:
+
+```
+test_fileops:         Totals: 43 passed, 0 failed, 1 skipped, 0 blacklisted, 95ms
+test_dialogs:         Totals: 9 passed, 0 failed, 0 skipped, 0 blacklisted, 576ms
+test_operationrunner: Totals: 11 passed, 0 failed, 0 skipped, 0 blacklisted, 1750ms
+test_panewidget:      Totals: 41 passed, 0 failed, 0 skipped, 0 blacklisted, 4487ms
+```
+
+fileops = before + 19 and dialogs = before + 3 — the plan's final
+figures for both — with the other two binaries unchanged. REFACTOR:
+none needed. Two notes for the reviewer:
+- The plan names `QStringList m_askedMerge` as the memory of answered
+  destinations; the answers themselves need a place, so a parallel
+  `QList<FileOps::Existing> m_mergeAnswers` sits beside it (plan gap
+  filled, not a decision reopened).
+- Three existing tests answer the new folder question with Merge so
+  they keep exercising exactly what they pinned before the question
+  existed: `mergesIntoAFolderOfTheSameName` and
+  `movingIntoAFolderOfTheSameName` (both scenarios each) and the
+  reviewer's `reviewCrossVolumeMoveKeepsWhatWasSkipped` — without the
+  answer the move stopped at the question and that test passed
+  vacuously. Their assertions are unchanged.
+
+### M4 — the GUI-thread hand-off carries a name, and the helpers
+
+**RED** (compile errors — the scripted class cannot yet carry a Rename's
+name in its script, and records no thread for the folder question).
+`cmake --build build`, verbatim:
+
+```
+/Users/chimin/Documents/script/rust-commander-spec-clash-001/tests/operationrunner.cpp:348:22: error: no viable overloaded '='
+/Users/chimin/Documents/script/rust-commander-spec-clash-001/tests/operationrunner.cpp:380:24: error: no member named 'mergeAskedOn' in '(anonymous namespace)::ScriptedDialogs'
+2 errors generated.
+```
+
+**GREEN**: `OperationRunner` widened — `askMergeOnGuiThread` beside
+`askOnGuiThread` (plan §E), both delegating to one
+`askGuiThreadQuestion(merge, path)` hand-off whose queued lambda
+captures the question kind and calls `askOverwrite` or `askMerge`; the
+helper is declared after the five-member group with its own comment
+(OPS-001 merge stays clean); `Bridge::askMerge` forwards; the abandon
+path is untouched. The scripted class of `tests/operationrunner.cpp`
+carries `Answer` items in its script and records `mergeAskedOn`;
+`tests/panewidget.cpp`'s class keeps its M1 shape (`Answer{Cancel}`,
+`askMerge` -> Cancel) with unchanged behaviour. Verbatim `Totals:` of
+every binary run:
+
+```
+test_operationrunner: Totals: 13 passed, 0 failed, 0 skipped, 0 blacklisted, 1872ms
+test_panewidget:      Totals: 41 passed, 0 failed, 0 skipped, 0 blacklisted, 5208ms
+test_fileops:         Totals: 43 passed, 0 failed, 1 skipped, 0 blacklisted, 96ms
+test_dialogs:         Totals: 9 passed, 0 failed, 0 skipped, 0 blacklisted, 565ms
+```
+
+operationrunner = before + 2 and the other three at their final
+figures. The existing `reviewGoesAwayWhileAQuestionIsWaiting` kept
+passing (AC-025's second half): the destructor still yields Cancel in
+under a second.
+
+### AC matrix (final)
+
+Every AC PASS on the branch tip `7f49fed`; the binary and test that
+show it:
+
+| AC | Status | Binary :: test |
+|---|---|---|
+| AC-001 | PASS | `test_fileops` :: `keepBothWritesTheNextFreeName` |
+| AC-002 | PASS | `test_fileops` :: `keepBothPutsAFolderBesideAFileOfTheSameName` |
+| AC-003 | PASS | `test_fileops` :: `keepBothNamesADotfileWhole` |
+| AC-004 | PASS | `test_fileops` :: `aCaseOnlyDifferenceCountsAsTaken` (ran; the QSKIP branch was not taken on this APFS volume) |
+| AC-005 | PASS | `test_fileops` :: `keepBothSkipsNumbersThatAreTaken` |
+| AC-006 | PASS | `test_fileops` :: `replaceAllStillOverwritesAfterItIsChosen` |
+| AC-007 | PASS | `test_fileops` :: `renameWritesTheTypedName` |
+| AC-008 | PASS | `test_dialogs` :: `aTakenNameIsAskedForAgain` |
+| AC-009 | PASS | `test_dialogs` :: `anInvalidNameIsAskedForAgain` |
+| AC-010 | PASS | `test_fileops` :: `aCancelAfterARenameWritesNothing` |
+| AC-011 | PASS | `test_fileops` :: `theEngineReasksWhenTheNameIsTakenInBetween` |
+| AC-012 | PASS | `test_fileops` :: `theEngineFailsAfterThreeReasks` |
+| AC-013 | PASS | `test_fileops` :: `mergeOnCopyIsAskedOnceAndMerges` |
+| AC-014 | PASS | `test_fileops` :: `mergeOnMoveLeavesSkippedFilesBehind` |
+| AC-015 | PASS | `test_fileops` :: `replaceOnCopyRemovesTheDestinationFirst` |
+| AC-016 | PASS | `test_fileops` :: `replaceOnMoveMovesTheFolderInWhole` |
+| AC-017 | PASS | `test_fileops` :: `skipLeavesBothSidesAlone` |
+| AC-018 | PASS | `test_fileops` :: `cancelInTheFolderQuestionStopsTheJob` |
+| AC-019 | PASS | `test_fileops` :: `deeperFoldersMergeSilently` |
+| AC-020 | PASS | `test_fileops` :: `aSymlinkAtTheNameIsAskedTheOldWay` (ran on macOS; the Windows QSKIP branch was not taken) |
+| AC-021 | PASS | `test_fileops` :: `anAllAnswerReplacesOrSkipsTheFolderWithoutAsking` |
+| AC-022 | PASS | `test_dialogs` :: `theOverwriteKeysSitOnItsButtons` (extended: Keep both on `K, Ctrl+K`, Rename… on `N, Ctrl+N`; the four old letters and the default button unchanged) |
+| AC-023 | PASS | `test_dialogs` :: `theFolderQuestionKeysSitOnItsButtons` |
+| AC-024 | PASS | `test_operationrunner` :: `aRenameAnswerCarriesTheNameAcrossTheThread` |
+| AC-025 | PASS | `test_operationrunner` :: `theFolderQuestionIsAskedOnTheGuiThread`; `reviewGoesAwayWhileAQuestionIsWaiting` stays green (destructor < 1 s, worker gets Cancel) |
+| AC-026 | PASS (indirect, §D.4) | the adapted `ChecksumWindow::saveChecksumFile` call site compiles with every build and was reviewed in this run: it reads `answer.choice`, honours only Overwrite and OverwriteAll, and treats every other answer, Keep both included, as "do not save" |
+
+ac_pass_count = 26, ac_fail_count = 0. The pre-existing skip in
+`test_fileops` (`trash` behind `RC_TEST_TRASH=1`) stayed skipped
+through the run; the suite ran it with the flag set and it passed there.
 
 ## §E.3 Run-phase Audit-Ready Signal
 
-_<pending run-phase>_
+```yaml
+run_complete_at: 2026-12-05T11:58:54+01:00
+run_commit_sha: 7f49fed
+run_status: complete
+ac_pass_count: 26
+ac_fail_count: 0
+new_warnings_or_lints_introduced: none
+total_run_phase_files: 12
+m1_to_m4_commit_strategy: one commit per milestone (M1 7331384, M2 9e9aca2, M3 b75c89e, M4 7f49fed)
+```
+
+No lint/format toolchain exists in this repository; the only compiler
+warnings in the build are the two pre-existing ones in
+`tests/mainwindow.cpp` (multi-character constant) and
+`tests/compare.cpp` (deprecated `qWarn`), both outside this SPEC's
+files.
 
 ## §E.4 Sync-phase Audit-Ready Signal
 
