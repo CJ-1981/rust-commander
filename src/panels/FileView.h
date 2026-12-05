@@ -8,8 +8,10 @@
 #include <QList>
 #include <QStringList>
 #include <QTableView>
+#include <QTimer>
 #include <QUrl>
 
+#include <chrono>
 #include <functional>
 
 class FileProxyModel;
@@ -130,6 +132,8 @@ public:
 
     // The row highlighted as the target of a drag hovering over it, or -1.
     int dropRow() const { return m_dropRow; }
+    void setSpringLoadInterval(std::chrono::milliseconds ms);
+    QString dragActionLabel() const { return m_dragActionLabel; }
 
     // Whether a drop of `mime` onto `targetFolder` would do something.
     static bool dropIsPossible(const QMimeData &mime, const QString &targetFolder);
@@ -165,6 +169,7 @@ signals:
     // Files were dropped onto `targetFolder`. `ask` is set when they come from
     // this app and no modifier chose between copying and moving.
     void dropped(const QList<QUrl> &urls, const QString &targetFolder, Qt::DropAction action, bool ask);
+    void springLoadRequested(const QString &path);
     // A drag of the selected items is starting; it ends when the drag ends.
     void dragStarted();
     // The user worked in this view.
@@ -335,4 +340,7 @@ private:
     QBasicTimer m_scrollTimer;  // scrolls while a rubber band touches an edge
     int m_dropRow = -1;         // proxy row highlighted as drop target
     int m_dropColumn = 0;       // the column of that row; a tile over the grid
+    QTimer m_springTimer;
+    std::chrono::milliseconds m_springInterval{700};
+    QString m_dragActionLabel;
 };
