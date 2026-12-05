@@ -41,7 +41,6 @@ work sits in the main checkout.
 | SPEC-CLIPHIST-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `CLIPHIST-001`. Plan committed (`2f03902`), self-reviewed only A draft at the top of Tier M, not audit-ready. It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
 | SPEC-FLAT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `FLAT-001`. Plan committed (`4b99bec`), self-reviewed only Tier L, not the M of its brief. It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
 | SPEC-PALETTE-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PALETTE-001`. Plan committed (`2e3bac5`), self-reviewed only: it waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
-| SPEC-TABS-001 | run | 2026-12-05 | WT-tab-menus | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-tabs-001`, cut from `main` at `a8dfc2c` by the owner's request while SPEC-THUMB-001 (which edits `addTab`, `closeTab` and `showFolder` too) is still being run. Planned as Tier M (the owner's choice), plan audit PASS at 1.0 on iteration 3. Its row was closed by mistake in `f65e0a2`, which also set the SPEC's status to implemented: nothing of this SPEC is on `main`, the work is uncommitted in the worktree. Restored here, status back to the run's |
 - `SPEC-THUMB-001`'s run is complete and not merged: the work sits on
   the local branch `WT-thumb-images` (worktree `rust-commander-spec-thumb-001`,
   nothing pushed), status `in-progress`. It changes `FileView.{h,cpp}`,
@@ -86,7 +85,7 @@ comments, iCloud sync of connections, the license).
 | Ferry section | Have | In a pending SPEC | Gap |
 |---|---|---|---|
 | Window and panels | Two panes, command line, function-key row, divider that snaps, swap, clickable path, restored layout | — | Sidebar, stacked or single-panel layout, layout presets, hide or customize tool bars, status line (counts, selection size, free space), recent folders, drop onto a path button |
-| Tabs | Remembered, renamed, dragged into order | — | Lock tab, keep tab open, drop files on a tab, drag a tab to the other pane, close others, reopen a closed tab |
+| Tabs | Remembered, renamed, dragged into order; locked to a folder, kept open, a tab menu, close others, reopen a closed tab, files dropped on a tab, a drag held over a tab, a tab dragged to the other pane (`SPEC-TABS-001`) | — | (none open; a lock icon that can be clicked and a drag image for a tab were named in review) |
 | Getting around | Back, forward, up with the same selection; typed path with completion; auto-refresh | — | Single-click open, move to the nearest existing folder when one disappears, cloud badges, Download Now and Free Up Space |
 | Views and sorting | Four columns, sort by column, live filter, folder sizes, nine colour schemes, text size | Tile view with thumbnails, tile zoom | Date created, kind, extension, tags and other columns; choose and reorder columns; in-list tree; column view; pin to top; flat view; find big files; natural sort and folders-first as settings; empty-folder message; fonts; custom theme |
 | Previews | Text viewer | Image viewer with fit and zoom, more image formats | Quick Look, a preview in the other pane, a preview pane, hover preview, folder preview, hex viewer, slideshow |
@@ -231,16 +230,17 @@ back on Undo; Undo of a copy moves the copied files to the Trash.
 - **Depends on:** stage A (`SPEC-UI-001` and `SPEC-THUMB-001` both change
   `PaneWidget`).
 
-Planned on 2026-12-05 as `SPEC-TABS-001` (Tier M, the owner's choice at
-the plan review: eighteen files is over the Tier L line by count, about
-450 lines is under it). Plan audit passed on iteration 3 (1.0). **Not
-run: it waits for three SPECs to reach `main`** — `SPEC-WORK-001`
-(committed on `WT-work-spaces`, not merged), `SPEC-SESS-001` (a draft
-there, which sets how tab names are stored) and `SPEC-THUMB-001`
-(running; it rewrites the drop code in `FileView`). The plan adds what
-the brief did not spell out: a context menu on the tab, and a drag of a
-tab into the other pane that is probed first because it rests on Qt
-behaviour nobody has tried (`SPEC-TABS-001/plan.md` §J-1).
+Done. Planned on 2026-12-05 as `SPEC-TABS-001` (Tier M, the owner's
+choice; plan audit PASS at 1.0 on iteration 3), run on `WT-tab-menus`
+and **merged to `main` at `efb7a99`** the same day: plan audit 1.0,
+run review, sync audit PASS (94/100), the owner's hand check on macOS.
+It ran before `SPEC-THUMB-001` was merged, so THUMB takes the small
+rebase (`addTab`, `closeTab`, `showFolder`, `FileView`'s drag code).
+The plan added what the brief did not spell out: a context menu on the
+tab, and a drag of a tab into the other pane, probed first because it
+rested on Qt behaviour nobody had tried (`SPEC-TABS-001/progress.md`).
+When `main` is next released, move this line to the gap table's "Have"
+column — already done for the Tabs row.
 
 #### COLS-001 — Column chooser (M)
 
@@ -471,3 +471,4 @@ column.
 - `SESS-001` (tab names survive a restart) was not in the roadmap; it is
   planned and merged as `SPEC-SESS-001` on `WT-work-spaces`, status
   `implemented`, sync phase pending.
+

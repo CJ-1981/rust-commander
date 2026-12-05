@@ -1,8 +1,8 @@
 ---
 id: SPEC-TABS-001
 title: "Tab lock, keep open, drops and drags on tabs"
-version: "0.2.0"
-status: planned
+version: "1.0.0"
+status: implemented
 created: 2026-12-05
 updated: 2026-12-05
 author: CJ-1981
@@ -22,6 +22,7 @@ tags: "tabs, panes, drag-drop, settings, ui"
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase) |
 | 2026-12-05 | MoAI (orchestrator) | 0.2.0: the owner approved the plan at the plan review — Tier M kept, a lock pins to one folder (§B of the plan), all seven requirements with the probe first; `acceptance.md` (sixteen criteria, the Tier M ceiling, over 21 tests) and `spec-compact.md` written; Tier M is the owner's decision (the list is 18 files, 19 with `README.md`, over the table's 15-file line; about 450 lines); plan audit 1: FAIL at 0.94 on three defects, see `progress.md` |
+| 2026-12-05 | MoAI (orchestrator) | 1.0.0: implemented on `WT-tab-menus`, merged to `main` (`efb7a99`); all 16 criteria pass (66 / 55 / 19 on the merged tree), sync audit PASS (94/100), the owner's hand check on macOS |
 
 ## §A Overview
 
