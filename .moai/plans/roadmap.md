@@ -412,8 +412,8 @@ from the proposal, so later sessions do not plan the same work twice. When
 it is committed, move its line from the roadmap to the gap table's "Have"
 column.
 
-- `WORK-001` is planned and run as `SPEC-WORK-001` (workspaces; commits
-  `29e0572`, `127ae9a` on `WT-work-spaces`, not merged). Its plan left
+- `WORK-001` is planned, run and merged as `SPEC-WORK-001` (workspaces;
+  `WT-work-spaces`, merged into `main` on 2026-12-05). Its plan left
   "tab names do not survive a restart" out, as a candidate for TABS-001.
   The owner asked for it after trying the workspaces; it is planned and
   run as `SPEC-SESS-001`, a follow-up on the same branch (`17b8d31`).

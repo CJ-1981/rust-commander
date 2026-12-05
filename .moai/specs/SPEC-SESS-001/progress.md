@@ -166,3 +166,19 @@
   opened for them.
 - **Branch:** `WT-work-spaces`, three commits in all (`29e0572`,
   `127ae9a`, `17b8d31`), not pushed, not on `main`.
+
+## Sync-phase record
+
+- **2026-12-05, on the owner's word ("sync and merge").** `main` was
+  merged into `WT-work-spaces` first (`fd8de03`): PATH-001, VIEW-001,
+  OPS-001 and CLASH-001 had landed there. The two test programs
+  conflicted where both sides append their tests; both sides are kept.
+  After the merge: `test_mainwindow` `Totals: 51 passed, 0 failed`,
+  `test_panewidget` `Totals: 48 passed, 0 failed`, `ctest` `100% tests
+  passed, 0 tests failed out of 17`.
+- **Docs:** README.md (a Workspaces bullet beside Favorites; the
+  "remembered between starts" sentence names tab names and workspaces)
+  and `.moai/project/structure.md` (the `tabNames` and
+  `workspaces/items` rows of the persistence table). No doc-claim
+  audit was run for these rows; they were written from the code.
+- **Status:** completed.
