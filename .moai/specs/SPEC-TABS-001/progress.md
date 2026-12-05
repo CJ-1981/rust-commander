@@ -6,10 +6,14 @@
   `.moai/plans/roadmap.md` with neither a SPEC folder nor an "In
   progress" row (stage A merged or in run; every stage B item taken;
   WORK-001 committed). The row was added and committed first (`cce646d`).
-- **Tier:** M. The roadmap's own sizing, the owner's decision at the
-  plan review, and the table of `spec-workflow.md`: M is 5 to 15 files
-  and 300 to 1000 lines. `plan.md` §L lists fourteen files; about 450
-  source lines and 500 test lines are planned.
+- **Tier:** M — the roadmap's own sizing and the owner's decision at
+  the plan review. **The file count is over the Tier L line** (the table
+  of `spec-workflow.md`: L is more than 15 files): `plan.md` §L lists
+  sixteen files, seventeen with `README.md`. The line count is not
+  (about 450 source lines against L's 1000). Two drafts of these
+  documents said "fourteen files" and then "Tier M by the rule"; both
+  counted a `{h,cpp}` pair as one file. Plan audit 1 (D1) counted them
+  apart; the owner keeps M as a recorded choice, and is told so.
 - **Route:** A (main-direct, late-branch). Nothing created at plan time.
 - **Mode:** tdd (RED -> GREEN -> REFACTOR, requirement by requirement).
 - **Interview:** skipped. Clarity 8/10 — the brief names the behaviours
@@ -76,4 +80,40 @@
   is **0.80**; (3) a Tier M SPEC carries **at most 16 acceptance
   criteria** — the draft had one per test, 23; they were grouped into
   sixteen over the same 21 tests, and no test was dropped.
-- **Plan audit:** not run yet at the time of this line.
+- **Plan audit, iteration 1** (`.moai/reports/plan-audit/`\
+  `SPEC-TABS-001-review-1.md`, at HEAD `8185475`): **FAIL**, 0.94
+  against the 0.80 a Tier M SPEC needs. The score clears the threshold;
+  three findings carry the verdict. Run by a `general-purpose` agent
+  from the `plan-auditor` definition (that agent type is not available
+  in this session), so it is independent of the author but not the
+  catalog's own auditor.
+  - **D1 (major) — the file count.** Applied: plan, progress, `spec.md`
+    HISTORY say sixteen files and that the count is over the L line.
+  - **D2 (major) — the baseline "cannot be reproduced".** **Rebutted,
+    not applied.** The auditor counted test functions and found
+    `test_fileview` at 16; QtTest's `Totals` also counts
+    `initTestCase()` and `cleanupTestCase()`, which the binary prints as
+    PASS lines (checked after the audit: 16 + 2 = 18, 42 + 2 = 44,
+    40 + 2 = 42). The figures are the measured ones.
+  - **D3 (major) — `spec.md` §F had no `### Out of Scope — <topic>`
+    headings.** Applied: four sub-headings.
+  - **Minor, applied:** the Tabs gap row has six items, not five
+    (`acceptance.md` §D.6); `Theme.cpp` is `:142-149` and
+    `#paneMark[active]` is `:148`; Qt 6.5 is the minimum at
+    `CMakeLists.txt:17` and 6.10.3 the tested version at
+    `README.md:217`; the mainwindow `Fixture` is at `:92`; the hover
+    tests use an interval of a few milliseconds (plan §J-8 said 0);
+    SESS-001's key is `panes/<n>/tabNames` and it has no folder on
+    `main` (D9), recorded in `plan.md` §E.
+  - **Held under the audit:** every citation of `research.md`, §B and
+    §G; the 7 / 16 / 21 counts and the traceability; the roadmap brief
+    fully covered. The audit found `FileView` ignores a drag without
+    urls (`dropIsPossible` `:245-248`, `event->ignore()` `:907-911`), so
+    hazard J-5 is closed as verified, and that `setTabStates` adds to
+    the bar directly, so the `insertTab` rework of §G.2 is required.
+  - Applied on 2026-12-05 by the orchestrator and not re-audited yet.
+  - **Commit note.** The findings went in over three commits because a
+    script stopped twice on a mismatched line: `64656ce` carries only
+    `spec.md` (D1 in HISTORY, D3), `6bb686e` only `plan.md` and
+    `research.md` (D1, D5-D8, D9), and the third
+    `acceptance.md` and this file (D2's rebut, D4).

@@ -389,7 +389,10 @@ M1-M3 are the first half of §D and are valuable without M4-M6.
 5. **`FileView` under a tab drag.** The tab drag carries no urls. If the
    file list accepts a drag it cannot read, the drop never reaches the
    pane. `dropIsPossible` wants local urls (`FileView.cpp:243-254`), so
-   it should ignore; M0 checks with one synthetic drag.
+   it should ignore. **Verified in plan audit 1:** `dropIsPossible`
+   returns false without urls (`FileView.cpp:245-248`) and the view
+   calls `event->ignore()` (`:907-911`), so the drop reaches the pane.
+   Closed; M0 still sends one synthetic drag as a guard.
 6. **`tabAt` and the side buttons.** A press on the "×" is also inside
    the tab (`tabAt` covers the whole tab). The close and pin buttons take
    the press first as child widgets, which is what the "×" relies on

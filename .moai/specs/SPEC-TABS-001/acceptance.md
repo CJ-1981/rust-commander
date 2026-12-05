@@ -16,7 +16,9 @@ on the offscreen platform:
 Before-counts, measured at `main` `cce646d` on 2026-12-05:
 `test_panewidget` `Totals: 44 passed, 0 failed`, `test_mainwindow`
 `42 passed, 0 failed`, `test_fileview` `18 passed, 0 failed`, the suite
-`17/17`. The run re-measures them before the first edit (WORK-001,
+`17/17`. QtTest's `Totals` counts `initTestCase()` and
+`cleanupTestCase()`: 42 + 2, 40 + 2 and 16 + 2 test functions. The run
+re-measures them before the first edit (WORK-001,
 SESS-001 and THUMB-001 add tests first, `plan.md` §0) and every total
 below is judged as **before + N new**:
 
@@ -133,4 +135,4 @@ one requirement or more; no criterion is unbacked.
       on a tab, the drag to the other pane, `Ctrl+Shift+W`.
 - [ ] The roadmap's "In progress" row is closed when the SPEC is
       committed, and the "Have" column of the gap table's Tabs row gains
-      the five items.
+      the six items of that row (`roadmap.md`, Tabs).
