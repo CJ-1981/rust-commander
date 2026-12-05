@@ -4,6 +4,7 @@
 #include "FileProxyModel.h"
 #include "FileView.h"
 #include "PathBar.h"
+#include "TabBar.h"
 #include "app/Dialogs.h"
 #include "app/Icons.h"
 #include "app/Settings.h"
@@ -13,10 +14,13 @@
 #include "ops/Shell.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QCursor>
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QEvent>
 #include <QFileInfo>
 #include <QFileSystemModel>
@@ -28,6 +32,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMimeData>
 #include <QPainter>
 #include <QSortFilterProxyModel>
 #include <QStyle>
@@ -164,10 +169,49 @@ bool isPackage(const QString &path)
     return info.isDir() && info.isBundle();
 }
 
+// The widget a tab drag's mime names: the side button of the dragged tab. The
+// bytes are only trusted once the pointer is known to be one of this
+// application's widgets, so that a foreign drag carrying the format cannot
+// make the pane follow a pointer of its own making.
+QWidget *widgetNamedByMime(const QMimeData &mime)
+{
+    bool ok = false;
+    const quintptr named = mime.data(QString::fromLatin1(tabDragFormat)).toULongLong(&ok);
+    if (!ok) {
+        return nullptr;
+    }
+    auto *button = reinterpret_cast<QWidget *>(named);
+    for (QWidget *widget : QApplication::allWidgets()) {
+        if (widget == button) {
+            return button;
+        }
+    }
+    return nullptr;
+}
+
+// The pane a tab drag came from: the drag's source is the bar of the pane it
+// belongs to, and the pane is the bar's parent — a pane is never found
+// through a pointer to the pane next door. A drop delivered by hand (a
+// test's event) has no source; its mime names the dragged tab's side button,
+// and the button's parents walk back to the bar and the pane. Null when
+// neither names another pane's bar.
+PaneWidget *draggedFrom(const QDropEvent &event)
+{
+    if (auto *bar = qobject_cast<TabBar *>(event.source())) {
+        return qobject_cast<PaneWidget *>(bar->parentWidget());
+    }
+    if (QWidget *button = widgetNamedByMime(*event.mimeData())) {
+        if (auto *bar = qobject_cast<TabBar *>(button->parentWidget())) {
+            return qobject_cast<PaneWidget *>(bar->parentWidget());
+        }
+    }
+    return nullptr;
+}
+
 }  // namespace
 
 PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *parent,
-                       QMenu *themeMenu)
+                       QMenu *themeMenu, TabBar *tabs)
     : QWidget(parent)
     , m_dialogs(dialogs)
     , m_runner(runner)
@@ -180,6 +224,7 @@ PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *paren
     , m_themeMenu(themeMenu)
 {
     m_proxy->setSourceModel(m_model);
+    m_tabs = tabs;
     buildUi();
 
     // What other programs do to the folder shows up by itself.
@@ -239,10 +284,12 @@ void PaneWidget::buildUi()
     layout->addWidget(m_mark);
 
     // The tabs
+    if (!m_tabs) {
+        m_tabs = new TabBar;
+    }
     auto *tabRow = new QHBoxLayout;
     tabRow->setContentsMargins(0, 0, 0, 0);
     tabRow->setSpacing(0);
-    m_tabs = new QTabBar;
     m_tabs->setTabsClosable(false);
     m_tabs->setMovable(true);
     m_tabs->setExpanding(false);
@@ -251,6 +298,9 @@ void PaneWidget::buildUi()
     m_tabs->setDocumentMode(true);
     m_tabs->setFocusPolicy(Qt::ClickFocus);
     tabRow->addWidget(m_tabs, 1);
+    // A drop site for one thing only: a tab dragged in from the pane next
+    // door. The file list and the bar take their own drops.
+    setAcceptDrops(true);
     auto *add = new QToolButton;
     add->setObjectName("newTabButton");
     Icons::setIcon(add, "plus");
@@ -349,6 +399,11 @@ void PaneWidget::buildUi()
         emit stateChanged();
     });
     connect(m_tabs, &QTabBar::tabCloseRequested, this, &PaneWidget::closeTab);
+    connect(m_tabs, &TabBar::tabContextMenuRequested, this, &PaneWidget::showTabMenu);
+    connect(m_tabs, &TabBar::filesDropped, this, &PaneWidget::droppedOnTab);
+    // A drag held over a tab long enough switches to it; the active pane is
+    // not touched.
+    connect(m_tabs, &TabBar::hoverSwitch, m_tabs, &QTabBar::setCurrentIndex);
     connect(m_tabs, &QTabBar::tabBarDoubleClicked, this, &PaneWidget::renameTab);
     connect(m_tabs, &QTabBar::tabMoved, this, [this](int from, int to) {
         m_tabList.move(from, to);
@@ -440,6 +495,27 @@ QVector<PaneWidget::TabState> PaneWidget::tabStates() const
         states.append(TabState {entry.path, entry.title});
     }
     return states;
+}
+
+QVector<PaneWidget::TabFlags> PaneWidget::tabFlags() const
+{
+    QVector<TabFlags> flags;
+    flags.reserve(m_tabList.size());
+    for (const Tab &entry : m_tabList) {
+        flags.append(TabFlags {entry.locked, entry.kept});
+    }
+    return flags;
+}
+
+// Index for index; what is past the tabs' end is ignored, and a tab without
+// an entry stays as it is.
+void PaneWidget::setTabFlags(const QVector<TabFlags> &flags)
+{
+    const int count = qMin(flags.size(), m_tabList.size());
+    for (int index = 0; index < count; ++index) {
+        setTabLocked(index, flags.at(index).locked);
+        setTabKept(index, flags.at(index).kept);
+    }
 }
 
 bool PaneWidget::canGoBack() const
@@ -664,7 +740,11 @@ QString PaneWidget::tabTitle(int index) const
     return name.isEmpty() ? Shell::volumeName(entry.path) : name;
 }
 
-void PaneWidget::addTab(const QString &path)
+// @MX:NOTE: [SPEC-TABS-001] one road to a new bar entry: addTab and the reopen of a closed tab go
+// through insertTab, and setTabStates' rebuild uses the same createTab core, so every tab made
+// anywhere carries the close button and, where the tab is locked or kept, the lock and the pin.
+void PaneWidget::insertTab(int index, const QString &path, const QString &title,
+                           const QString &select)
 {
     rememberSelection();
     Tab created;
@@ -678,20 +758,38 @@ void PaneWidget::addTab(const QString &path)
         m_selectNext = created.path;
         created.path = QDir::cleanPath(info.absolutePath());
     }
+    created.title = title;
     created.history = {created.path};
     created.position = 0;
-    m_tabList.append(created);
 
     const QSignalBlocker block(m_tabs);
-    const int index = m_tabs->addTab(tabTitle(m_tabList.size() - 1));
-    m_tabs->setTabToolTip(index, created.path);
-    m_tabs->setTabButton(index, QTabBar::RightSide, closeButton());
-    m_tabs->setCurrentIndex(index);
+    createTab(qBound(0, index, m_tabList.size()), created);
+    m_tabs->setCurrentIndex(qBound(0, index, m_tabList.size() - 1));
+    // The file to select survives the blocked currentChanged.
+    if (!select.isEmpty()) {
+        m_selectNext = select;
+    }
     // currentChanged was blocked on purpose: the tab is loaded here, once.
     m_lastCursorRow = -1;
     m_reloading = false;
     loadTab();
     emit stateChanged();
+}
+
+void PaneWidget::addTab(const QString &path)
+{
+    insertTab(m_tabList.size(), path);
+}
+
+void PaneWidget::createTab(int index, const Tab &created)
+{
+    m_tabList.insert(index, created);
+    const int at = m_tabs->insertTab(index, tabTitle(index));
+    m_tabs->setTabToolTip(at, created.path);
+    m_tabs->setTabButton(at, QTabBar::RightSide, created.kept ? pinButton() : closeButton());
+    if (created.locked) {
+        m_tabs->setTabButton(at, QTabBar::LeftSide, lockButton());
+    }
 }
 
 // The "×" of a tab. It finds its own tab when clicked, so that moving tabs
@@ -716,11 +814,115 @@ QToolButton *PaneWidget::closeButton()
     return close;
 }
 
+// The lock of a locked tab, on the tab's left side. The menu unticks it;
+// the button only shows the state.
+QToolButton *PaneWidget::lockButton()
+{
+    auto *lock = new QToolButton(m_tabs);
+    lock->setObjectName("tabLock");
+    lock->setAutoRaise(true);
+    lock->setFixedSize(16, 16);
+    lock->setFocusPolicy(Qt::NoFocus);
+    lock->setToolTip(tr("Locked to this folder"));
+    Icons::setIcon(lock, "lock");
+    return lock;
+}
+
+// The pin of a kept tab, where the "×" stands. Clicking it unticks keep
+// open; like the "×", it finds its own tab when clicked.
+QToolButton *PaneWidget::pinButton()
+{
+    auto *pin = new QToolButton(m_tabs);
+    pin->setObjectName("tabPin");
+    pin->setAutoRaise(true);
+    pin->setFixedSize(16, 16);
+    pin->setFocusPolicy(Qt::NoFocus);
+    pin->setToolTip(tr("Kept open: click to allow closing"));
+    Icons::setIcon(pin, "pin");
+    connect(pin, &QToolButton::clicked, this, [this, pin] {
+        for (int index = 0; index < m_tabs->count(); ++index) {
+            if (m_tabs->tabButton(index, QTabBar::RightSide) == pin) {
+                setTabKept(index, false);
+                return;
+            }
+        }
+    });
+    return pin;
+}
+
+// Locks a tab to the folder it shows, or unlocks it. Locking cuts the
+// history down to that one folder, so Back and Forward have nothing to
+// offer; unlocking keeps the tab where it is and records again from there.
+void PaneWidget::setTabLocked(int index, bool locked)
+{
+    if (index < 0 || index >= m_tabList.size()) {
+        return;
+    }
+    Tab &entry = m_tabList[index];
+    if (entry.locked == locked) {
+        return;
+    }
+    entry.locked = locked;
+    if (locked) {
+        // The lock is to the folder shown: one history entry, no way back or
+        // forward, until the tab is unlocked.
+        entry.history = {entry.path};
+        entry.position = 0;
+    }
+    // The bar keeps the widget it replaces alive; this one is done with.
+    QWidget *old = m_tabs->tabButton(index, QTabBar::LeftSide);
+    m_tabs->setTabButton(index, QTabBar::LeftSide, locked ? lockButton() : nullptr);
+    if (old) {
+        old->deleteLater();
+    }
+    emit stateChanged();
+}
+
+// Keeps a tab open: the pin takes the "×"'s place on the right side, and
+// closeTab refuses the tab until the pin is clicked or the menu unticks it.
+void PaneWidget::setTabKept(int index, bool kept)
+{
+    if (index < 0 || index >= m_tabList.size()) {
+        return;
+    }
+    Tab &entry = m_tabList[index];
+    if (entry.kept == kept) {
+        return;
+    }
+    entry.kept = kept;
+    QWidget *old = m_tabs->tabButton(index, QTabBar::RightSide);
+    m_tabs->setTabButton(index, QTabBar::RightSide, kept ? pinButton() : closeButton());
+    if (old) {
+        old->deleteLater();
+    }
+    emit stateChanged();
+}
+
+bool PaneWidget::isTabLocked(int index) const
+{
+    return index >= 0 && index < m_tabList.size() && m_tabList.at(index).locked;
+}
+
+bool PaneWidget::isTabKept(int index) const
+{
+    return index >= 0 && index < m_tabList.size() && m_tabList.at(index).kept;
+}
+
 void PaneWidget::closeTab(int index)
 {
     // The last tab stays: a pane always shows a folder.
     if (index < 0 || index >= m_tabList.size() || m_tabList.size() < 2) {
         return;
+    }
+    // A kept tab is not closed, silently: the pin on the tab says why.
+    if (m_tabList.at(index).kept) {
+        return;
+    }
+    // Remembered for "Reopen closed tab", newest last, ten deep.
+    const Tab &gone = m_tabList.at(index);
+    m_closed.append({gone.path, gone.title, gone.locked, gone.kept});
+    while (m_closed.size() > 10) {
+        m_closed.removeFirst();
     }
     const bool current = index == m_tabs->currentIndex();
     m_tabList.removeAt(index);
@@ -763,16 +965,14 @@ void PaneWidget::setTabStates(const QVector<TabState> &tabs)
         created.position = 0;
         replaced.append(created);
     }
-    m_tabList = replaced;
 
     const QSignalBlocker block(m_tabs);
     while (m_tabs->count() > 0) {
         m_tabs->removeTab(m_tabs->count() - 1);
     }
+    m_tabList.clear();
     for (int index = 0; index < replaced.size(); ++index) {
-        m_tabs->addTab(tabTitle(index));
-        m_tabs->setTabToolTip(index, replaced.at(index).path);
-        m_tabs->setTabButton(index, QTabBar::RightSide, closeButton());
+        createTab(index, replaced.at(index));
     }
     // The first stored tab is current after an apply, not the last.
     m_tabs->setCurrentIndex(0);
@@ -811,6 +1011,184 @@ void PaneWidget::setTabTitle(int index, const QString &title)
     emit stateChanged();
 }
 
+// From the top down, so an index stays an index while the tabs before it
+// close; a kept tab refuses itself, and the current one is not asked.
+void PaneWidget::closeOtherTabs()
+{
+    const int current = m_tabs->currentIndex();
+    for (int index = m_tabList.size() - 1; index >= 0; --index) {
+        if (index != current) {
+            closeTab(index);
+        }
+    }
+}
+
+bool PaneWidget::canReopenClosedTab() const
+{
+    return !m_closed.isEmpty();
+}
+
+// The last tab closed in this pane comes back right after the current one,
+// with its folder, name and ticks, and becomes current. The folder is not
+// tested for existence — a restart opens what was open the same way.
+void PaneWidget::reopenClosedTab()
+{
+    if (m_closed.isEmpty()) {
+        return;
+    }
+    const ClosedTab back = m_closed.takeLast();
+    const int index = qBound(0, m_tabs->currentIndex() + 1, m_tabList.size());
+    insertTab(index, back.path, back.title);
+    setTabLocked(index, back.locked);
+    setTabKept(index, back.kept);
+}
+
+// For a drop of one of this pane's tabs on the pane next door.
+// @MX:NOTE: [SPEC-TABS-001] the tab is found here by its close or pin button, not by the index the
+// drag started with: the bar's own move shifts tabs while the pointer is still inside, and the
+// button names the tab wherever it stands now
+std::optional<PaneWidget::HandedTab> PaneWidget::handOverTab(QWidget *button, Qt::DropAction action)
+{
+    int index = -1;
+    for (int i = 0; i < m_tabList.size(); ++i) {
+        if (m_tabs->tabButton(i, QTabBar::RightSide) == button
+            || m_tabs->tabButton(i, QTabBar::LeftSide) == button) {
+            index = i;
+            break;
+        }
+    }
+    if (index < 0) {
+        return std::nullopt;
+    }
+    const bool move = action == Qt::MoveAction;
+    // The last tab stays: a pane always shows a folder. A copy is welcome.
+    if (move && m_tabList.size() < 2) {
+        return std::nullopt;
+    }
+    const Tab &entry = m_tabList.at(index);
+    HandedTab handed;
+    handed.path = entry.path;
+    handed.title = entry.title;
+    handed.locked = entry.locked;
+    handed.kept = entry.kept;
+    if (move) {
+        handed.history = entry.history;
+        handed.position = entry.position;
+        const bool current = index == m_tabs->currentIndex();
+        m_tabList.removeAt(index);
+        {
+            const QSignalBlocker block(m_tabs);
+            m_tabs->removeTab(index);
+        }
+        if (current) {
+            m_selectNext.clear();
+            m_lastCursorRow = -1;
+            m_reloading = false;
+            loadTab();
+        }
+        emit stateChanged();
+    } else {
+        // A copy starts fresh: its history is the folder alone.
+        handed.history = {entry.path};
+        handed.position = 0;
+    }
+    return handed;
+}
+
+// A tab handed over by the pane next door comes in here, at `index`, current,
+// with the folder, name, history and ticks it carried.
+void PaneWidget::receiveTab(int index, const HandedTab &handed)
+{
+    insertTab(index, handed.path, handed.title);
+    const int at = m_tabs->currentIndex();
+    if (at < 0 || at >= m_tabList.size()) {
+        return;
+    }
+    if (handed.locked != m_tabList.at(at).locked) {
+        setTabLocked(at, handed.locked);
+    }
+    if (handed.kept != m_tabList.at(at).kept) {
+        setTabKept(at, handed.kept);
+    }
+    // insertTab gives the tab a fresh history; a moved tab keeps its own,
+    // and a locked one carries the one folder anyway.
+    m_tabList[at].history = handed.history;
+    m_tabList[at].position = handed.position;
+}
+
+// The pane is a drop site for one thing only: a tab dragged in from the pane
+// next door. Everything else is refused, and nothing changes.
+void PaneWidget::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (!event->mimeData()->hasFormat(QString::fromLatin1(tabDragFormat)) || !draggedFrom(*event)
+        || draggedFrom(*event) == this) {
+        event->ignore();
+        return;
+    }
+    event->acceptProposedAction();
+}
+
+void PaneWidget::dropEvent(QDropEvent *event)
+{
+    QWidget *button = widgetNamedByMime(*event->mimeData());
+    PaneWidget *from = draggedFrom(*event);
+    if (!button || !from || from == this) {
+        event->ignore();
+        return;
+    }
+    const auto handed = from->handOverTab(button, event->dropAction());
+    if (!handed) {
+        event->ignore();
+        return;
+    }
+    // At the tab under the pointer when the drop lands on the bar, else at
+    // the end; the tab becomes current there.
+    const QPoint at = m_tabs->mapFromGlobal(mapToGlobal(event->position().toPoint()));
+    const int index = m_tabs->tabAt(at);
+    receiveTab(index < 0 ? m_tabList.size() : index, *handed);
+    event->acceptProposedAction();
+}
+
+// The tab's menu, built on request. The menu lives until it is closed; it
+// is popped up, not exec'd, so it does not hold a nested event loop open.
+// A right-click beside the tabs opens nothing.
+void PaneWidget::showTabMenu(int index, const QPoint &globalPos)
+{
+    if (index < 0) {
+        return;
+    }
+    auto *menu = new QMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    fillTabMenu(menu, index);
+    menu->popup(globalPos);
+}
+
+void PaneWidget::fillTabMenu(QMenu *menu, int index)
+{
+    const bool oneTab = m_tabList.size() < 2;
+    menu->addAction(tr("New tab"), this, [this] { addTab(); });
+    menu->addAction(tr("Rename…"), this, [this, index] { renameTab(index); });
+    QAction *lock = menu->addAction(tr("Lock tab"), this, [this, index] {
+        setTabLocked(index, !isTabLocked(index));
+    });
+    lock->setCheckable(true);
+    lock->setChecked(isTabLocked(index));
+    QAction *keep = menu->addAction(tr("Keep tab open"), this, [this, index] {
+        setTabKept(index, !isTabKept(index));
+    });
+    keep->setCheckable(true);
+    keep->setChecked(isTabKept(index));
+    QAction *reopen = menu->addAction(tr("Reopen closed tab"), this, &PaneWidget::reopenClosedTab);
+    reopen->setEnabled(canReopenClosedTab());
+    menu->addSeparator();
+    QAction *close = menu->addAction(tr("Close tab"), this, [this, index] { closeTab(index); });
+    // The last tab stays, so the closing commands have nothing to do.
+    close->setEnabled(!oneTab);
+    QAction *closeOthers =
+            menu->addAction(tr("Close other tabs"), this, &PaneWidget::closeOtherTabs);
+    closeOthers->setEnabled(!oneTab);
+}
+
 void PaneWidget::navigateTo(const QString &path)
 {
     QFileInfo info(path);
@@ -839,6 +1217,16 @@ void PaneWidget::showFolder(const QString &folder)
     // until it is marked again. The cursor comes back just the same.
     rememberSelection(false);
     Tab &current = tab();
+    // A tab locked to its folder does not go anywhere: the folder asked for
+    // opens in a new, plain tab right after it, which becomes current.
+    // @MX:NOTE: [SPEC-TABS-001] the locked tab never leaves its folder; the asked-for one opens beside it
+    // @MX:REASON: locking cut the tab's history to the one folder shown (setTabLocked), so Back and Forward
+    // cannot leave it either; the file to select is handed to insertTab, because the currentChanged
+    // lambda would clear m_selectNext.
+    if (current.locked && current.path != folder) {
+        insertTab(m_tabs->currentIndex() + 1, folder, QString(), m_selectNext);
+        return;
+    }
     // The same folder again only reloads it.
     if (current.position < 0 || current.history.at(current.position) != folder) {
         // There is no way forward from here any more.
@@ -1469,6 +1857,12 @@ void PaneWidget::dropped(const QList<QUrl> &urls, const QString &targetFolder,
     if (paths.isEmpty()) {
         return;
     }
+    startTransfer(paths, targetFolder, action, ask);
+}
+
+void PaneWidget::startTransfer(const QStringList &paths, const QString &targetFolder,
+                               Qt::DropAction action, bool ask)
+{
     // Not right away: the drag is still being wound down, and it doesn't
     // take kindly to a menu opening under it.
     const QPoint at = QCursor::pos();
@@ -1495,6 +1889,31 @@ void PaneWidget::dropped(const QList<QUrl> &urls, const QString &targetFolder,
                 }
             },
             Qt::QueuedConnection);
+}
+
+// Files were dropped on the tab at `index`: they go into the folder the tab
+// shows, by the rule of a drop on the file list. The drop switches nothing —
+// the tab stays where it is, and no pane becomes active.
+void PaneWidget::droppedOnTab(int index, const QMimeData *mime, Qt::KeyboardModifiers mods)
+{
+    if (!mime || index < 0 || index >= m_tabList.size()) {
+        return;
+    }
+    const QString folder = m_tabList.at(index).path;
+    // A folder into itself, or into its own contents, is refused before
+    // anything is asked or run.
+    if (!FileView::dropIsPossible(*mime, folder)) {
+        return;
+    }
+    bool ask = false;
+    const Qt::DropAction action = FileView::dropAction(*mime, mods, &ask);
+    QStringList paths;
+    for (const QUrl &url : mime->urls()) {
+        if (url.isLocalFile()) {
+            paths.append(url.toLocalFile());
+        }
+    }
+    startTransfer(paths, folder, action, ask);
 }
 
 void PaneWidget::showContextMenu(const QPoint &position)

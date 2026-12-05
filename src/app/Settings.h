@@ -24,6 +24,13 @@ public:
         QString title;  // empty: the folder's name
     };
 
+    // The two ticks of one tab: locked to its folder, and kept open.
+    struct TabFlags {
+        bool locked = false;
+        bool kept = false;
+        bool operator==(const TabFlags &other) const = default;
+    };
+
     // The tabs of both panes under a name.
     struct Workspace {
         QString name;
@@ -76,6 +83,10 @@ public:
     // Whether a pane's file list shows its names without their extensions.
     static bool extensionsHidden(int pane);
     static void setExtensionsHidden(int pane, bool hide);
+    // Which of each pane's tabs are locked or kept, in the same order as
+    // tabPaths(); a store from before they were kept reads as none.
+    static QVector<TabFlags> tabFlags(int pane);
+    static void setTabFlags(int pane, const QVector<TabFlags> &flags);
 
     static QVector<Bookmark> bookmarks();
     static void setBookmarks(const QVector<Bookmark> &bookmarks);

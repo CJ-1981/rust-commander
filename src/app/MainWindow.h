@@ -57,6 +57,7 @@ public:
         QAction *nextTab = nullptr;
         QAction *previousTab = nullptr;
         QAction *closeTab = nullptr;
+        QAction *reopenTab = nullptr;  // the last closed tab of the active pane
         QAction *swapPanes = nullptr;
         QAction *addFavorite = nullptr;
         QAction *saveWorkspace = nullptr;

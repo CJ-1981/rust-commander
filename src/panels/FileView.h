@@ -69,6 +69,13 @@ public:
 
     // Whether a drop of `mime` onto `targetFolder` would do something.
     static bool dropIsPossible(const QMimeData &mime, const QString &targetFolder);
+    // What a drop of `mime` means under these keys: Copy or Move. `ask` is
+    // set when the files come from this app and no modifier chose, and the
+    // user is to be asked which it is to be.
+    // @MX:ANCHOR: [SPEC-TABS-001] the one rule for what a drop means; the file list's dropEvent and
+    // the pane's tab drop both ask it, so their answers cannot drift apart
+    static Qt::DropAction dropAction(const QMimeData &mime, Qt::KeyboardModifiers modifiers,
+                                     bool *ask);
     // Whether two paths name the same item. Case matters, except on Windows.
     static bool samePath(const QString &a, const QString &b);
     // Whether `path` is `folder` itself or lies inside it.
