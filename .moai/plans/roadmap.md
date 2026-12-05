@@ -40,20 +40,6 @@ work sits in the main checkout.
 | SPEC-CLIPHIST-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `CLIPHIST-001`. Plan committed (`2f03902`), self-reviewed only A draft at the top of Tier M, not audit-ready. It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
 | SPEC-FLAT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `FLAT-001`. Plan committed (`4b99bec`), self-reviewed only Tier L, not the M of its brief. It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
 | SPEC-PALETTE-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PALETTE-001`. Plan committed (`2e3bac5`), self-reviewed only: it waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
-- `SPEC-THUMB-001`'s run is complete and not merged: the work sits on
-  the local branch `WT-thumb-images` (worktree `rust-commander-spec-thumb-001`,
-  nothing pushed), status `in-progress`. It changes `FileView.{h,cpp}`,
-  `PaneWidget.{h,cpp}`, `MainWindow.{h,cpp}` and `tests/{fileview,panewidget,mainwindow}.cpp`,
-  so SPECs that touch those files resolve the conflict at the second merge.
-  Still owed before it is done: the sync phase; a CI run (AC-022 is
-  partial: the WebP and TIFF plugins could not be listed locally); the
-  hand checks named in its `progress.md` (`Ctrl+1` and `Ctrl+wheel` on a
-  real Mac, the on-screen look).
-  A follow-up on the branch fixed what the owner found by hand: `Ctrl+1`
-  did nothing and the View menu had no Tiles item (the action stood in
-  no menu or widget; `1fc4c61`). The key is now pressed in a window test;
-  the real Mac press is still a hand check.
-| SPEC-UNDO-001 | run | 2026-12-05 | WT-undo-history | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-undo-001`, cut from `main` after `SPEC-OPS-001` and `SPEC-CLASH-001` were merged. Planned as `SPEC-UNDO-001` (Tier L), plan audit PASS at 0.87 on iteration 2; the owner started the run on the plan without a review round |
 
 ## State when this was written
 
@@ -454,10 +440,8 @@ column.
   The owner asked for it after trying the workspaces; it is planned and
   run as `SPEC-SESS-001`, a follow-up on the same branch (`17b8d31`).
   TABS-001 does not need to take it on again.
-- `TABS-001` is planned as `SPEC-TABS-001` (`WT-tab-menus`, Tier M). Its
-  run is in progress and nothing of it is on `main`. (An earlier line
-  here said it was merged: wrong, from `f65e0a2`, which took a branch
-  with no commits yet for a merged one.)
+- `TABS-001` is planned, run and merged as `SPEC-TABS-001` (`WT-tab-menus`,
+  Tier M, merged into `main` on 2026-12-05).
 - `COLS-001` is planned, run and merged as `SPEC-COLS-001`
   (`WT-cols-columns`, Tier S, merged into `main` at `7e5cc5d` on
   2026-12-05). Nothing was cut: it adds the Created and Extension columns,
@@ -468,11 +452,14 @@ column.
   `f65e0a2` note that it was merged before anything was run.)
 - `OPS-001` is planned and merged as `SPEC-OPS-001` (pause and resume only,
   Tier S, `completed`); the queue, speed and time left of its brief were
-  split into `SPEC-OPS-002` (`WT-ops-window`, Tier M, status `planned`).
-  Its run is in progress and nothing of it is on `main`. (An earlier line
-  here said it was merged: wrong, from `f65e0a2`.)
+  split into `SPEC-OPS-002` (`WT-ops-window`, Tier M), which is now
+  also merged into `main` (2026-12-05).
 - `CLASH-001` is planned and merged as `SPEC-CLASH-001` (`completed`).
 - `SESS-001` (tab names survive a restart) was not in the roadmap; it is
   planned and merged as `SPEC-SESS-001` on `WT-work-spaces`, status
   `implemented`, sync phase pending.
+- `THUMB-001` is planned, run, synced and merged as `SPEC-THUMB-001`
+  (`WT-thumb-images`, merged into `main` at `cf3ac7b` on 2026-12-05).
+- `UNDO-001` is planned, run, synced and merged as `SPEC-UNDO-001`
+  (`WT-undo-history`, merged into `main` at `2c67140` on 2026-12-05).
 
