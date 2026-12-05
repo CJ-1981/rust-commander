@@ -66,25 +66,46 @@
   `ctest --test-dir build --timeout 120` offscreen → `100% tests
   passed, 0 tests failed out of 17` in 23.4 s. Expected after the
   run: `test_foldercompare` new 11, `test_mainwindow` +4, 
-  `test_panewidget` +1, `test_compare` 14 unchanged, suite 18/18 —
-  re-measured at M0, deltas are the claim.
-- **`SPEC-THUMB-001` in flight** (running on `WT-thumb-images`, not
-  merged): its diff was read for every file this SPEC touches. It
-  adds the `FileView` path-selection APIs (`setMarkedPaths`,
-  `setCurrentPath`, `scrollToPath`) and rewrites
-  `PaneWidget::restoreSelection` onto them; it does **not** touch
-  `MainWindow`, `Settings` or `src/tools`. The overlap is real, so
-  `depends_on: [SPEC-THUMB-001]` and the run waits for the merge
-  (`plan.md` §0) — the same posture `SPEC-COLS-001` took toward it.
-- **`SPEC-UNDO-001` read to stay apart**: it plans `src/ops/*`, the
-  Edit menu of `MainWindow.cpp`, `PaneWidget`'s quick ops and
-  `MultiRenameWindow` — no file and no region of `MainWindow.cpp`
-  overlaps this SPEC's tools block and File-menu row. What a later
-  `SYNC-001` reuses from this one (the roadmap makes DIRCMP-001 a
-  dependency of SYNC-001): the whole `FolderCompare` engine (pairing
-  and verdicts are a sync's first half), the recursion this SPEC
-  deliberately leaves out, and the `selectPaths` seam to mark both
-  panes.
+  `test_panewidget` +1, `test_compare` 14 unchanged — re-measured at
+  M0, deltas are the claim. **Superseded when plan audit 1 was
+  applied (m-4):** OPS-002, TABS-001 and COLS-001 merged since; the
+  re-measured figures are in the audit record below and in the
+  documents' heads.
+- **`SPEC-THUMB-001` in flight** (in its sync phase on
+  `WT-thumb-images`, not merged): its diff was read for every file
+  this SPEC touches. It adds the `FileView` path-selection APIs
+  (`setMarkedPaths`, `setCurrentPath`, `scrollToPath`) and rewrites
+  `PaneWidget::restoreSelection` onto them. **Corrected when plan
+  audit 1 was applied (M-1):** it also touches `MainWindow.{h,cpp}`
+  (+86/+6 lines — its Thumbnails/Tiles actions go inside the tools
+  block this SPEC edits, its menu hunks add rows) and
+  `Settings.{h,cpp}` (+10/+5); the first draft's "does not touch
+  `MainWindow`, `Settings`" was false against the branch (read at tip
+  `d672128` — the branch moved during the revision, having merged
+  `main` `9bdc7f4` in), and it adds +7 `TestMainWindow` and +3
+  `TestPaneWidget`
+  slots plus a `tests/thumbnails.cpp` program. `src/tools/` alone is
+  untouched. The overlap is real, so `depends_on: [SPEC-THUMB-001]`
+  and the run waits for the merge (`plan.md` §0) — the same posture
+  `SPEC-COLS-001` took toward it.
+- **`SPEC-UNDO-001`** (in run on `WT-undo-history`, roadmap row;
+  branch tip `7b64f6f`, moving): it modifies `src/ops/*`, the Edit-menu side
+  of `MainWindow.cpp`, `PaneWidget`'s quick-ops regions and
+  `MultiRenameWindow`. **Corrected when plan audit 1 was applied
+  (M-3):** the first draft's "no file overlaps" was false —
+  `PaneWidget.{h,cpp}` and `tests/panewidget.cpp` are a shared,
+  co-edited surface with this SPEC (different regions and methods:
+  this SPEC's `selectPaths` beside `selectAll()` and
+  `restoreSelection` vs UNDO's `setFileClipboard`/`newFolder`/
+  `renameCursor` hunks), and both touch `MainWindow.cpp` in different
+  regions (this SPEC's tools block and File-menu row vs UNDO's Edit
+  menu). Not a `depends_on` case — no compile dependency; the merges
+  are sequenced one writer at a time by the roadmap, and M0 re-reads
+  what has landed (`plan.md` §0). What a later `SYNC-001` reuses from
+  this one (the roadmap makes DIRCMP-001 a dependency of SYNC-001):
+  the whole `FolderCompare` engine (pairing and verdicts are a sync's
+  first half), the recursion this SPEC deliberately leaves out, and
+  the `selectPaths` seam to mark both panes.
 - **Design route: not triggered.** A tool window in the existing
   Tools style (`CompareWindow`, `DuplicatesWindow` shapes), no new
   screen or layout surface; the same reading every tools SPEC here
@@ -114,14 +135,12 @@
   agent of the orchestrator session wrote the documents itself from
   one read-only research pass, standing in for `manager-spec` per the
   session's ground rules.
-- **The independent plan audit was NOT run.** No
-  `plan-auditor` agent (and no `general-purpose` stand-in) was
-  spawned for this SPEC in this phase; the run's Phase 1 Plan Audit
-  Gate executes the audit before any implementation, and the
-  orchestrator may also run the audit brief as its own pass before
-  the plan review. **A self-review against `spec-workflow.md`'s
-  plan-phase checklist was done by the author instead** (below) —
-  author-run, so it does not count as an independent audit.
+- **The independent plan audit first said NOT run, then ran.** No
+  auditor was spawned while the plan was written; a self-review
+  against `spec-workflow.md`'s plan-phase checklist was done by the
+  author (below). The orchestrator then ran **plan-audit iteration 1**
+  as an independent agent; its record follows the self-review, and
+  its findings were applied in place the same day.
 
 ### Self-review pass (author-run, 2026-12-05)
 
@@ -166,6 +185,135 @@ verification list), and what it found and fixed:
    already says the run waits; this line exists so nobody is
    surprised by the gate.
 
+### Plan audit, iteration 1 (applied in place on 2026-12-05)
+
+Report `.moai/reports/plan-audit/SPEC-DIRCMP-001-review-1.md` (read at
+HEAD `46d870e`, the audit's own tree): **FAIL**, **0.81** against the
+0.80 a Tier M SPEC needs — Clarity 0.75, Completeness 0.75,
+Testability 0.75, Traceability 1.0. The aggregate clears the
+threshold; the FAIL is carried by one blocking and four major
+findings. Run by an independent agent from the `plan-auditor`
+definition (not the catalog's own agent type in this session).
+**Findings applied in place on 2026-12-05; iteration 2 has not been
+run, and no verdict is claimed for the revision.** Per finding:
+
+- **B-1 (blocking) — the verdict rules were not total** for a file
+  whose name the other side carries as a folder: the plan's mechanism
+  (§B rule 2, §D's name-only pairing key) implied `BothFolders` for a
+  kind-mismatched namesake, which nothing marks and F5 never copies.
+  Applied: kind-mismatch rule 3 in `plan.md` §B; the §D pairing key
+  restated as name **and kind**; a total rule table (every pairing,
+  content compare on and off, plus symlinks, zero-length files,
+  hidden entries, and the tolerance edge at 2000/2001 ms) in
+  `spec.md` §B and `plan.md` §B; AC-002's fixture gains left file
+  `kinds.txt` against right folder `kinds.txt`, asserted `OnlyLeft` +
+  `OnlyRight`; REQ-DIRCMP-002 now reads "no namesake of its own
+  kind" (a sharpening of the requirement's own "a file with a file, a
+  folder with a folder", not a change of meaning).
+- **M-1 (major) — THUMB-001's footprint was misdescribed** (the plan
+  said it does not touch `MainWindow.{h,cpp}`/`Settings` and adds no
+  mainwindow slots). Applied: `plan.md` §0 and `research.md` §8
+  rewritten to the measured branch facts — the branch was read at tip
+  `fb4283f` for the first pass and re-read at `d672128` (it merged
+  `main` `9bdc7f4` in mid-revision, so the slot counts are measured
+  against today's `main`): `MainWindow.cpp` +86, `MainWindow.h` +6,
+  `Settings.cpp` +10, `Settings.h` +5; the Thumbnails/Tiles actions
+  go **inside the tools block** this SPEC edits and the menu hunks
+  move the File-menu region; **+7 `TestMainWindow` slots and +3
+  `TestPaneWidget` slots** plus a new `tests/thumbnails.cpp` program;
+  `src/tools/` alone untouched; the coexistence is "the run waits for
+  the merge and M0 re-pins every `MainWindow` line".
+  `depends_on: [SPEC-THUMB-001]` unchanged. `spec.md` §B's THUMB
+  sentence corrected likewise.
+- **M-2 (major) — the `transfer` citation was wrong in four
+  documents** (`:735-751` / rule `:736` at the plan's tree; the
+  function is at `:789` and the rule at `:791` there). Applied:
+  re-pinned on today's `main` `9bdc7f4` — `MainWindow::transfer` at
+  `:850`, the rule `PaneWidget *to = from == m_left ? m_right :
+  m_left;` at `:852` — in `plan.md` §F, `spec.md` §B and §D,
+  `research.md` §4.
+- **M-3 (major) — the UNDO-001 non-overlap claim was false.**
+  Applied: `research.md` §8 and this file state the shared surface —
+  `PaneWidget.{h,cpp}` and `tests/panewidget.cpp` (UNDO's branch
+  hunks: the public block, a private member, the
+  `setFileClipboard`/`newFolder`/`renameCursor` regions, +114 test
+  lines) with different regions and methods, plus different
+  `MainWindow.cpp` regions (its Edit menu vs this SPEC's tools block
+  and File-menu row); kept **out of `depends_on`** (no compile
+  dependency — the audit's own reading), with the one-writer-at-a-time
+  roadmap sequencing and an M0 re-read named in `plan.md` §0.
+- **M-4 (major) — AC-002's link expectation was unsatisfiable** (a
+  link cannot be both named `sub` and pair with the right side's
+  `sub` while a real folder `sub` exists). Applied: the link is named
+  `to-sub`; the assertion is what the rules actually give — reported
+  once, folder-kind, `OnlyLeft`, nothing inside `sub` listed.
+- **m-1 — AC-003's zone-offset clause was vacuous** (at comparison
+  time both sides read back as local time, so no written fixture
+  carries different zone offsets). Applied: reworded to "the same
+  instant written twice"; the zone-offset fact stays where the plan
+  probes it honestly (M0's written date pair, `plan.md` §B/§J).
+- **m-2 — AC-005's window half had no deterministic mid-run
+  observation** and §F's accessor list lacked the needed flag.
+  Applied: `plan.md` §F adds `isComparing()`; AC-005's window half
+  waits until `isComparing()` first reads true, then reads and
+  presses Stop.
+- **m-3 — citation slips beyond the self-review's two.** Applied and
+  re-pinned on `9bdc7f4`: `namespace fs` is `DuplicateFinder.cpp:20`
+  (not `:16`), `kChunkSize` `:27` and `kEntriesPerReport` `:28` (not
+  `:20`/`:23`) in `plan.md`, `spec.md`, `research.md`;
+  `MainWindow::selectGroup` re-pinned to `:741-777` (both the audit's
+  `:680` reading and the plan's `:689` predate the TABS-001 merge);
+  the mainwindow `Fixture` is `:95-154` with `settle()` at `:122-129`.
+- **m-4 — the baselines and suite absolutes were stale.** Applied:
+  re-measured on the `build/bin` binaries (built 17:20 at the
+  COLS-001 merge, the code of `main` `9bdc7f4`; not built by this
+  session): `test_compare` `14 passed`; `test_mainwindow` `58`;
+  `test_panewidget` `66`; suite `100% passed, 0 failed out of 18` in
+  46 s. Every absolute in the six files is now stated as **before +
+  delta**, with THUMB-001's shifts (+7/+3 slots, one program) named
+  where the base is quoted.
+- **m-5 — AC-007's fixture did not pin equal sizes** for the two
+  `newer.txt` (the claimed "newer" verdict needs equal sizes; else it
+  is `SizeDiffers`). Applied: "the same size, contents differing at
+  one byte" written into the fixture and §D.1.
+- **m-6 — REQ-DIRCMP-005's "shall end soon" was unquantified.**
+  Applied: the requirement now says the comparison ends **without
+  reading past the chunk of file content it is in** (the folder walk
+  stops between entries, a content read between chunks) — the form
+  AC-005 can assert offscreen; the house's measured bound stays the
+  run's option, not a new requirement.
+- **m-7 — SYNC-001 is a forward reference with no SPEC folder.**
+  Recorded (the audit's own disposition): the documents name it as
+  future everywhere; awareness belongs to roadmap time. No document
+  change.
+
+Beyond the enumerated findings, the revision re-pinned every citation
+of a file that moved on `main` between `46cf3fd` and `9bdc7f4`
+(OPS-002, TABS-001, COLS-001 landed in between) and re-read it at
+`9bdc7f4`: the tools block `MainWindow.cpp:348-373` (duplicates
+`:355`, its `DuplicatesWindow::open` `:356`, checksums `:361`, compare
+`:370`), the File menu `:607-610`, F5/F6 `:287`/`:292`,
+`transfer` `:850-866`, `selectGroup` `:741-777`, the Edit-menu region
+`:621-627` (UNDO's), the context-menu list `:550-555` and the pane
+button row `:559-582`, `MainWindow.h:68` and `:86-89`,
+`PaneWidget.h` `selectAll()` `:196` and members `:334-336`/`files()`
+`:84`, `PaneWidget.cpp` `restoreSelection` `:1350-1412`,
+`selectedPaths` `:469`, watcher `:230-235`, `FileProxyModel.cpp:82-87`,
+`FileView.cpp:42-46`/`:159-161`/`:378-395`, `FileModel.h:15-26`/`:90`/
+`:145`, `FileModel.cpp:175`, `CMakeLists.txt:89`/`:146`/`:149-150`/
+`:156` (tools sources `:66-81`), `README.md:222`, `tests/mainwindow.cpp`
+`Fixture` `:95-154`/`settle` `:122-129`/`click` `:134-140`/`storeIn`
+`:258`/`init` `:261-265`/`f5Copies` `:332`/slots `:172-249`,
+`tests/panewidget.cpp` `Fixture` `:84-144`/`select` `:127-133`/slots
+`:408-`. Citations of files unchanged since `46cf3fd` (`src/tools/*`,
+`tests/helpers.h`, `tests/compare.cpp`) were spot-checked on
+`9bdc7f4` and stand as the audit found them.
+
+The owner's two `[NEEDS CLARIFICATION]` markers (the shortcut key,
+`plan.md` §F; hidden entries always compared, `research.md` §10-1)
+remain for the owner's word at the plan review, as the audit's MP-7
+note requires.
+
 ## §E.1 Plan-phase Audit-Ready Signal
 
 - Artifact set (Tier M): spec.md, plan.md, acceptance.md,
@@ -182,10 +330,12 @@ verification list), and what it found and fixed:
   `plan.md` §F (the shortcut key) and `research.md` §10-1 (hidden
   entries); none in `spec.md`; recommendations recorded, plus six
   further defaults listed above for the owner to overrule.
-- Independent plan audit: **not run** (no auditor agent available in
-  this session); the self-review above is the author's own pass and
-  does not replace the gate. The run's Phase 1 audit executes before
-  implementation.
+- Independent plan audit: **iteration 1 ran** after the self-review
+  above — FAIL 0.81 (report in `.moai/reports/plan-audit/`), applied
+  in place on 2026-12-05 (the record above); iteration 2 has not been
+  run. The earlier note that no audit had run described the state
+  before the orchestrator spawned it. The run's Phase 1 audit gate
+  consults the review stream's final verdict before implementation.
 - plan_complete_at: 2026-12-05T12:15:20Z
 - plan_status: audit-ready
 

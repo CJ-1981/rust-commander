@@ -13,7 +13,9 @@ Full form: `spec.md`, `plan.md`, `acceptance.md`.
   editable; Compare runs and re-runs what they hold.
 - **REQ-DIRCMP-002** — entries pair by name and kind (file with file,
   folder with folder), names equal as the platform spells paths; no
-  namesake, own side.
+  namesake of one's own kind, own side — a file whose name the other
+  side carries as a folder does not pair: it reads only-here, the
+  folder only-there.
 - **REQ-DIRCMP-003** — paired files: identical (equal size, mtimes
   within 2 s), newer left/right (equal size, further apart), of a
   different size (sizes differ, nothing read); a folder on both sides
@@ -24,9 +26,10 @@ Full form: `spec.md`, `plan.md`, `acceptance.md`.
   `ContentDiffers`; different sizes are never read; off, no content
   is read.
 - **REQ-DIRCMP-005** — the comparison runs off the GUI thread, the
-  window stays usable and shows progress; Stop ends it soon and keeps
-  what was found; closing the window ends it, and the destructor
-  waits for the worker.
+  window stays usable and shows progress; Stop ends it without
+  reading past the chunk in flight (the walk stops between entries,
+  a content read between chunks) and keeps what was found; closing
+  the window ends it, and the destructor waits for the worker.
 - **REQ-DIRCMP-006** — the list shows every entry with verdict and
   each side's size and date, differences first, then by name; the
   bottom line counts each kind; nothing differing reads "the folders
@@ -44,23 +47,27 @@ Full form: `spec.md`, `plan.md`, `acceptance.md`.
 
 AC-001 the window compares its two fields; opened from the menu it is
 prefilled with both panes' folders (001) · AC-002 pairing by name and
-kind, shared folder not descended (002) · AC-003 one-side, newer,
-size-differ, identical verdicts; tolerance exact at 2 s and across
-zone offsets (003) · AC-004 content compare: equal bytes identical,
-differing bytes `ContentDiffers`, other sizes never read; off reads
-nothing (004) · AC-005 stopped keeps what was found; the window stays
-usable and closable mid-compare (005) · AC-006 the list and the
-summary (006) · AC-007 marks in both panes, then F5 copies them over
-(007) · AC-008 the `selectPaths` seam (008). Given-When-Then in
-`acceptance.md` §D; plan.md §I maps each to its slot and milestone.
+kind — a file-vs-folder namesake does not pair — and the shared
+folder not descended (002) · AC-003 one-side, newer, size-differ,
+identical verdicts; tolerance exact at 2 s, the same instant written
+twice reads identical (003) · AC-004 content compare: equal bytes
+identical, differing bytes `ContentDiffers`, other sizes never read;
+off reads nothing (004) · AC-005 stopped keeps what was found; the
+window stays usable and closable mid-compare (005) · AC-006 the list
+and the summary (006) · AC-007 marks in both panes, then F5 copies
+them over (007) · AC-008 the `selectPaths` seam (008).
+Given-When-Then in `acceptance.md` §D; plan.md §I maps each to its
+slot and milestone.
 
 Expected totals (deltas are the claim; absolutes re-measured at M0):
 `test_foldercompare` new, 9 slots -> `Totals: 11 passed, 0 failed, 0
-skipped`; `test_mainwindow` +4 slots (from the measured 51 -> 55);
-`test_panewidget` +1 (48 -> 49); `test_compare` 14 unchanged; suite
-18 programs, `0 tests failed`. QtTest's `Totals` counts
-`initTestCase`/`cleanupTestCase`. Baselines measured 2026-12-05 at
-`main` `46cf3fd`, suite `17/17`.
+skipped`; `test_mainwindow` +4 slots (from the measured 58; THUMB's
++7 slots land first); `test_panewidget` +1 (from 66; THUMB's +3 land
+first); `test_compare` 14 unchanged; suite `0 tests failed` with one
+more program than M0 measures (18 programs today, 19 at THUMB's
+merge, 20 with this one). QtTest's `Totals` counts
+`initTestCase`/`cleanupTestCase`. Baselines re-measured 2026-12-05 at
+`main` `9bdc7f4`, suite `18/18`.
 
 ## Files to modify
 

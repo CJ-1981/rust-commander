@@ -22,6 +22,7 @@ depends_on: [SPEC-THUMB-001]
 | Date | Author | Change |
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase), on the roadmap's brief and a read-only research pass over `main` at `46cf3fd`; the owner's interview was not run — the open decisions are recorded as recommended defaults in `plan.md` and `progress.md` |
+| 2026-12-05 | MoAI (orchestrator) | Plan-audit iteration 1 applied in place (B-1, M-1..M-4, m-1..m-7): the verdict rules made total (a file and a folder of one name do not pair), THUMB-001's footprint corrected to the measured branch facts, UNDO-001's co-edit surface stated, `transfer` and the other citations re-pinned to `main` at `9bdc7f4`, baselines re-measured (18 programs), the Stop clause quantified |
 
 ## §A Overview
 
@@ -86,10 +87,10 @@ the window or freezing it while a big folder is compared.
   and windows that drive them on a worker thread
   (`DuplicatesWindow::startScan`, `src/tools/DuplicatesWindow.cpp:1146-1185`).
 - The engines list with `std::filesystem::directory_iterator` and read
-  attributes with `QFileInfo` (`DuplicateFinder.cpp:16`, `:292-295`;
+  attributes with `QFileInfo` (`DuplicateFinder.cpp:20`, `:292-295`;
   `FileSearch.cpp:390-402`); they report every 64 entries
-  (`kEntriesPerReport`, `DuplicateFinder.cpp:23`) and read in 1 MiB
-  chunks (`kChunkSize`, `:20`). `DuplicatesWindow` stops by a shared
+  (`kEntriesPerReport`, `DuplicateFinder.cpp:28`) and read in 1 MiB
+  chunks (`kChunkSize`, `:27`). `DuplicatesWindow` stops by a shared
   atomic, reports to the GUI thread by a queued
   `QMetaObject::invokeMethod`, and its destructor **waits** for the
   watcher (`DuplicatesWindow.cpp:1162-1178`, `:943-956`).
@@ -101,36 +102,64 @@ the window or freezing it while a big folder is compared.
   small.
 - A pane has **no** "mark these paths" API. The house shape for
   marking rows after a listing is `PaneWidget::restoreSelection`
-  (`src/panels/PaneWidget.cpp:962-1030`): `FileProxyModel::
-  indexForPath(path)` per path (`src/panels/FileProxyModel.cpp:82-89`),
+  (`src/panels/PaneWidget.cpp:1350-1412`): `FileProxyModel::
+  indexForPath(path)` per path (`src/panels/FileProxyModel.cpp:82-87`),
   full-row ranges, one `ClearAndSelect`, cursor with `NoUpdate`,
   `scrollTo`. `MainWindow::selectGroup` builds the same
-  (`MainWindow.cpp:689-719`). `SPEC-THUMB-001` (running, unmerged) is
-  rewriting `restoreSelection` onto three new path APIs of `FileView`
-  — `setMarkedPaths`, `setCurrentPath`, `scrollToPath` — and does not
-  touch `MainWindow` or `src/tools` (evidence: `research.md` §8). This
-  SPEC's pane seam is one method beside `restoreSelection`, written on
-  those APIs; `depends_on: [SPEC-THUMB-001]`.
+  (`MainWindow.cpp:741-777`). `SPEC-THUMB-001` (in sync on
+  `WT-thumb-images`, about to merge) is rewriting `restoreSelection`
+  onto three new path APIs of `FileView` — `setMarkedPaths`,
+  `setCurrentPath`, `scrollToPath` (read on the branch) — and it
+  **does** touch `MainWindow.{h,cpp}`
+  (+6/+86 lines: the Thumbnails/Tiles actions go inside the tools
+  block, the menus gain rows) and `Settings.{h,cpp}` (+5/+10); the one
+  area of this plan's surface it leaves alone is `src/tools/`
+  (evidence: `research.md` §8). This SPEC's pane seam is one method
+  beside `restoreSelection`, written on those APIs;
+  `depends_on: [SPEC-THUMB-001]`.
 - F5/F6 copy the **active** pane's marked paths into the other pane's
-  folder (`a.copy` -> `copyToOtherPane` at `MainWindow.cpp:240`, `a.move`
-  at `:245`; through `transfer`, `:735-751`; pinned by
-  `tests/mainwindow.cpp:316`). Marks in both panes are all
+  folder (`a.copy` -> `copyToOtherPane` at `MainWindow.cpp:287`, `a.move`
+  at `:292`; through `transfer`, `:850-866` — the rule `:852`; pinned
+  by `tests/mainwindow.cpp:332`). Marks in both panes are all
   the readiness a copy needs; nothing in the copy path changes.
 - Tools hang off `make(&a.x, icon, tr(…), keys, lambda)` in the tools
-  block (`MainWindow.cpp:301-326`) and the File menu (`:549-553`);
+  block (`MainWindow.cpp:348-373`) and the File menu (`:607-610`);
   `DuplicatesWindow::open(startFolder, …)` is the factory precedent
   that pre-fills from a pane. `arrow-left-right.svg` ships in
   `resources/icons/` — no new icon.
 - Name equality is the house's path-case rule: case-insensitive on
-  Windows, case-sensitive elsewhere (`FileView.cpp:41-44`, `:143-146`).
+  Windows, case-sensitive elsewhere (`FileView.cpp:42-46`, `:159-161`).
 - The test ground: one program per tool
   (`tests/compare.cpp` — engine tests then window tests, `:61-387`),
   the mainwindow `Fixture` with a left folder holding `one.txt`,
   `two.txt`, `sub/` and a right folder holding `note.txt`
-  (`tests/mainwindow.cpp:92-131`), `setModified` for dates
-  (`tests/helpers.h:33-39`). Baselines measured 2026-12-05:
-  `test_compare` 14, `test_mainwindow` 51, `test_panewidget` 48,
-  suite 17/17 (`research.md` §6).
+  (`tests/mainwindow.cpp:95-154`), `setModified` for dates
+  (`tests/helpers.h:33-39`). Baselines measured 2026-12-05 at `main`
+  `9bdc7f4`: `test_compare` 14, `test_mainwindow` 58, `test_panewidget`
+  66, suite 18 programs (`research.md` §6); THUMB-001's merge adds
+  +7/+3 slots and one program before this run, so the run's claim is
+  before + delta.
+
+### The verdict rules in one table (total, no gaps)
+
+| Pairing (left x right) | Compare by content off | Compare by content on |
+|---|---|---|
+| file x file, sizes differ | different size (`SizeDiffers`); no byte read | the same |
+| file x file, sizes equal, within 2 s | identical (`Identical`) | equal bytes `Identical`, differing bytes `ContentDiffers` |
+| file x file, sizes equal, further apart than 2 s | newer left / newer right (the later side) | equal bytes `Identical`, differing bytes `ContentDiffers` |
+| folder x folder | on both sides (`BothFolders`); not looked into | the same |
+| file here, folder of that name there | no pair: the file only-here (`OnlyLeft`), the folder only-there (`OnlyRight`) | the same |
+| folder here, file of that name there | no pair: the folder `OnlyLeft`, the file `OnlyRight` | the same |
+| a name on one side only | only on that side (`OnlyLeft` / `OnlyRight`); a folder so left alone marks and copies whole | the same |
+
+Edge facts: a **symlink** counts as what it points at (a link to a
+folder is folder-kind and is never descended into — no cycle; a link
+to a file is file-kind and is read like one); **zero-length files**
+pair as equal-size files — by dates with content off, `Identical`
+with content on (zero chunks read); **hidden entries** are listed by
+the disk walk and compared like any entry, whatever the panes show;
+**2000 ms exactly** is inside the tolerance (identical), 2001 ms is
+outside (newer).
 
 ## §C Requirements (GEARS)
 
@@ -164,8 +193,8 @@ criteria over fourteen tests; none run yet):
   left folder with those of the right by name: a file with a file, a
   folder with a folder, names taken as equal when the platform spells
   paths so (case-insensitive where paths are case-insensitive,
-  case-sensitive where they are not); every entry with no namesake on
-  the other side shall carry only its own side.
+  case-sensitive where they are not); every entry with no namesake of
+  its own kind on the other side shall carry only its own side.
 - **REQ-DIRCMP-003** — For each pair of files the comparison shall
   find: **identical**, when the sizes are equal and the modification
   times lie within 2 seconds of each other; **newer on the left** or
@@ -183,11 +212,13 @@ criteria over fourteen tests; none run yet):
   file content shall be read.
 - **REQ-DIRCMP-005** — The comparison shall run off the GUI thread,
   and the window shall stay usable while it runs, showing how far it
-  is; **when** the user presses Stop, the comparison shall end soon
-  and keep every entry it had found by then; **when** the window is
-  closed while a comparison runs, the comparison shall be ended and
-  the window shall not be destroyed while the worker still reports to
-  it.
+  is; **when** the user presses Stop, the comparison shall end
+  without reading past the chunk of file content it is in at that
+  moment (the folder walk stops between entries, a content read
+  between chunks) and keep every entry it had found by then; **when**
+  the window is closed while a comparison runs, the comparison shall
+  be ended and the window shall not be destroyed while the worker
+  still reports to it.
 - **REQ-DIRCMP-006** — The window shall list every entry it compared
   with its verdict and, for each side that has it, its size and its
   modification time, differences before identical entries and by name
@@ -213,7 +244,7 @@ criteria over fourteen tests; none run yet):
 - Qt 6.5+, C++20, no new dependency and no new icon
   (`CMakeLists.txt:12`, `:17`, `resources/icons/` has
   `arrow-left-right.svg`). `Qt6::Concurrent` is already linked
-  (`CMakeLists.txt:78`).
+  (`CMakeLists.txt:89`).
 - The comparison reads the file system itself — one `std::filesystem`
   listing per side — not the panes' models: what is compared is what
   is on the disk, hidden entries included, whatever the panes show and
@@ -225,12 +256,12 @@ criteria over fourteen tests; none run yet):
   its own: marks happen only when the user asks (REQ-DIRCMP-007).
 - F5/F6, the copy path, `FileOps` and `OperationRunner` are not
   touched: the marks are their existing input
-  (`MainWindow.cpp:735-751`).
+  (`MainWindow.cpp:850-866`).
 - The run starts from a `main` that carries `SPEC-THUMB-001` (the
   pane seam is written on its `FileView` APIs) — `plan.md` §0.
-- All tests run offscreen (`CMakeLists.txt:151-153`); one new test
+- All tests run offscreen (`CMakeLists.txt:156`); one new test
   program (`tests/foldercompare.cpp`), the CTest timeout stays 60 s
-  (`:142`) — no test waits on a long comparison.
+  (`:146`) — no test waits on a long comparison.
 
 ## §E Non-Functional Requirements
 
@@ -239,7 +270,7 @@ criteria over fourteen tests; none run yet):
   so a Stop ends the work promptly whatever its size.
 - No polling and no timers of the window's own: the worker reports
   about every 64 entries through the queued connection, as the
-  duplicate scan does (`DuplicateFinder.cpp:23`).
+  duplicate scan does (`DuplicateFinder.cpp:28`).
 - The result holds one record per entry (name, verdict, sizes, times)
   and no file content; a folder of a hundred thousand entries stays a
   list of a hundred thousand small records.
@@ -250,16 +281,20 @@ criteria over fourteen tests; none run yet):
 
 Detailed Given-When-Then scenarios: `acceptance.md` §D. Expected
 totals are written as "before + N new" against the baselines measured
-on 2026-12-05 (`acceptance.md` head; `research.md` §6): `test_compare`
-14, `test_mainwindow` 51, `test_panewidget` 48, suite 17/17.
+on 2026-12-05 at `main` `9bdc7f4` (`acceptance.md` head;
+`research.md` §6): `test_compare` 14, `test_mainwindow` 58,
+`test_panewidget` 66, suite 18 programs — THUMB-001's merge shifts
+them (+7/+3 slots, one program) before this run, so the deltas are
+the claim.
 
 - **AC-001** (REQ-DIRCMP-001) — The window compares what its two
   fields hold and says what it found; opened from the window's menu
   item it comes prefilled with both panes' folders. Tests:
   `theWindowComparesTheFoldersInItsTwoFields` (foldercompare),
   `compareFoldersOpensWithBothPaneFolders` (mainwindow).
-- **AC-002** (REQ-DIRCMP-002) — Entries pair by name and kind; a
-  folder on both sides is its own verdict and its interior is not
+- **AC-002** (REQ-DIRCMP-002) — Entries pair by name and kind — a
+  file whose name the other side carries as a folder does not pair;
+  a folder on both sides is its own verdict and its interior is not
   listed. Test: `pairsEntriesByNameAndKind` (foldercompare).
 - **AC-003** (REQ-DIRCMP-003) — Only-on-one-side, newer-on-a-side,
   different-size and identical follow from sizes and dates; the
@@ -349,8 +384,13 @@ on 2026-12-05 (`acceptance.md` head; `research.md` §6): `test_compare`
   SYNC-001 dependency note.
 - `SPEC-THUMB-001` — the `FileView` path-selection APIs this SPEC's
   pane seam is written on; the run waits for it.
-- `SPEC-UNDO-001` — read to stay apart: different files, different
-  regions of `MainWindow.cpp`.
+- `SPEC-UNDO-001` (in run) — co-edits `PaneWidget.{h,cpp}` and
+  `tests/panewidget.cpp` with this SPEC, in different regions and
+  methods; `MainWindow.cpp` apart (its Edit menu and undo wiring vs
+  this SPEC's tools block and File-menu row); no compile dependency,
+  so not in `depends_on` — the merges are sequenced one writer at a
+  time, and M0 re-reads what has landed (`research.md` §8,
+  `plan.md` §0).
 - `DuplicatesWindow` / `DuplicateFinder` — the worker-thread, stop and
   summary shapes this SPEC follows; `CompareWindow` / `LineDiff` — the
   window-with-accessors test shape.

@@ -1,9 +1,14 @@
 # SPEC-DIRCMP-001 — Research
 
-Read on `main` at `46cf3fd` on 2026-12-05, in the main checkout. Every
-`file:line` below was read in this session. The lines are to be re-read
-at the start of the run: `SPEC-THUMB-001` is still running on
-`WT-thumb-images` and moves lines this SPEC builds beside (§8).
+Read on `main` at `46cf3fd` on 2026-12-05, in the main checkout. When
+plan-audit iteration 1 was applied (same day), every `file:line` was
+re-pinned to `main` at `9bdc7f4` (with OPS-002, TABS-001 and COLS-001
+merged) and re-read there. Citations of the unmerged branches are read
+on the branch and say so: `SPEC-THUMB-001` on `WT-thumb-images` (tip
+`fb4283f` -> `d672128`), `SPEC-UNDO-001` on `WT-undo-history` (tip
+`7b64f6f`; it moves too). The
+lines are re-read again at the start of the run: THUMB-001 is in its
+sync phase and moves `MainWindow` lines this SPEC builds beside (§8).
 
 Brief (`.moai/plans/roadmap.md`, "DIRCMP-001 — Compare folders (M)"):
 what is missing or newer on either side of two folders gets selected in
@@ -48,15 +53,15 @@ selection seam this SPEC uses is being reshaped by the unmerged
   destructor sets the flag and **waits** for the watcher so the window
   is never destroyed under a reporting thread
   (`DuplicatesWindow.cpp:943-956`). `Qt6::Concurrent` is already linked
-  (`CMakeLists.txt:78`).
+  (`CMakeLists.txt:89`).
 - **The listing primitive of the engines** is `std::filesystem`, not
-  `QDir`: `namespace fs = std::filesystem` (`DuplicateFinder.cpp:16`),
+  `QDir`: `namespace fs = std::filesystem` (`DuplicateFinder.cpp:20`),
   `fs::directory_iterator` walked with a `system_error` check
   (`FileSearch.cpp:390-402`), attributes through `QFileInfo`
   (`DuplicateFinder.cpp:292-295` — `fileName()`, size,
   `lastModified()`). Progress is reported every 64 entries
-  (`kEntriesPerReport`, `DuplicateFinder.cpp:23`), and reads go in
-  1 MiB chunks (`kChunkSize`, `DuplicateFinder.cpp:20`).
+  (`kEntriesPerReport`, `DuplicateFinder.cpp:28`), and reads go in
+  1 MiB chunks (`kChunkSize`, `DuplicateFinder.cpp:27`).
 - **Summary strings** have a house shape: `Checksums::summary` —
   "18 OK, 1 different, 2 missing" (`src/tools/Checksums.h:136`,
   `Checksums.cpp:594`); `CompareWindow::compare` writes
@@ -64,12 +69,12 @@ selection seam this SPEC uses is being reshaped by the unmerged
   (`CompareWindow.cpp:428-442`). A bottom `QLabel` with an objectName
   is the test seam (`CompareWindow.cpp:376-378`,
   `DuplicatesWindow::statusText`).
-- **`FileEntry`** (`src/panels/FileModel.h:15-25`) is the pane's record:
+- **`FileEntry`** (`src/panels/FileModel.h:15-26`) is the pane's record:
   name, path, size, `modified` (`QDateTime`, filled from
   `info.lastModified()` in the listing loop,
-  `FileModel.cpp:150`), `isDir`. The listing runs on a worker thread of
+  `FileModel.cpp:175`), `isDir`. The listing runs on a worker thread of
   the model's own pool with a shared cancel flag
-  (`FileModel.h:120-128`).
+  (`FileModel.h:145`).
 
 ## §2 What exists for comparing content, and what does not
 
@@ -90,74 +95,76 @@ selection seam this SPEC uses is being reshaped by the unmerged
 
 ## §3 The panes: how a selection is made, and what is missing
 
-- `PaneWidget` (`src/panels/PaneWidget.h:36-273`) owns `FileModel *m_model`,
-  `FileProxyModel *m_proxy`, `FileView *m_view` (`:243-245`); the view
-  is public as `files()` (`:67`). `selectedPaths()` walks the view's
-  selection (`PaneWidget.cpp:414`), `cursorPath()` reads the cursor.
+- `PaneWidget` owns `FileModel *m_model`,
+  `FileProxyModel *m_proxy`, `FileView *m_view`
+  (`src/panels/PaneWidget.h:334-336`); the view
+  is public as `files()` (`:84`). `selectedPaths()` walks the view's
+  selection (`PaneWidget.cpp:469`), `cursorPath()` reads the cursor.
 - **There is no "mark these paths" API on a pane.** The one place code
   marks rows after a listing is `PaneWidget::restoreSelection`
-  (`PaneWidget.cpp:962-1030`): for every path,
-  `m_proxy->indexForPath(path)` (`src/panels/FileProxyModel.cpp:82-89`)
+  (`PaneWidget.cpp:1350-1412`): for every path,
+  `m_proxy->indexForPath(path)` (`src/panels/FileProxyModel.cpp:82-87`)
   gives the row; the rows are collected into one `QItemSelection` of
   full-row ranges (`index … index.siblingAtColumn(FileModel::ColumnCount
   - 1)`), selected with `QItemSelectionModel::ClearAndSelect`, the
   cursor set with `NoUpdate` and `scrollTo`. `MainWindow::selectGroup`
   builds the same shape for pattern matches
-  (`src/app/MainWindow.cpp:689-719`). A pane seam for the compare's
+  (`src/app/MainWindow.cpp:741-777`). A pane seam for the compare's
   marks is this shape lifted into one method.
 - `FileView::selectedPaths()` reads `m_model->entry(index)` per row
-  (`src/panels/FileView.cpp:211-227`); `FileModel::rowOf(path)` exists
-  for the source model (`FileModel.h:71`), but the pane's rows go
+  (`src/panels/FileView.cpp:378-395`); `FileModel::rowOf(path)` exists
+  for the source model (`FileModel.h:90`), but the pane's rows go
   through the proxy, so `indexForPath` is the lookup to use.
 - **Name equality**: `FileView::samePath` compares with `kPathCase` —
   `Qt::CaseInsensitive` on Windows, `CaseSensitive` elsewhere
-  (`FileView.cpp:41-44`, `:143-146`). That is the house rule for "is
+  (`FileView.cpp:42-46`, `:159-161`). That is the house rule for "is
   this the same name"; the compare engine needs the same rule for
   pairing names (an engine-local constant, since the view's is private
   to its .cpp).
 - The panes' models refresh themselves on file-system changes
-  (`QFileSystemWatcher` wired in `PaneWidget.cpp:209-217`), so marks
+  (`QFileSystemWatcher` wired in `PaneWidget.cpp:230-235`), so marks
   applied right after a compare land on a listing that is current.
 
 ## §4 The entry point: where the tool hangs
 
 - Tools are made in `MainWindow::createActions` with
   `make(&a.x, "icon", tr("…"), {keys}, lambda)`; the tool block is
-  `MainWindow.cpp:301-326`: multi-rename `:301`, duplicates `:308`,
-  search `:311`, checksums `:314` (no key), compare files `:323`
-  (`Ctrl+Shift+C`). The File menu lists them at `:549-553`; a new
-  action goes after `a.compare` (`:553`).
+  `MainWindow.cpp:348-373`: multi-rename `:348`, duplicates `:355`,
+  search `:358`, checksums `:361` (no key), compare files `:370`
+  (`Ctrl+Shift+C`). The File menu lists them at `:607-610`; a new
+  action goes after `a.compare` (`:610`).
 - The two folders to compare: the active pane's `directory()`, and the
   other pane's — the other pane is found the way `transfer` finds it:
   `from == m_left ? m_right : m_left`
-  (`MainWindow.cpp:735-742`). `leftPane()` / `rightPane()` /
-  `activePane()` are public (`MainWindow.h:84-87`).
+  (`MainWindow::transfer` at `:850`, the rule at `:852`).
+  `leftPane()` / `rightPane()` / `activePane()` are public
+  (`MainWindow.h:86-89`).
 - `DuplicatesWindow::open(startFolder, dialogs, parent)` is the
   factory precedent that pre-fills from a pane
-  (`DuplicatesWindow.h:33`, called at `MainWindow.cpp:309`).
+  (`DuplicatesWindow.h:33`, called at `MainWindow.cpp:356`).
 - Icons are Lucide SVGs under `resources/icons/`, loaded by name
   through the action's `make(...)` argument. `arrow-left-right.svg`
   exists (listed in `resources/icons/`); no new icon is needed.
-- The context-menu list (`MainWindow.cpp:493-496`) and the pane button
-  row (`:502-524`) are separate lists; nothing there changes unless the
+- The context-menu list (`MainWindow.cpp:550-555`) and the pane button
+  row (`:559-582`) are separate lists; nothing there changes unless the
   owner wants a button.
 
 ## §5 What F5/F6 act on
 
 `a.copy` / `a.move` (F5/F6) call `transfer` from the **active** pane
-with its `selectedPaths()` (`MainWindow.cpp:283-285` for the keys, the
-`make` calls near `:283-290`, `transfer` at `:735-751`): marks in both
+with its `selectedPaths()` (the `make` calls at `MainWindow.cpp:287`
+and `:292`, `transfer` at `:850-866`): marks in both
 panes are exactly what a copy needs — the user clicks a pane (which
 activates it) and presses F5. Nothing in the copy path changes in this
 SPEC; the marks are its whole interface. The test
-`f5CopiesToTheOtherPane` (`tests/mainwindow.cpp:316`) already pins the
+`f5CopiesToTheOtherPane` (`tests/mainwindow.cpp:332`) already pins the
 copy of a marked selection.
 
 ## §6 Tests: the programs, the fixtures, the baselines
 
-- 17 programs, one per file under `tests/`, each with
-  `QT_QPA_PLATFORM=offscreen` (`CMakeLists.txt:145-153`); the list is
-  the `set(APP_TESTS …)` at `:145-146`. A new tool adds one line there
+- 18 programs, one per file under `tests/`, each with
+  `QT_QPA_PLATFORM=offscreen` (`CMakeLists.txt:149-156`); the list is
+  the `set(APP_TESTS …)` at `:149-150`. A new tool adds one line there
   and one executable.
 - `tests/compare.cpp` is the closest house shape: engine tests first
   (`:61-261`), window tests after (`:263-387`), a `QTemporaryDir` per
@@ -165,24 +172,29 @@ copy of a marked selection.
   the window for the buttons (`CompareWindow.h:42-52`). 12 slots; its
   `Totals` today is 14 (`initTestCase` + `cleanupTestCase` are counted
   by QtTest beyond the slots — measured, see below).
-- `tests/mainwindow.cpp`: `Fixture` (`:92-131`) builds a window whose
+- `tests/mainwindow.cpp`: `Fixture` (`:95-154`) builds a window whose
   left pane shows `<temp>/a` (holds `one.txt`, `two.txt`, `sub/`) and
   right `<temp>/b` (`note.txt`), waits for both listings
-  (`settle()`, `:113-119`), and can click a row (`:121-127`).
+  (`settle()`, `:122-129`), and can click a row (`:134-140`).
   Settings are redirected with `Settings::storeIn`
-  (`:242`); `init()` clears the store (`:245-249`).
-- `tests/panewidget.cpp`: `Fixture` (`:79-137`) builds one pane over a
+  (`:258`); `init()` clears the store (`:261-265`).
+- `tests/panewidget.cpp`: `Fixture` (`:84-144`) builds one pane over a
   temp tree in a shown window; `select(name)` marks one row
-  (`:124-129`).
+  (`:127-133`).
 - `tests/helpers.h`: `writeFile` (`:22-26`), `makeFolder` (`:28-31`),
   `setModified` (`:33-39` — sets a file's mtime, what the date tests
   need), `waitListed` (`:53-60`).
-- **Baselines, measured on 2026-12-05** by running the binaries in
-  `build/bin` (built today, 12:37, matching this tree) offscreen:
+- **Baselines, re-measured on 2026-12-05** by running the binaries in
+  `build/bin` (built 17:20 at the COLS-001 merge, the code of `main`
+  at `9bdc7f4`; not built by this session) offscreen:
   `test_compare` `Totals: 14 passed, 0 failed`; `test_mainwindow`
-  `Totals: 51 passed, 0 failed`; `test_panewidget` `Totals: 48 passed,
+  `Totals: 58 passed, 0 failed`; `test_panewidget` `Totals: 66 passed,
   0 failed`; the whole suite `ctest --test-dir build --timeout 120` →
-  **`100% tests passed, 0 tests failed out of 17`** in 23.4 s.
+  **`100% tests passed, 0 tests failed out of 18`** in 46 s. The
+  plan's original measurements at `46cf3fd` were 14 / 51 / 48 and
+  17/17 in 23.4 s; OPS-002, TABS-001 and COLS-001 landed in between,
+  and THUMB-001's merge (+7/+3 slots, one program) shifts them again
+  before this run.
 
 ## §7 Threads, stop flags, and what the UI does meanwhile
 
@@ -201,42 +213,86 @@ copy of a marked selection.
 
 ## §8 Branches and SPECs in flight
 
-- **`SPEC-THUMB-001`** is being run on `WT-thumb-images` (worktree
-  `../rust-commander-spec-thumb-001`, unmerged). Its diff against
-  `main` was read in this session. It touches **`FileView.{h,cpp}`**
-  heavily: a `Look` enum (Details/Tiles) and a `GridProxyModel`, and —
-  the part this SPEC cares about — **new path-based selection APIs**:
-  `FileView::setMarkedPaths(const QStringList &)`,
-  `setCurrentPath(const QString &)`, `scrollToPath(const QString &)`
-  and the signals `cursorChanged()` / `selectionChanged()`
-  (`git diff main...WT-thumb-images -- src/panels/FileView.h`, the
-  public block after `currentPath()`). It **rewrites
-  `PaneWidget::restoreSelection`** to call those instead of building
-  `QItemSelection` ranges, adds `m_lastCursorPath` beside
-  `m_lastCursorRow` (`git diff main...WT-thumb-images --
-  src/panels/PaneWidget.h`), and adds `Thumbnails`/`GridProxyModel` to
-  `CMakeLists.txt` and a `thumbnails` test to `APP_TESTS`
-  (the diff's CMakeLists hunks). It does **not** touch
-  `MainWindow.{h,cpp}`, `Settings`, or anything under `src/tools/`.
-  **Consequence for this SPEC:** the pane seam of REQ-DIRCMP-008 is
-  written against THUMB's `setMarkedPaths` — three calls, no
-  selection-model arithmetic — and the run waits for THUMB-001 to
-  merge. `depends_on: [SPEC-THUMB-001]`.
-- **`SPEC-UNDO-001`** (being planned by another session; its `spec.md`
-  was read to stay apart) touches `src/ops/*`, the **Edit** menu
-  (`MainWindow.cpp:562-569` region), `PaneWidget`'s GUI-thread quick
-  ops (`PaneWidget.cpp:1017-1062`) and `MultiRenameWindow`. No overlap
-  with this SPEC's files or regions of `MainWindow.cpp` (the tools
-  block `:301-326` and the File menu `:549-553` vs UNDO's Edit menu).
+- **`SPEC-THUMB-001`** is in its **sync phase** on `WT-thumb-images`
+  (worktree `../rust-commander-spec-thumb-001`, unmerged; the
+  roadmap's "In progress" row forbids merging any SPEC that touches
+  `FileView.{h,cpp}`, `PaneWidget.{h,cpp}` or `MainWindow.{h,cpp}`
+  until it lands). **The branch is moving**: while this revision was
+  being written it merged `main` `9bdc7f4` in (tip `fb4283f` ->
+  `d672128`), moving every branch line cite once. The facts below
+  were read at tip `d672128`, its diff measured against `main`
+  `9bdc7f4`; M0 re-reads whatever the branch carries when the run
+  starts (plan audit 1, M-1). The parts this SPEC cares about:
+  - **New path-based selection APIs**: `FileView::setMarkedPaths(const
+    QStringList &)`, `setCurrentPath(const QString &)`,
+    `scrollToPath(const QString &)` (`FileView.h:122-124` **read on
+    `WT-thumb-images`**) and the signals `cursorChanged()` /
+    `selectionChanged()` (`:180-181`).
+  - **`PaneWidget::restoreSelection` rewritten** onto those APIs
+    (`PaneWidget.cpp:1364` at that tip), `m_lastCursorPath` beside
+    `m_lastCursorRow` (`PaneWidget.h:378` at that tip).
+  - `CMakeLists.txt` gains `GridProxyModel` (`:42-43`),
+    `src/ops/Thumbnails` (`:64-65`) and a `thumbnails` test in
+    `APP_TESTS` (`:157`).
+  - **It also touches `MainWindow.{h,cpp}` and `Settings.{h,cpp}`** —
+    the plan's first draft said it did not, which plan-audit 1 (M-1)
+    corrected: the diff measures `MainWindow.cpp` +86 lines,
+    `MainWindow.h` +6, `Settings.cpp` +10, `Settings.h` +5. Its
+    `createActions` hunk inserts the Thumbnails/Tiles actions
+    **inside the tools block this SPEC's §F/§H edit** (now
+    `MainWindow.cpp:348-373`), and its `createMenus` hunk adds rows,
+    so the File-menu and tools-block line regions move at the THUMB
+    merge; the actions and menu rows themselves survive. `src/tools/`
+    **is** untouched (`git diff main...WT-thumb-images -- src/tools/`
+    is empty).
+  - Its test additions: **+7 `TestMainWindow` slots**
+    (`f3OpensAnImageInTheViewerEnterStillTheApp`,
+    `theViewerClosesWithTheWindow`,
+    `theThumbnailsSwitchFollowsTheActivePane`, `theTileEdgeIsRemembered`,
+    `ctrl1SwapsTheActivePaneAndTheViewMenuHoldsTiles`,
+    `leavingTheTilesGivesTheListItsRowsBack`,
+    `ctrlShift1TurnsTheThumbnailsOfTheActivePane`) and **+3
+    `TestPaneWidget` slots** (`everyPaneStartsWithoutThumbnails`,
+    `aRefreshedFolderShowsTheNewPicture`,
+    `ctrl1SwapsListAndTilesAndKeepsTheCursor`), plus a new
+    `tests/thumbnails.cpp` program — measured against `main`
+    `9bdc7f4`, so they land on top of TABS-001's and COLS-001's own
+    additions.
+  - **Consequence for this SPEC:** the pane seam of REQ-DIRCMP-008 is
+    written against THUMB's `setMarkedPaths` — three calls, no
+    selection-model arithmetic — and the run waits for THUMB-001 to
+    merge; every `MainWindow` line citation of this SPEC re-pins at
+    M0. `depends_on: [SPEC-THUMB-001]`.
+- **`SPEC-UNDO-001`** is **in run** on `WT-undo-history` (roadmap row;
+  branch tip `7b64f6f`, moving; its `spec.md` still says
+  `status: planned`). It `[MODIFY]`s `src/ops/*` (`UndoJournal` is
+  new; `FileOps`, `OperationRunner` grow), `MainWindow.{h,cpp}`
+  (+95/+8 on the branch: the Edit-menu actions and undo wiring, with
+  hunks inside `createActions` and after `refreshActions`),
+  `PaneWidget.{h,cpp}` (+5/+16: a public-block hunk, a private member,
+  and hunks at the `setFileClipboard`, `newFolder` and `renameCursor`
+  regions), `MultiRenameWindow.{h,cpp}`, `CMakeLists.txt`,
+  `tests/panewidget.cpp` (+114 lines, 2 slots), `tests/multirename.cpp`
+  and a new `tests/undojournal.cpp`. The plan's first draft said "no
+  overlap with this SPEC's files or regions", which plan-audit 1 (M-3)
+  corrected: **`PaneWidget.{h,cpp}` and `tests/panewidget.cpp` are a
+  shared, co-edited surface** — this SPEC's `selectPaths` beside
+  `selectAll()` (`PaneWidget.h:196`) and `restoreSelection`
+  (`PaneWidget.cpp:1350-1412`) sits in the same public block and file
+  UNDO edits, in different regions and methods — and both touch
+  `MainWindow.cpp` in different regions (this SPEC's tools block and
+  File-menu row vs UNDO's Edit menu). It is **not a `depends_on`
+  case** (this SPEC calls none of UNDO's members — no compile
+  dependency); the merges are sequenced one writer at a time by the
+  roadmap, and M0 re-reads whatever of UNDO-001 has landed.
   What a later **`SYNC-001`** reuses from this one (the roadmap makes
   DIRCMP-001 a dependency of SYNC-001): the whole `FolderCompare`
   engine — its pairing and verdicts are the first half of a sync —
   plus the recursion it deliberately leaves out, and the
   mark-both-panes seam.
-- Four other plans are being written in parallel (CLIPHIST, FLAT,
-  PALETTE, and this one — the roadmap's "In progress" table): they
-  write only under `.moai/specs/`; no `src/` conflict is possible in
-  the plan phase.
+- Other plans written in parallel (CLIPHIST, FLAT, PALETTE, and this
+  one — the roadmap's "In progress" table) write only under
+  `.moai/specs/`; no `src/` conflict is possible in the plan phase.
 
 ## §9 Conventions observed
 
@@ -249,8 +305,8 @@ copy of a marked selection.
   (the TABS-001 form); `### Out of Scope — <topic>` H3 headings with
   `-` bullets.
 - Qt floor 6.5 (`CMakeLists.txt:17`), C++20 (`:12`), tested on Qt
-  6.10.3 (`README.md:218`).
-- CTest timeout 60 s (`CMakeLists.txt:142`) — a test that waits on a
+  6.10.3 (`README.md:222`).
+- CTest timeout 60 s (`CMakeLists.txt:146`) — a test that waits on a
   real long compare must not exist; the engine tests use tiny folders
   and a stop flag the test itself sets.
 
