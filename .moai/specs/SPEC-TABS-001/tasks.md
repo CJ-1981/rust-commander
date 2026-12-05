@@ -1,7 +1,7 @@
 # SPEC-TABS-001 — Tasks
 
-Scope of this task file: milestones M0-M3 of `plan.md` §I (the menu and
-the ticks). M4-M6 (drops and drags on the bar) are a later task file.
+Milestones M0-M7 of `plan.md` §I. M0-M3 were the first half of the run;
+M4-M6 the second, M7 its final checks.
 
 | Task ID | Description | Requirement | Dependencies | Planned Files | Status |
 |---------|-------------|-------------|--------------|---------------|--------|
@@ -16,3 +16,14 @@ the ticks). M4-M6 (drops and drags on the bar) are a later task file.
 | T-009 | RED: `lockedAndKeptTabsSurviveARestart`, `anOldSettingsFileHasNoTicks` in tests/mainwindow.cpp; the failures recorded | REQ-TABS-002, REQ-TABS-003 | T-008 | tests/mainwindow.cpp | done |
 | T-010 | GREEN: `Settings::tabFlags`/`setTabFlags` under `panes/<n>/locked` and `panes/<n>/kept`; saved in `MainWindow::closeEvent`, applied at startup | REQ-TABS-002, REQ-TABS-003 | T-009 | src/app/Settings.h, src/app/Settings.cpp, src/app/MainWindow.cpp | done |
 | T-011 | M3 gate and final: clean build without new warnings, suite 17/17, panewidget 57, mainwindow 54, fileview 18; test_panewidget and test_mainwindow five runs each without a failure; commit | - | T-010 | - | done |
+| T-012 | M4 RED: `theDropRuleIsOneFunction` in tests/fileview.cpp; `aFileDropOnATabLandsInItsFolder`, `aTabDropFollowsTheModifiers`, `aFolderDroppedOnItsOwnTabDoesNothing` in tests/panewidget.cpp; the failures recorded | REQ-TABS-005 | T-011 | tests/fileview.cpp, tests/panewidget.cpp | done |
+| T-013 | M4 GREEN: the `dropAction` helper out of `FileView::dropEvent` (with the `@MX:ANCHOR`); `TabBar` accepts drags with urls, marks the tab under them, emits `filesDropped`; the tail of `dropped` is `startTransfer`, called by it and by the new `droppedOnTab`; the `dropping` style rule in Theme.cpp | REQ-TABS-005 | T-012 | src/panels/FileView.h, src/panels/FileView.cpp, src/panels/TabBar.h, src/panels/TabBar.cpp, src/panels/PaneWidget.h, src/panels/PaneWidget.cpp, src/app/Theme.cpp | done |
+| T-014 | M4 gate: build clean, the four tests green, the rest unchanged; commit | - | T-013 | - | done |
+| T-015 | M5 RED: `aDragHeldOverATabSwitchesToIt`, `aDragMovingToAnotherTabRestartsTheWait` in tests/panewidget.cpp; the failures recorded | REQ-TABS-006 | T-014 | tests/panewidget.cpp | done |
+| T-016 | M5 GREEN: the single-shot hover `QTimer` on `TabBar` (start on enter, restart on another tab, stop off the tabs and at the drop), `setHoverSwitchInterval`, `hoverSwitch` making the tab current in the pane | REQ-TABS-006 | T-015 | src/panels/TabBar.h, src/panels/TabBar.cpp, src/panels/PaneWidget.cpp | done |
+| T-017 | M5 gate: build clean, the two tests green, the rest unchanged; commit | - | T-016 | - | done |
+| T-018 | M6 RED: `aTabDroppedOnTheOtherPaneMovesThere`, `aTabDroppedWithCtrlIsCopied`, `theLastTabIsNotMovedToTheOtherPane` in tests/panewidget.cpp, with two panes and a recording `TabBar` subclass; the failures recorded | REQ-TABS-007 | T-017 | tests/panewidget.cpp | done |
+| T-019 | M6 GREEN: `TabBar` remembers the pressed tab, takes the drag out past the bar's edge through `performTabDrag` and sends the base the release (with the `@MX:WARN`); the mime names the tab by its side button (with the `@MX:NOTE`); `PaneWidget` becomes a drop site for another pane's tab drag, moving or copying the tab through `handOverTab`/`receiveTab` | REQ-TABS-007 | T-018 | src/panels/TabBar.h, src/panels/TabBar.cpp, src/panels/PaneWidget.h, src/panels/PaneWidget.cpp | done |
+| T-020 | M6 gate: build clean, the three tests green, the rest unchanged; commit | - | T-019 | - | done |
+| T-021 | M7 final: clean build without new warnings, suite 17/17, the totals of the run (panewidget 65, mainwindow 54, fileview 19); the two timed binaries five runs each; `git status` clean; the record in progress.md §E | - | T-014, T-017, T-020 | - | done |
+| T-014 | Review finding: the drop highlight was never drawn (property on the bar, selector for a tab). RED: `aFileDragHighlightsTheTabUnderIt` reads pixels, `'tabDuring != tabBefore' returned FALSE`. GREEN: `TabBar::paintEvent` fills the tab under a drag with `Theme::hover()`; dead rule removed from `Theme.cpp` | REQ-TABS-005, REQ-TABS-006 | T-010 | src/panels/TabBar.{h,cpp}, src/app/Theme.cpp, tests/panewidget.cpp | done |

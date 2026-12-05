@@ -387,5 +387,335 @@ IgnoreAction) — it does not hang, and it does not leave the bar stuck.**
   a multi-character constant in `tests/mainwindow.cpp`); none new in the
   files touched.
 - M4-M6 (drops on a tab, the hover switch, the drag to the other pane) and
-  M7 are not part of this run half; `TabBar` carries only the context
-  menu, with room for the rest.
+  M7 are the second half of the run; the record continues below.
+
+### M4 — files dropped on a tab (2026-12-05)
+
+- **RED.** `theDropRuleIsOneFunction` added to `tests/fileview.cpp` and the
+  three panewidget tests (`aFileDropOnATabLandsInItsFolder`,
+  `aTabDropFollowsTheModifiers`, `aFolderDroppedOnItsOwnTabDoesNothing`)
+  added first. The fileview build stops on
+  `error: no member named 'dropAction' in 'FileView'` — the missing-symbol
+  RED, as in M1-M3. The panewidget binary builds and all three fail on the
+  reason they name:
+  `'dropOnTab(f, mime, 1)' returned FALSE` — the drag over the tab is not
+  accepted (the bar has no drag handling yet). One test bug on the way,
+  fixed in the test: `aFileDropOnATabLandsInItsFolder` first forgot that
+  `addTab` makes the new tab current, and had to switch back to tab 0
+  before the drop, as AC-010 has it ("tab 1 on /a current").
+- **GREEN.** `test_panewidget` `Totals: 60 passed, 0 failed` (57 + 3);
+  `test_fileview` `Totals: 19 passed, 0 failed` (18 + 1);
+  `test_mainwindow` 54 unchanged; suite **17/17**.
+- **What went in** (plan §G.3, §G.1, §G.2, §G.5): `FileView::dropAction`
+  — the decision taken out of `dropEvent` (`FileView.cpp` 934-945 old),
+  which now calls it; the `@MX:ANCHOR` on the helper (plan §M).
+  `TabBar`: `setAcceptDrops(true)`, drag enter/move/leave/drop — a drag
+  with urls is taken over any tab and the tab it sits on is marked with
+  the bar's dynamic property `dropping` (cleared on leaving the tabs, on
+  leaving the bar and at the drop); the drop asks `dropAction` for the
+  event's action and emits `filesDropped(index, mime, mods)`. A drag
+  without urls is ignored, so a tab drag (M6) will reach the pane.
+  `PaneWidget`: the tail of `dropped` (the ask menu through to
+  `m_runner.move`/`copy`, with its queued defer) is now
+  `startTransfer(paths, targetFolder, action, ask)`, called by `dropped`
+  and by the new `droppedOnTab` — which refuses what `dropIsPossible`
+  refuses before anything is asked or run. `Theme.cpp`: the rule
+  `QTabBar::tab[dropping="true"] { background: @hover@; }` beside the
+  hover rule.
+- **Deviations from plan.md / acceptance.md, recorded:**
+  - §G.3 says "`dropEvent` calls it; so does `TabBar`'s drop before it
+    emits" — both call sites are there, but `TabBar` only sets the
+    action on the event with the answer; the transfer follows from
+    `PaneWidget::droppedOnTab` asking `dropAction` again, because §G.1
+    says "the drop emits `filesDropped`; the rule is not decided here"
+    and the signal carries only mime and modifiers. The rule itself is
+    still written once.
+  - The `dropping` property is set on the **bar**, not per tab: a
+    `QTabBar` has no per-tab widget to carry a dynamic property, and a
+    style-sheet property selector matches the widget, so
+    `QTabBar::tab[dropping="true"]` styles the bar's tabs while the drag
+    sits on one of them. AC-013 reads the property off the bar; the look
+    (one tab against the whole bar under the highlight) is a hand check
+    on macOS, as §D.4 already says.
+- **Commit:** see the next line of this file.
+
+### M5 — a drag held over a tab switches to it (2026-12-05)
+
+- **RED.** `aDragHeldOverATabSwitchesToIt` and
+  `aDragMovingToAnotherTabRestartsTheWait` added to `tests/panewidget.cpp`
+  first. Build:
+  `error: no member named 'setHoverSwitchInterval' in 'TabBar'` — the
+  missing-symbol RED, as in M1-M3. One test bug on the way, fixed in the
+  tests: as in M4, `addTab` makes the new tab current, so both tests switch
+  back to tab 0 before the drag, as AC-013 has it ("tab 1 current").
+- **GREEN.** `test_panewidget` `Totals: 62 passed, 0 failed` (60 + 2);
+  suite **17/17**; `test_mainwindow` 54 and `test_fileview` 19 unchanged.
+- **What went in** (plan §G.1): `TabBar` owns a single-shot `QTimer`
+  (`m_hover`, 600 ms default) and `setHoverSwitchInterval`; `hoverOver`
+  starts it when a file drag enters a tab, restarts it when the drag moves
+  to another tab (staying on one tab does not restart it), and stops it off
+  the tabs and at the drop; the timeout emits `hoverSwitch(index)`, and
+  `PaneWidget` connects it to the bar's `setCurrentIndex`. The dropping
+  mark behaves as M4 built it (on for the tab the drag sits on, off after a
+  leave or a drop).
+- **Deviations from plan.md / acceptance.md, recorded:**
+  - The interval of the restart test is 200 ms, not the 5 ms AC-013's
+    "as that, fresh" carries: a move *inside* a 5 ms wait cannot be timed
+    deterministically, and without the move inside the wait the test cannot
+    tell a restart from a first start. 200 ms with a move at 100 ms pins
+    the same behaviour (tab 1 skipped, tab 2 switched to, once) without
+    the race; plan §J-8's "a few milliseconds" named the first test only.
+  - The plan sketch's `filesHovered(int, bool)` signal was not added:
+    nothing consumes it — the mark and the clock are the bar's own, and
+    the pane hears only `hoverSwitch` and `filesDropped`.
+- **Commit:** see the next line of this file.
+
+### M6 — a tab dragged to the other pane (2026-12-05)
+
+- **RED.** The three panewidget tests added first, with a `PairFixture`
+  (two panes in one window) and a `RecordingTabBar` overriding
+  `performTabDrag` to record. Build errors:
+  `only virtual member functions can be marked 'override'` (no
+  `performTabDrag` in TabBar yet), `use of undeclared identifier
+  'tabDragFormat'`, and `no matching constructor for initialization of
+  'PaneWidget'` — the missing-symbol RED. One test-side gap on the way
+  (PairFixture had no `settle()`), fixed in the test.
+- **GREEN.** `test_panewidget` `Totals: 65 passed, 0 failed` (62 + 3) —
+  the total the run expected; suite **17/17**; `test_mainwindow` 54 and
+  `test_fileview` 19 unchanged.
+- **What went in** (plan §G.1, §G.2): `TabBar::mousePressEvent` remembers
+  the pressed tab and its close/pin button; `mouseMoveEvent`, with the
+  button held and the pointer past the bar's edge by more than
+  `QApplication::startDragDistance()`, rebuilds the current index by that
+  button (the bar's own move may have shifted the tab while the pointer
+  was still inside), builds the mime — the one format
+  `application/x-rust-commander-tab`, its data the button as a number,
+  no urls — and calls the virtual `performTabDrag(index, mods, mime)`,
+  whose base runs `QDrag::exec(Copy | Move)`, Move proposed, Copy with
+  Ctrl. After the drag the bar is sent the `QMouseEvent` release the base
+  still waits for (the `@MX:WARN`, plan §M). `PaneWidget` becomes a drop
+  site: `dragEnterEvent`/`dropEvent` take only a tab drag from ANOTHER
+  pane — the source pane found through `event->source()`'s bar and its
+  parent when there is one — and resolve the tab by the button the mime
+  names, validated against the widgets of this application before use.
+  The move hands the whole tab over (`handOverTab` removes it, refusing
+  the last tab of a pane; a copy is always allowed) and `receiveTab`
+  inserts it through `insertTab` with the handed ticks and history,
+  current, at the tab under the pointer when the drop is on the bar,
+  else at the end. `PaneWidget`'s constructor takes an optional bar, so
+  the test can hand the pane a recording one.
+- **Deviations from plan.md / acceptance.md, recorded:**
+  - `performTabDrag` takes the mime as a parameter; the plan's sketch
+    named only `(int index, Qt::KeyboardModifiers)`. AC-014 asserts the
+    *recorded* mime's formats, and the FileView::performDrag precedent
+    hands the mime to the seam — the sketch was abbreviated.
+  - `event->source()` is **always null for a delivered-by-hand event**:
+    it reads the drag manager's running-drag state, not the event
+    (probed: null even with a live `QDrag`). The documents' check ("the
+    drag's source is a TabBar of another pane") is implemented first,
+    and a delivered-by-hand event — a test's, the only kind that carries
+    no source — falls back to the pane named through the button the mime
+    carries, after that pointer is validated against
+    `QApplication::allWidgets()`. A real foreign drag has no valid
+    pointer of ours, so the fallback cannot accept one.
+  - The plan sketch's `tabDroppedOut(int, Qt::KeyboardModifiers)` test
+    seam was not added: the ACs deliver the drop at the far end
+    themselves, and nothing consumes the signal.
+  - Two of the probe's facts, honoured and now covered by tests: the
+    takeover sends the release to the base, and the drop finds the tab
+    by its button. A cancelled drag (the override records, nothing is
+    dropped) is the AC-016 "drop that changes nothing" path; the source
+    tab stays where the bar's own move put it — not undone, as §J-2
+    accepts.
+- **Test findings on the way (both fixed in the tests, no product
+  change):** a bare widget member in the fixture struct that a layout
+  reparents is destroyed twice (as the pane's child, then as the
+  member) — SIGABRT in `QObjectPrivate::deleteChildren` at test end; the
+  bar is now heap-allocated and owned by the pane. And Qt delivers a
+  `QDropEvent` to a plain QWidget only after an accepted
+  `QDragEnterEvent` (probed; real drags always send the enter first), so
+  `deliverTabDrop` sends the enter, exactly as the file-list drop helper
+  does.
+- **Commit:** see the next line of this file.
+
+### M7 — the final checks (2026-12-05)
+
+All commands run in the `WT-tab-menus` worktree, offscreen, at HEAD
+`fd4e211` (the M6 commit).
+
+- **Clean build, no new warnings.** The tree was deleted and reconfigured
+  (`rm -rf build`, fresh `cmake -B build`), then `cmake --build build`:
+  three warnings, all pre-existing and in files this SPEC's second half
+  did not touch — the `nodiscard` in `src/app/Updater.cpp:243`, the
+  multi-character constant in `tests/mainwindow.cpp:532`, and a
+  deprecated `qWarn` in `tests/compare.cpp:33` (in the tree before the
+  run; not one of the two the M0-M3 record names, and equally not mine).
+  Nothing in `TabBar.{h,cpp}`, `PaneWidget.{h,cpp}`, `FileView.{h,cpp}`,
+  `Theme.cpp` or `tests/panewidget.cpp`.
+- **Suite.** `ctest --test-dir build --output-on-failure --timeout 120`:
+  **17/17** (33.3 s).
+- **Totals at the end of the run:** `test_panewidget`
+  `Totals: 65 passed, 0 failed` (57 + 8: M4 3, M5 2, M6 3);
+  `test_mainwindow` `Totals: 54 passed, 0 failed` (unchanged);
+  `test_fileview` `Totals: 19 passed, 0 failed` (18 + 1) — the counts
+  the run was given.
+- **Stability.** Five runs in a row each, all exit 0:
+  `test_panewidget` 65 passed ×5, `test_mainwindow` 54 passed ×5.
+- **Working tree.** `git status --porcelain`: only
+  `.moai/state/config-cache.json` (runtime telemetry, not committed) —
+  everything else is in the four commits below.
+- **MX tags.** The four of plan §M for this half are in place: the
+  `@MX:WARN` on `TabBar::mouseMoveEvent` (the release to the base),
+  the `@MX:NOTE` on the button-named tab in `handOverTab`, the
+  `@MX:ANCHOR` on `FileView::dropAction` (the header carries it beside
+  the declaration, the .cpp beside the definition), and M1's lock-branch
+  note is untouched.
+
+### Drifted citations
+
+The plan and the acceptance file were read at `cce646d`; M0's record
+carries the drift to the run's start. These are the ones this half met:
+
+- plan §G.3, `FileView.cpp:920-954` (`dropEvent`) with the decision at
+  `:941-944`: at M4's start the decision block stood at `:934-945`; after
+  the extraction `dropAction` is `FileView.cpp:259-278` and `dropEvent`
+  `:940`.
+- plan §G.2, `dropped` at `PaneWidget.cpp:1390-1428` → `1460-1498` at the
+  run's start (M0 recorded): after the M4 split `dropped` is `:1848`,
+  `startTransfer` `:1863`, `droppedOnTab` `:1897`.
+- plan §G.1, `FileView.h:103-105` (`performDrag`) → `:105` at the run's
+  start (M0 recorded) → `:112` now (`dropAction`'s declaration went in at
+  `:63-66`).
+- plan §G.5 / audit, `Theme.cpp:142-149`: the tab rules now `:142-147`,
+  the new `dropping` rule at `:146`.
+- acceptance §D.1 (AC-011), `tests/panewidget.cpp:822-847`
+  (`aDropFromTheOtherPaneAsksFirst`) → `849-874` at the run's start →
+  the definition is at `:1052` now (the M4 drop helpers went in above
+  it). Its timed-Escape pattern is unchanged and reused as the AC asks.
+- acceptance §D.1 (AC-008), `tests/mainwindow.cpp:605-639`: M0 recorded
+  `630-672`; this half did not touch that file, and nothing drifted
+  further.
+
+### Review list — likely problem spots, edges without a test, assumptions
+
+- **The dropping highlight is per-bar.** The `dropping` property lives on
+  the `QTabBar` (no per-tab widget exists for one), so the style rule
+  answers for the bar's tabs while a file drag sits on one of them. AC-013
+  reads the property off the bar; the look is a hand check (below). A
+  one-tab highlight would need painting in `TabBar::paintEvent`, not a
+  style rule — left out of this run on purpose.
+- **The moved tab's "history" is small by design.** AC-014's moved tab is
+  locked, and the lock cut its history to the one folder (§B), so the test
+  asserts `canGoBack()` false. `handOverTab` copies `entry.history`
+  whatever it holds; a move of an unlocked tab with a long history has no
+  test.
+- **A kept tab's copy is kept too** (`receiveTab` sets the tick the same
+  way); AC-015 asserts the lock only, not the pin. A kept tab's MOVE also
+  works (`handOverTab` does not refuse kept tabs — a move is not a
+  close); untested.
+- **A moved-away tab is not on the closed list** — `handOverTab` does not
+  push a `ClosedTab`, so Reopen closed tab cannot bring it back. Intended
+  (a move is not a close); no test pins it.
+- **Two tabs showing the same folder:** the button names the exact tab, so
+  the right one moves; no test builds that setup.
+- **A tab drag dropped on the source pane's file list** rides on M0's
+  probe (b) (FileView ignores no-url mimes, the event propagates to the
+  pane) and on `draggedFrom` refusing the pane itself; AC-016 covers the
+  pane-direct delivery, not the propagation.
+- **The proposed action of the real drag** (Move; Copy with Ctrl) is set
+  in the base `performTabDrag` and is not observable offscreen —
+  `QDrag::exec` returns `IgnoreAction` at once there (M0). Hand check.
+- **No drag pixmap is set** for a tab drag; the platform shows its default
+  drag cursor. Hand check.
+- **Assumption:** `m_pressButton` is never null in production (every tab
+  gets a close or pin in `createTab`). A null would put "0" in the mime,
+  find no tab at the far end, and the drop would be refused — safe by
+  construction, and the tests never hit it.
+- **Assumption:** `QApplication::allWidgets()` validation is enough to
+  make the mime's pointer safe; a foreign process cannot know our
+  addresses, so a forged format finds no widget and is refused.
+
+### What the offscreen platform cannot show — hand checks owed on macOS
+
+1. **A real file drag onto a tab** (AC-010's shape): the highlighted tab's
+   look — remembering the per-bar caveat above — the copy landing in that
+   tab's folder, and the current tab not changing.
+2. **A real tab drag-out** (AC-014..016's shape, §D.4, §J-1): the takeover
+   past the bar's edge, the bar healthy right after (a plain click
+   switches, a press-and-move reorders), the drop landing in the other
+   pane, and a **cancelled** drag (Escape mid-drag): the tab stays where
+   the bar's own move put it — §J-2's accepted behaviour — and nothing
+   arrives in the other pane.
+3. **The hover switch** under a real, perfectly still drag (600 ms).
+4. **The proposed action**: a plain drag proposes Move, Ctrl proposes
+   Copy — what the receiving side negotiates.
+
+### The run, closed
+
+- Commits of the second half: `25508c6` (M4), `7f1d9c2` (M5), `fd4e211`
+  (M6), and this record. M7 needed no code fix, so it has none.
+- Totals: `test_panewidget` 57 -> **65** (+8, AC-009..016 over 8 tests),
+  `test_mainwindow` **54** unchanged, `test_fileview` 18 -> **19** (+1,
+  AC-009); suite **17/17**.
+- The hand checks above are owed by the owner on macOS; nothing in the
+  tests claims them.
+
+### Orchestrator's review: the drop highlight was never drawn (2026-12-05)
+
+- **Finding.** After M6, in a review of the diff: `plan.md` §G.5's rule
+  `QTabBar::tab[dropping="true"]` looks for the property on a tab, and the
+  code of M4 set it on the bar (`TabBar::markDropping`). A `QTabBar::tab`
+  selector reads the bar's properties only, so the rule could not match:
+  nothing was highlighted, against REQ-TABS-005. The test of AC-013
+  passed because it read the property, not the pixels.
+- **RED.** A new test, `aFileDragHighlightsTheTabUnderIt`
+  (`tests/panewidget.cpp`), reads pixels off a `grab()` of the bar: tab 2's
+  background against tab 3's. First run: `FAIL! 'tabDuring != tabBefore'
+  returned FALSE` — the tab under the drag did not change. The same line
+  failed again after the fix was written, with the painting switched off,
+  so the test passes for the reason it names.
+- **GREEN.** `TabBar::paintEvent` fills the tab under a drag with
+  `Theme::hover()` in the tab's shape and then lets the bar paint over it.
+  The dead rule is removed from `Theme.cpp`. A selected tab's own
+  background covers the wash, so it shows no second highlight.
+- **Two things learnt on the way.** Drawing the tab "as hovered" through
+  the style showed nothing: that needs the sheet's `:hover` rule, and the
+  pane test program applies no theme. And a plain fill showed nothing
+  either, for the same reason: without the sheet the platform style paints
+  every unselected tab opaque. The test now applies `Theme::apply(Light)`
+  first, as the window does, so it looks at what users see.
+- **Coupling left in place:** the wash rounds the top corners by 6, the
+  number the sheet gives `QTabBar::tab` (`Theme.cpp`). Changing one means
+  changing the other.
+- **Who wrote it.** The implementer agent wrote the test and stopped on the
+  account's usage limit before the fix; the orchestrator wrote the fix.
+  Not an independent pair of hands for this one.
+- **After the fix:** suite `17/17`; `test_panewidget` `Totals: 66 passed, 0
+  failed` (+18 against the run's baseline, one over the planned +17: the
+  pixel test), `test_mainwindow` `54 passed, 0 failed`, `test_fileview`
+  `19 passed, 0 failed`; five runs each of the pane and window programs,
+  none failing. Commit `135b469`.
+
+## F. The run as it stands (M0-M7)
+
+- **Branch:** `WT-tab-menus`, cut from `main` at `a8dfc2c`. Commits:
+  `48acdbf` (M1), `e6135d0` (M2), `85f2cd1` (M3), `25508c6` (M4),
+  `7f1d9c2` (M5), `fd4e211` (M6), `03fec72` (record), `135b469` (the
+  highlight fix). Not merged, not pushed.
+- **Criteria:** AC-001 to AC-016 each have a passing test; the totals
+  above are the evidence. AC-013's look is the pixel test.
+- **Not verified by any test, to be checked by hand on macOS before the
+  merge** (the offscreen platform cannot show them):
+  - a real tab dragged out of its bar and dropped on the other pane, and
+    a cancelled one (the bar's health, the tab left where the bar's own
+    move put it);
+  - the drag's cursor: no drag image is set for a tab drag;
+  - the hover switch on a drag held perfectly still;
+  - tab widths with two side buttons when the bar is full, and the lock
+    and pin icons at 16 px in the light and the dark theme;
+  - the tab menu, which is popped up rather than run as a nested loop
+    (the file list's menu is run as one).
+- **Not merged because of SPEC-THUMB-001:** it edits `addTab`, `closeTab`
+  and `showFolder` in `PaneWidget.cpp` and rewrites `FileView`'s drag code
+  in its own worktree. Whichever of the two lands second takes a small
+  rebase.
