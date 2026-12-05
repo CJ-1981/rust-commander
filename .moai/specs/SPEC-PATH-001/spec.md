@@ -117,13 +117,13 @@ Detailed Given-When-Then scenarios: `acceptance.md`.
 
 | AC | Requirement | Test | Status |
 |---|---|---|---|
-| AC-001 | REQ-PATH-001 | `test_panewidget` `copyPathsPutsThePathsOfTheMarkedRowsOnTheClipboard` | pending |
-| AC-002 | REQ-PATH-001, REQ-PATH-002 | `test_panewidget` `theRowUnderTheCursorStandsInForTheMarks` | pending |
-| AC-003 | REQ-PATH-002 | `test_panewidget` `copyNamesPutsOnlyTheNamesOnTheClipboard` | pending |
-| AC-004 | REQ-PATH-003 | `test_mainwindow` `copyPathPutsTheFolderShownInTheActivePaneOnTheClipboard` | pending |
-| AC-005 | REQ-PATH-004 | `test_mainwindow` `withNothingToWorkOnTheTextCopiesAreDisabledButCopyPathIsNot` | pending |
-| AC-006 | REQ-PATH-006 | `test_mainwindow` `theEditMenuAndTheContextMenuOfferTheThreeWithoutKeysOrButtons` | pending |
-| AC-007 | REQ-PATH-005 | `test_mainwindow` `aCopyOnTheFileClipboardIsDroppedByTheTextAndACutStays` | pending |
+| AC-001 | REQ-PATH-001 | `test_panewidget` `copyPathsPutsThePathsOfTheMarkedRowsOnTheClipboard` | pass |
+| AC-002 | REQ-PATH-001, REQ-PATH-002 | `test_panewidget` `theRowUnderTheCursorStandsInForTheMarks` | pass |
+| AC-003 | REQ-PATH-002 | `test_panewidget` `copyNamesPutsOnlyTheNamesOnTheClipboard` | pass |
+| AC-004 | REQ-PATH-003 | `test_mainwindow` `copyPathPutsTheFolderShownInTheActivePaneOnTheClipboard` | pass |
+| AC-005 | REQ-PATH-004 | `test_mainwindow` `withNothingToWorkOnTheTextCopiesAreDisabledButCopyPathIsNot` | pass |
+| AC-006 | REQ-PATH-006 | `test_mainwindow` `theEditMenuAndTheContextMenuOfferTheThreeWithoutKeysOrButtons` | pass |
+| AC-007 | REQ-PATH-005 | `test_mainwindow` `aCopyOnTheFileClipboardIsDroppedByTheTextAndACutStays` | pass |
 
 The second half of REQ-PATH-004 (the stale listing) has no test of its
 own: no listing can be held back deterministically offscreen. It is

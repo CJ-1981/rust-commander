@@ -58,11 +58,120 @@
 
 ## §E.2 Run-phase Evidence
 
-_<pending run-phase>_
+Run on 2026-12-05, solo and serial, in the worktree
+`../rust-commander-spec-path-001` (branch `WT-path-copies`, HEAD `a61fb55`,
+working tree clean at the start; SPEC-CLIP-001's work is committed there,
+so the plan's line numbers were re-read before every edit). Mode: TDD,
+RED -> GREEN per milestone. Nothing was committed, branched or stashed in
+the worktree. Baseline before any change (fresh Release build, offscreen):
+`test_mainwindow` **38 passed**, `test_panewidget` **41 passed**, 0 failed
+each — the same figures the plan expected, so the after-figures stay 42
+and 44.
+
+### M1 — `PaneWidget` (REQ-PATH-001, 002; AC-001..003)
+
+- **RED 1:** the three tests added to `tests/panewidget.cpp` after the
+  clipboard block, then `cmake --build build --target test_panewidget` ->
+  exit 1, first error `tests/panewidget.cpp:1326:12: error: no member named
+  'copyPaths' in 'PaneWidget'` (then `copyNames`, 5 more of the same).
+- **RED 2:** empty declarations (`copyPaths() {}` and friends) so that the
+  core behaviour fails on an assertion before the body is written -> exit 1,
+  `Totals: 41 passed, 3 failed`: each of the three fails with
+  `Compared values are not the same`, actual `""` (nothing written).
+- **GREEN (first run):** the three functions + the `putTextOnClipboard`
+  helper (guard as `src/ops/Clipboard.cpp:10`) + `<QClipboard>`,
+  `<QGuiApplication>` -> exit 2, `Totals: 43 passed, 1 failed` —
+  `copyNamesPutsOnlyTheNamesOnTheClipboard`: actual `"b\none.txt"`,
+  expected `"one.txt\nb"`. Test-side mistake: `acceptance.md` AC-003
+  spells the text in the order of the marking, but the requirement it
+  traces to (REQ-PATH-002, "the same order and form" as REQ-PATH-001's
+  "top to bottom") and AC-001a make the order of the rows normative, and
+  the folder row comes first (`b`, `one.txt`, `two.txt`). The expectation
+  was corrected to `"b\none.txt"`; no product code was involved.
+- **GREEN:** exit 0, `Totals: 44 passed, 0 failed, 0 skipped, 0
+  blacklisted` (AC-001, AC-001a, AC-002, AC-003).
+
+### M2 — `MainWindow` (REQ-PATH-003..006; AC-004..007)
+
+- **RED 1:** the four tests added to `tests/mainwindow.cpp` after the
+  clipboard block and `theEditMenuHolds…` changed to `mid(0, 3)` in the
+  same edit, then `cmake --build build --target test_mainwindow` -> exit 1,
+  first error `tests/mainwindow.cpp:1240:25: error: no member named
+  'copyPath' in 'MainWindow::Actions'` (then `copyPathAndName`,
+  `copyName`, 5 more of the same).
+- **RED 2:** the `Actions` members declared and the three plain actions
+  made (text, tool tip, `NoRole`) but not connected and not placed, so
+  that AC-007 fails on an assertion before the wiring is written ->
+  exit 1, `Totals: 38 passed, 4 failed`: AC-004 `Compared values are not
+  the same` (the trigger wrote nothing), AC-005
+  `'!actions.copyPathAndName->isEnabled()' returned FALSE` (never
+  disabled), AC-006 `Compared values are not the same` (the Edit menu
+  shape), AC-007 `'clip->paths().isEmpty()' returned FALSE` (the copy was
+  not dropped).
+- **GREEN (first run):** the handlers, the submenu
+  `m_copyTextMenu` in `createActions()`, its `menuAction()` after
+  `a.paste` in `menuActions`, the three after `edit->addSeparator()` in
+  `createMenus()`, and the two row copies added to the `work` loop of
+  `refreshActions()` -> exit 0 on the first run, `Totals: 42 passed,
+  0 failed, 0 skipped, 0 blacklisted` (AC-004..007).
+
+### M3 — Verification (plan §G, the M3 list of the run brief)
+
+| Check | Command | Result |
+|---|---|---|
+| Build | `cmake --build build` | exit 0, no warnings |
+| Pane | `QT_QPA_PLATFORM=offscreen ./build/bin/test_panewidget` | `Totals: 44 passed, 0 failed, 0 skipped, 0 blacklisted, 4175ms` |
+| Window | `QT_QPA_PLATFORM=offscreen ./build/bin/test_mainwindow` | `Totals: 42 passed, 0 failed, 0 skipped, 0 blacklisted, 2353ms` |
+| Stability | the 5x run | `run 1..5 exit: 0` |
+| Suite | `RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120` | `100% tests passed, 0 tests failed out of 17`, total 24.02 sec |
+| Scope | `git status --porcelain`, `git diff --stat` | exactly the six files of §J: `src/app/MainWindow.{cpp,h}`, `src/panels/PaneWidget.{cpp,h}`, `tests/mainwindow.cpp`, `tests/panewidget.cpp` (+320/-3); no untracked file |
+| Key row | `git diff -- src/app/MainWindow.cpp \| grep -c -i keyrow` | 0 |
+| Frozen code | `git diff -- src/ops tests/clipboard.cpp CMakeLists.txt resources README.md \| wc -l` | 0 (the tree was clean at the start, so diff vs HEAD is exactly this run's change) |
+
+Not verified here (manual looks, as the plan allows): the native macOS
+menu bar (H-2) and a paste into Terminal (H-3); the offscreen run and
+AC-006's `toolTip()` assertions stand in for them in the suite.
+
+### Deviations from plan.md and acceptance.md
+
+- **Line numbers:** as hazard H-8 said, they had moved (SPEC-CLIP-001
+  committed since); every §E site was re-read and edited at its current
+  line. `tests/mainwindow.cpp` "after the clipboard block" is now the end
+  of the file (after `ctrlCXAndVEditTheTextOfAFieldAndPasteNoFiles`); in
+  `tests/panewidget.cpp` the end of the file likewise.
+- **Tool tips are set explicitly** (`action->setToolTip(action->text())`),
+  where §D said "a plain `QAction`'s tool tip is its text": the code base
+  sets the tool tip of every action (the `make` helper does), REQ-PATH-006
+  requires the equality and AC-006 asserts it, so it is set rather than
+  relied on. The `make` helper's own two branches do the same.
+- **AC-003's expected text** (test-side, recorded at M1 GREEN above):
+  `one.txt\nb` corrected to `b\none.txt`, the order of the rows that
+  REQ-PATH-002 mandates.
+- The three actions are made with a small loop over
+  `{copyPathAndName, copyName, copyPath}` for the common parts (tool tip,
+  `NoRole`), with the three `connect`s written out; §E described them as
+  three single declarations. The shape in the menus is as §B decided:
+  flat in the Edit menu after a separator, the submenu only in the
+  context menu, after `a.paste`.
 
 ## §E.3 Run-phase Audit-Ready Signal
 
-_<pending run-phase>_
+- Artifact set: spec.md, plan.md, acceptance.md, research.md,
+  spec-compact.md, progress.md (progress.md updated with §E.2 above;
+  `spec.md` §F table set to `pass`).
+- All seven AC pass: AC-001..003 in `test_panewidget`, AC-004..007 in
+  `test_mainwindow`; totals 44 and 42 passed, 0 failed, 0 skipped —
+  baseline (38, 41) + (4, 3) as the plan expected.
+- Full suite green: `cmake --build build` exit 0; `RC_TEST_TRASH=1 ctest`
+  17/17 passed.
+- Scope: exactly the six files of §J, verified by `git status --porcelain`
+  and `git diff --stat`; frozen files (src/ops, tests/clipboard.cpp,
+  CMakeLists.txt, resources, README.md) at 0 diff lines.
+- MX tags: the two `@MX:NOTE` comments of §K are in
+  `PaneWidget::putTextOnClipboard` and at the three actions in
+  `MainWindow::createActions()`.
+- Deviations: three, all minor and recorded in §E.2 above (stale line
+  numbers, explicit tool tips, the AC-003 order correction).
 
 ## §E.4 Sync-phase Audit-Ready Signal
 
