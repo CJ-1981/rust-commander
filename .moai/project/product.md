@@ -34,7 +34,7 @@ Rust Commander is a keyboard-driven, dual-pane file manager in the spirit of Tot
 - Rename, multi-rename, create folder, create file, move to Trash, permanent delete (with protection of the home folder and everything above it).
 - Clipboard: Ctrl+C copies and Ctrl+X cuts the marked items (or the row under the cursor), Ctrl+V pastes into the folder under the cursor or the folder shown; a copy is shared with Finder or Explorer through the system clipboard, a cut is app-internal (`FileClipboard`, `src/ops/Clipboard.{h,cpp}`). The Edit menu also copies text: *Copy path and name*, *Copy name* and *Copy path* put the paths of the marked items, their names, or the folder shown on the system clipboard (`PaneWidget::copyPaths`, `copyNames`, `copyDirectoryPath`).
 - Marking: rubber-band selection, mark/unmark, select / unselect group by wildcard, select all.
-- Quick search, live filter, optional hidden-file display, optional folder sizes, folder listings refreshed automatically when another program changes the folder.
+- Quick search, live filter, optional hidden-file display, optional folder sizes, a per-pane choice of which columns the file list shows and in which order (with a per-pane hiding of name extensions), and folder listings refreshed automatically when another program changes the folder.
 
 ### Viewer and editor
 - A text viewer and editor (`src/viewer/ViewerWindow.{h,cpp}`) opened from a pane; a file of a known type opens in color (`src/viewer/Highlighter.{h,cpp}` colors keywords, strings, comments, numbers and preprocessor lines by rule, in the syntax colors of the scheme in use). The coloring is rule-based, not a parser; there is no on/off switch, and a window that is already open keeps its colors when the theme changes.
