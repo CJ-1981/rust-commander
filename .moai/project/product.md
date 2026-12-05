@@ -37,7 +37,7 @@ Rust Commander is a keyboard-driven, dual-pane file manager in the spirit of Tot
 - Quick search, live filter, optional hidden-file display, optional folder sizes, folder listings refreshed automatically when another program changes the folder.
 
 ### Viewer and editor
-- A text viewer and editor (`src/viewer/ViewerWindow.{h,cpp}`) opened from a pane.
+- A text viewer and editor (`src/viewer/ViewerWindow.{h,cpp}`) opened from a pane; a file of a known type opens in color (`src/viewer/Highlighter.{h,cpp}` colors keywords, strings, comments, numbers and preprocessor lines by rule, in the syntax colors of the scheme in use). The coloring is rule-based, not a parser; there is no on/off switch, and a window that is already open keeps its colors when the theme changes.
 
 ### Tools (`src/tools`)
 - **Content search** — regex search in file names and contents, results shown in a table (`SearchWindow`, `FileSearch`).

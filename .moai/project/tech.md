@@ -23,6 +23,7 @@ Version: **0.3.1** (`project(rust-commander VERSION 0.3.1)` — the single sourc
 - **Qt 6 Widgets over Qt Quick / QML.** The app is a dense, keyboard-driven desktop tool (tables, model/view, drag and drop, `QSortFilterProxyModel`, `QFileSystemModel`). Widgets gives that with `QAbstractTableModel` / `QTableView` and no JavaScript layer. (Rationale inferred from the code; not recorded in the repository.)
 - **A single external dependency.** Qt is the only `find_package`; hashing uses `QCryptographicHash`, networking `QNetworkAccessManager`, settings `QSettings`, threading `QtConcurrent`. No vcpkg / Conan manifest; Qt is installed out of band.
 - **Everything in one static library (`app_core`).** Every `.cpp` except `main.cpp` is in `app_core` so the test programs link the real code. Adding a file means adding it to that list.
+- **Viewer highlighting is a rule-based `QSyntaxHighlighter`.** `src/viewer/Highlighter.cpp` colors the files of known types with ordered regular expressions; the Qt class lives in the GUI module, which the app reaches through Widgets, so highlighting adds nothing to the link line.
 - **Dialog abstraction for testability.** `Dialogs` (abstract) / `GuiDialogs` lets tests script answers to prompts (`tests/helpers.h`), so operations with confirmations can be tested off screen.
 - **UI-free operation layer.** `ops/FileOps` and `ops/Shell` are namespaces without widget dependencies; `OperationRunner` supplies threading and progress.
 - **Offscreen tests and `--render`.** Tests run with `QT_QPA_PLATFORM=offscreen`; `main.cpp --render <png>` renders the window off screen for look checks from scripts.
@@ -62,7 +63,7 @@ Running the packaged macOS bundle from CI needs the offscreen platform plugin, w
 RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120
 ```
 
-- 16 CTest entries (`filemodel`, `fileview`, `fileops`, `shell`, `operationrunner`, `pathbar`, `panewidget`, `mainwindow`, `viewer`, `multirename`, `duplicates`, `checksum`, `filesearch`, `compare`, `dialogs`, `commandline`), 236 declared test functions, all registered slots, in about 8.9k lines (`tests/*.cpp`; `tests/helpers.h` adds 125 more).
+- 17 CTest entries (`filemodel`, `fileview`, `fileops`, `shell`, `operationrunner`, `pathbar`, `panewidget`, `mainwindow`, `viewer`, `multirename`, `duplicates`, `checksum`, `clipboard`, `filesearch`, `compare`, `dialogs`, `commandline`), 269 declared test functions, all registered slots, in about 10.1k lines (`tests/*.cpp`; `tests/helpers.h` adds 125 more).
 - `RC_TEST_TRASH=1` enables the Trash test in `tests/fileops.cpp` (skipped otherwise). Other `QSKIP`s guard platform conditions.
 - A single program: `build/bin/test_fileops` (offscreen is set by CTest; set `QT_QPA_PLATFORM=offscreen` when running by hand).
 - `CTEST_TEST_TIMEOUT` is 60 in `CMakeLists.txt`; the command above passes 120.

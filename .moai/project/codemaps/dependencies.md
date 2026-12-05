@@ -44,8 +44,8 @@ Count of `#include "..."` lines (headers and sources) from the row module to the
 | `panels` | 5 | — (see §3) | 4 | 0 | 0 |
 | `ops` | **1** | 0 | — | 0 | 0 |
 | `tools` | 8 | 3 | 4 | — (see §3) | 0 |
-| `viewer` | 1 | 0 | 1 | 0 | — |
-| `tests` (+ `helpers.h`) | 6 distinct headers | 6 distinct headers | 2 distinct headers | 10 distinct headers | 1 |
+| `viewer` | 2 | 0 | 1 | 0 | — |
+| `tests` (+ `helpers.h`) | 6 distinct headers | 6 distinct headers | 2 distinct headers | 10 distinct headers | 2 |
 
 Every cell, file by file:
 
@@ -74,7 +74,7 @@ Every cell, file by file:
 | `src/tools/PropertiesWindow.cpp` | `panels/FileModel.h` only |
 | `src/tools/RenameRules.cpp` | `ops/FileOps.h` (`FileOps::isAllowedName`) |
 | `src/tools/FileSearch.cpp`, `DuplicateFinder.cpp`, `Checksums.cpp`, `LineDiff.cpp` | own header + Qt + standard library |
-| `src/viewer/ViewerWindow.cpp` | `app/Dialogs.h` · `ops/Shell.h` |
+| `src/viewer/ViewerWindow.cpp` | `app/Dialogs.h` · `ops/Shell.h` · `viewer/Highlighter.h` |
 
 Tests (which `src/` headers each program includes directly):
 
@@ -90,7 +90,7 @@ Tests (which `src/` headers each program includes directly):
 | `shell.cpp` | `ops/Shell.h` |
 | `dialogs.cpp` | `app/Dialogs.h`, `ops/FileOps.h` |
 | `commandline.cpp` | `app/CommandLine.h` |
-| `viewer.cpp` | `viewer/ViewerWindow.h` |
+| `viewer.cpp` | `app/Theme.h`, `viewer/Highlighter.h`, `viewer/ViewerWindow.h` |
 | `multirename.cpp` | `app/Theme.h`, `ops/FileOps.h`, `tools/MultiRenameWindow.h`, `tools/RenameRules.h` |
 | `duplicates.cpp` | `tools/DuplicateFinder.h`, `tools/DuplicatesWindow.h` |
 | `checksum.cpp` | `tools/ChecksumWindow.h` |

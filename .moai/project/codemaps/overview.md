@@ -28,11 +28,11 @@ app            shell: MainWindow, Dialogs, Settings, Theme, Icons, Updater, Comm
   ├──────────────► tools    tool windows + engines: SearchWindow/FileSearch, MultiRenameWindow/RenameRules,
   │                          DuplicatesWindow/DuplicateFinder, ChecksumWindow/Checksums, CompareWindow/LineDiff,
   │                          PropertiesWindow
-  ├──────────────► viewer   ViewerWindow
+  ├──────────────► viewer   ViewerWindow, Highlighter
   └──────────────► ops      FileOps, OperationRunner, Shell
 panels    ──────► ops
 tools     ──────► ops, panels/FileModel.h (for FileEntry / humanSize)
-viewer    ──────► ops/Shell.h
+viewer    ──────► ops/Shell.h, app/Theme.h (syntax colors)
 ops       ──────► app/Dialogs.h   (OperationRunner.cpp only)
 tests     ──────► app_core (everything above)
 ```
@@ -80,6 +80,7 @@ flowchart TB
         end
         subgraph Viewer["viewer"]
             VW["ViewerWindow"]
+            HL["Highlighter"]
         end
     end
     subgraph Tests["tests (16 programs, QTEST_MAIN)"]
@@ -108,6 +109,7 @@ flowchart TB
     CPW --> DLG & THM
     PRW --> FM
     VW --> SH & DLG
+    HL --> THM
     SET --> THM
     THM --> ICO
     UPD --> THM
@@ -138,7 +140,7 @@ flowchart TB
 | `panels` | 12 | 3,232 | `PaneWidget.cpp` 1,222, `FileView.cpp` 943, `PathBar.cpp` 435, `FileModel.cpp` 417 |
 | `ops` | 6 | 1,229 | `FileOps.cpp` 820, `OperationRunner.cpp` 247, `Shell.cpp` 162 |
 | `tools` | 22 | 8,115 | `DuplicatesWindow.cpp` 1,447, `ChecksumWindow.cpp` 1,301, `SearchWindow.cpp` 712, `Checksums.cpp` 676, `LineDiff.cpp` 663, `RenameRules.cpp` 605, `DuplicateFinder.cpp` 556, `FileSearch.cpp` 540 |
-| `viewer` | 2 | 220 | `ViewerWindow.cpp` 220 |
+| `viewer` | 4 | 631 | `Highlighter.cpp` 406, `ViewerWindow.cpp` 225 |
 | `tests/` | 17 (16 programs + `helpers.h`) | 8,548 | `duplicates.cpp` 1,225, `multirename.cpp` 1,156 |
 
 ## 7. External dependencies at a glance

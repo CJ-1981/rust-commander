@@ -172,7 +172,7 @@ Each `tests/<name>.cpp` ends with `QTEST_MAIN(Test<Name>)`, which supplies the `
 | `pathbar` | `tests/pathbar.cpp` | `TestPathBar` | 281 | 7 |
 | `panewidget` | `tests/panewidget.cpp` | `TestPaneWidget` | 702 | 26 (see note) |
 | `mainwindow` | `tests/mainwindow.cpp` | `TestMainWindow` | 907 | 31 |
-| `viewer` | `tests/viewer.cpp` | `TestViewer` | 246 | 9 |
+| `viewer` | `tests/viewer.cpp` | `TestViewer` | 809 | 23 |
 | `multirename` | `tests/multirename.cpp` | `TestMultiRename` | 1155 | 28 |
 | `duplicates` | `tests/duplicates.cpp` | `TestDuplicates` | 1224 | 30 |
 | `checksum` | `tests/checksum.cpp` | `TestChecksum` | 493 | 10 |
