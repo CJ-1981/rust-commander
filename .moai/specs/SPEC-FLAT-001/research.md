@@ -1,8 +1,12 @@
 # SPEC-FLAT-001 — Research
 
-Date: 2026-12-05. Line numbers are those of `main` at `46cf3fd`, read in
-this session while writing this document, unless a section says
-otherwise. Each section says how it was established: **[code]** read in
+Date: 2026-12-05; **revised the same day** after plan-audit iteration
+1. Line numbers were those of `main` at `46cf3fd` when first written;
+**at the revision they were re-pinned to `main` at `9bdc7f4`, where
+SPEC-COLS-001 (`7e5cc5d`) and SPEC-TABS-001 (`efb7a99`) have merged**
+— the citations below name that tree. Citations of SPEC-THUMB-001's
+code are read on `WT-thumb-images` and say so. Each section says how
+it was established: **[code]** read in
 this repository; **[run]** measured by running an existing test binary
 offscreen (no build); **[Qt docs]** from the Qt documentation from
 memory, not probed; **[not verified]** could not be established in the
@@ -10,110 +14,121 @@ plan phase.
 
 ## 0. State of the tree [code]
 
-- HEAD is `46cf3fd` ("Roadmap: DIRCMP-001, CLIPHIST-001, FLAT-001 and
-  PALETTE-001 taken on for their plans"). Modified: only
-  `.moai/state/routing-ledger.jsonl` and one deleted
-  `routing-pending-nosession.json` (runtime telemetry, not committed).
-  Untracked: `.moai/specs/SPEC-UNDO-001/` (another session is writing
-  it) and audit reports. No source file is modified.
+- **At the plan's first writing** HEAD was `46cf3fd`; the roadmap's
+  Crossing out rows claimed COLS-001/TABS-001 merged, but `main`'s
+  history carried no implementation commits for them — a contradiction
+  recorded here and in the first draft of `plan.md` §0.
+- **At the revision (later the same day)** the contradiction is gone:
+  SPEC-COLS-001 was merged at `7e5cc5d` (the Created and Extension
+  columns, the chosen-columns machinery) and SPEC-TABS-001 at
+  `efb7a99` (tab menus; `PaneWidget`, `MainWindow`, `Settings`,
+  `FileView`, three test programs); HEAD is `9bdc7f4` ("Roadmap:
+  SPEC-THUMB-001 taken on for its sync and merge"). **SPEC-THUMB-001
+  is not merged**: it stands on `WT-thumb-images`, 15 commits ahead,
+  in its sync phase and about to merge (branch diff read, §7).
+  SPEC-UNDO-001 is being run on `WT-undo-history` (it touches
+  `src/ops`, `PaneWidget`, `MainWindow`, `tests/panewidget.cpp`).
+- The code now on `main` has **six** columns (`FileModel.h:59-66`)
+  and no `FileView::setLook` (that is THUMB's, on its branch only).
+  `plan.md` §0 names what this SPEC builds on that is already on
+  `main` and what still waits for THUMB-001's merge.
 - `origin/main` is far behind (`ab70298`, the 0.3.1 release); this
   checkout's local `main` is the live history.
-- **The roadmap's "Crossing out" rows and the COLS-001 frontmatter say
-  SPEC-COLS-001 and SPEC-TABS-001 were run and merged into `main` on
-  2026-12-05; `main`'s history carries no such implementation commits**
-  (only roadmap and plan-phase commits; `git log --all --grep` finds no
-  `feat(SPEC-COLS-001)` / `feat(SPEC-TABS-001)` anywhere). The code
-  this plan read has **four** columns (`FileModel.h:42-48`) and no
-  `FileView::setLook`. What is real: **SPEC-THUMB-001's implementation
-  exists on the branch `WT-thumb-images`** (worktree
-  `../rust-commander-spec-thumb-001`, unmerged; diff read, §12). This
-  plan cites `main` as it found it and names the merge-order hazard in
-  `plan.md` §0 and §L (H-1).
+- Modified at the revision: only `.moai/state/` telemetry (not
+  committed) and this SPEC's own folder. No other source file is
+  modified in the main checkout; the sibling work happens on its
+  branches.
 
 ## 1. How a pane shows a list today [code]
 
 - The file list is **not** `QFileSystemModel`. It is a custom table
   model over per-entry records: `FileModel : QAbstractTableModel`
-  (`src/panels/FileModel.h:38`), records `FileEntry { name, path, type,
-  suffix, size, modified, isDir, isSymLink, isHidden }` (`:15-25`),
-  columns Name/Size/Type/Modified (`:42-48`), roles
-  Path/IsDir/IsSymLink/FolderSize/Sort (`:49-55`). The roadmap brief's
+  (`src/panels/FileModel.h:54`), records `FileEntry { name, path, type,
+  suffix, size, modified, created, isDir, isSymLink, isHidden }`
+  (`:15-27`; `created` is COLS-001's), columns
+  Name/Size/Type/Modified/Created/Extension (`:59-66`), roles
+  Path/IsDir/IsSymLink/FolderSize/Sort (`:67-73`). The roadmap brief's
   premise ("how a pane can show something other than a
   `QFileSystemModel` folder") is out of date: the pane never showed a
   `QFileSystemModel` list; the tree beside it does
-  (`PaneWidget.cpp:311-317`).
+  (`PaneWidget.cpp:361-364`).
 - One `FileProxyModel : QSortFilterProxyModel` sits between the model
-  and the view (`PaneWidget.h:243-244`, `PaneWidget.cpp:182`):
+  and the view (`PaneWidget.h:335`, `PaneWidget.cpp:226`):
   show-hidden and live filter (`FileProxyModel.h:21-26`,
   `filterAcceptsRow` `FileProxyModel.cpp:89-105`), natural sort with
-  folders first (`lessThan` `:107-148`), `entry()` maps to source
+  folders first (`lessThan` `:107-159`), `entry()` maps to source
   (`:58-62`), `indexForPath` (`:82-87`). **It reaches its source only
   through `qobject_cast<FileModel *>(sourceModel())`**
-  (`FileProxyModel.cpp:19-22`) — every service it offers (entry,
+  (`FileProxyModel.cpp:19-21`) — every service it offers (entry,
   folder, isLoading, error, indexForPath, filter, sort) dead-ends on
-  that cast (`:61`, `:67`, `:73`, `:77`, `:85`, `:91`, `:110`).
+  that cast (`:61`, `:66`, `:72`, `:78`, `:85`, `:92`, `:110`).
 - `FileView : QTableView` holds `FileProxyModel *m_model`
-  (`FileView.h:158`) and talks to it by name: `entry(index)`
-  (`FileView.cpp:223`, `:232`, `:824`, `:835`), `index(row, …)`
-  (`:291`, `:715`, `:778`, `:803`), `folder()` (`:836`), plus the
-  model's own `mimeData` through `model()->`
-  (`:852`). `setFileModel` (`:188-209`) connects the cursor repaint on
-  `selectionModel()` (`:195-196`) and hardcodes the header (Name
-  stretch, Size 92, Type 196, Modified 136, `:198-202`).
+  (`FileView.h:192`) and talks to it by name: `entry(index)`
+  (`FileView.cpp:390`, `:399`, `:1035`, `:1046`), `index(row, …)`
+  (`:488`, `:989`, `:992`, `:1014`, `:1018`), `folder()` (`:1047`),
+  plus the model's own `mimeData` through `model()->`
+  (`:1063`). `setFileModel` (`:209-241`) connects the cursor repaint on
+  `selectionModel()` (`:216-217`) and hardcodes the header (Name
+  stretch, Size 92, Type 196, Modified 136, Created 136,
+  Extension 72, `:221-225`).
 - Four places in the view assume the compile-time column count:
-  `rowRect` right edge `FileModel::ColumnCount - 1` (`:262-263`),
-  `toggleCurrent`'s range `siblingAtColumn(ColumnCount - 1)` (`:749`),
-  `sweepTo` (`:778`), `selectRubberRows` (`:803`). A fifth column on
+  `rowRect`'s walk over the columns (`FileModel::ColumnCount` as the
+  bound, `:453` — COLS-001 reworked the body to end at the header's
+  visually last section), `toggleCurrent`'s range
+  `siblingAtColumn(ColumnCount - 1)` (`:960`),
+  `sweepTo` (`:989`), `selectRubberRows` (`:1014`). A fifth column on
   the source would fall outside all of them.
-- `FileModel::load` is **private and not virtual** (`FileModel.h:113`);
-  `setPath`/`reload` call it (`:73-82`). Its worker machinery — the
+- `FileModel::load` is **private and not virtual** (`FileModel.h:132`);
+  `setPath`/`reload` call it (`:93-107`). Its worker machinery — the
   generation counter, the cancel flag, the two pools — is private
-  (`:120-128`); the listing arrives in ONE reset
-  (`FileModel.cpp:93-121`), not in batches.
+  (`:145-153`); the listing arrives in ONE reset
+  (`FileModel.cpp:109-146`), not in batches.
 
 ## 2. What "the folder shown" means to the pane [code]
 
 - The pane's operations never touch rows directly; they read **paths**
-  from the view (`selectedPaths` `PaneWidget.cpp:414-417` →
-  `FileView.cpp:211-228`; `cursorPath` `:419-422` →
-  `FileView.cpp:230-236`) and hand them to `OperationRunner`
-  (`deleteSelected` `:1140-1165`, `copyTo`/`moveTo` `:1253-1269`,
-  `paste` `:1385-1458`) or `Shell::open` (`openCursor` `:1027-1047`,
-  the `openRequested` handler `:364-377` — folder rows navigate,
+  from the view (`selectedPaths` `PaneWidget.cpp:469-472` →
+  `FileView.cpp:378-395`; `cursorPath` `:474-477` →
+  `FileView.cpp:397-405`) and hand them to `OperationRunner`
+  (`deleteSelected` `:1528-1553`, `copyTo`/`moveTo` `:1641-1657`,
+  `paste` `:1773-1846`) or `Shell::open` (`openCursor` `:1415-1435`,
+  the `openRequested` handler `:419-434` — folder rows navigate,
   packages launch, files open).
 - The one gate on all of it: `showsTheFoldersRows()`
-  (`PaneWidget.cpp:409-412`) — `m_model->listedPath() == directory()`.
+  (`PaneWidget.cpp:464-467`) — `m_model->listedPath() == directory()`,
+  where `m_model` is the pane's **folder** `FileModel` (ctor `:218`).
   Until the listing of the folder gone to arrives, the old rows are
   shown but nothing may be done to them (`selectedPaths`/`cursorPath`
-  return empty, `:414-422`).
-- `directory()` is `tab().path` (`:401-404`). Every navigation funnel
-  ends in `loadTab()` (`:858-881`): `showFolder` (`:854`), `goBack`
-  (`:895`), `goForward` (`:911`), `addTab` (`:693`), `closeTab`
-  (`:735`), `setTabStates` (`:783`). `loadTab` sets the path bar
-  (`:861`), re-points the watcher at the folder (`:867-873`), and calls
-  `m_model->setPath(folder)` (`:875`).
+  return empty, `:469-477`).
+- `directory()` is `tab().path` (`:456-459`). Every navigation funnel
+  ends in `loadTab()` (`:1246-1271`): `showFolder` (`:1242`), `goBack`
+  (`:1283`), `goForward` (`:1299`), `addTab` — via `insertTab` (`:775`)
+  —, `closeTab` (`:937`), `setTabStates` (`:983`), and the tab-change
+  and reopen roads (`:398`, `:1087`). `loadTab` sets the path bar
+  (`:1249`), re-points the watcher at the folder (`:1254-1261`), and
+  calls `m_model->setPath(folder)` (`:1265`).
 - The watcher + change timer refresh the pane by themselves
-  (`:186-190`); `refresh()` (`:934-948`) remembers the cursor row
-  (`m_lastCursorRow`, `:944`), sets `m_reloading`, remembers the
+  (`:231-235`); `refresh()` (`:1322-1336`) remembers the cursor row
+  (`m_lastCursorRow`, `:1332`), sets `m_reloading`, remembers the
   selection and calls `m_model->reload()`. After any operation,
   `OperationRunner::finished` refreshes **both** panes
-  (`MainWindow.cpp:155-158`).
+  (`MainWindow.cpp:177-180`).
 - `rememberSelection` keys the marks by `m_model->path()`
-  (`:950-960`); `restoreSelection(folder)` brings them back by path
-  through `m_proxy->indexForPath` (`:962-1024`). A path that is not in
+  (`:1338-1348`); `restoreSelection(folder)` brings them back by path
+  through `m_proxy->indexForPath` (`:1350-1412`). A path that is not in
   the listing finds no index and is dropped; what is left restores the
-  cursor to row 0 or `m_lastCursorRow` (`:1012-1023`).
-- `updateStatus` (`:1507-1569`) counts rows through the proxy
-  (`:1512-1517`), sums selected sizes through `SortRole`
-  (`:1548-1556`), and says "N of M shown" against `m_model->rowCount()`
-  (`:1530-1532`) — the **folder's** row count, which would lie while a
+  cursor to row 0 or `m_lastCursorRow` (`:1393-1411`).
+- `updateStatus` (`:1926-1988`) counts rows through the proxy
+  (`:1931-1946`), sums selected sizes through `SortRole`
+  (`:1953-1978`), and says "N of M shown" against `m_model->rowCount()`
+  (`:1950`) — the **folder's** row count, which would lie while a
   result list is shown.
 - `pasteTarget()` pastes into the folder shown, or a single selected
-  folder (`:1366-1376`). `dropTarget` in the view drops on a folder row
-  or the model's folder (`FileView.cpp:832-837`).
+  folder (`:1754-1765`). `dropTarget` in the view drops on a folder row
+  or the model's folder (`FileView.cpp:1043-1048`).
 - Cut dimming is a model feature: `setCutPaths` → dimmed icons by path
-  (`FileModel.cpp:256-272`, `data` `:390`). `clipboardChanged` feeds it
-  (`PaneWidget.cpp:1293-1298`).
+  (`FileModel.cpp:285-301`, the `DecorationRole` branch `:422`).
+  `clipboardChanged` feeds it (`PaneWidget.cpp:1681-1686`).
 
 ## 3. The walk that exists [code]
 
@@ -156,58 +171,62 @@ plan phase.
 
 ## 5. Where the entries come from — entering and leaving flat [code]
 
-- The Go menu is built at `MainWindow.cpp:571-586` (back, forward, up,
+- The Go menu is built at `MainWindow.cpp:628-645` (back, forward, up,
   home, type path, volumes, favorites, workspaces, hotlist). Actions
-  are made by the `make` lambda with an icon name (`:216-229`); the
+  are made by the `make` lambda with an icon name (`:263`); the
   checkable per-pane switches are `a.hidden`/`a.folderSizes`/
-  `a.folderTree` (`:367-375`) and are synced in `refreshActions`
-  (`:807-835`, the checks at `:830-832`).
+  `a.folderTree` (`:414-422`) and are synced in `refreshActions`
+  (`:868-894`, the checks at `:891-893`).
 - The pane context menu always exists: `FileView::contextMenuEvent`
-  (`FileView.cpp:434-445`) → `PaneWidget::showContextMenu`
-  (`:1500-1505`) → `fillContextMenu` (`:574-582`): the pane's own two
+  (`FileView.cpp:645`) → `PaneWidget::showContextMenu`
+  (`:1919-1924`) → `fillContextMenu` (`:650-658`): the pane's own two
   actions, then the window's `m_actions` list
-  (`MainWindow.cpp:493-498`, set via `setMenuActions`). An empty list
+  (`MainWindow.cpp:550-555`, set via `setMenuActions`). An empty list
   still opens it (the menu is not gated on rows anywhere).
 - `PathBar` is fed by `loadTab` (`m_path->setPath(folder)`,
-  `PaneWidget.cpp:861`) and shows the folder's crumbs
+  `PaneWidget.cpp:1249`) and shows the folder's crumbs
   (`PathBar.h:11-27`); a chosen crumb navigates (`:360-361`) — which
   ends in `loadTab`.
-- `Esc` in the list emits `escapePressed` (`FileView.cpp:530-533`);
-  the pane's handler clears a cut (`PaneWidget.cpp:380-384`).
+- `Esc` in the list emits `escapePressed` (`FileView.cpp:741-743`);
+  the pane's handler clears a cut (`PaneWidget.cpp:435-441`).
 - Per-pane, per-session switches follow `m_folderSizes`
-  (`PaneWidget.h:272`, setters `PaneWidget.cpp:1183-1240`), nothing
-  stored.
+  (`PaneWidget.h:364`, setters `PaneWidget.cpp:1581`, `:1621`),
+  nothing stored.
 - Settings are one INI store with write-through setters
-  (`Settings.h:35-81`; `storeIn` `Settings.cpp:36-44`); per-pane keys
-  like `panes/<n>/tabs` exist (`Settings.cpp:124-129`). The remembered
+  (`Settings.h:44-81`; `storeIn` `Settings.cpp:41-46`); per-pane keys
+  like `panes/<n>/tabs` exist (`Settings.cpp:128-133`, the columns
+  keys at `:151-174`). The remembered
   big-file size wants one global key.
 
 ## 6. Tests [run] and [code]
 
-- Slot counts, read from the source: `tests/filemodel.cpp` 11 slots
-  (`:37-51`), `tests/fileview.cpp` 16 (`:166-182`), `tests/panewidget.cpp`
-  47 (`:231-296`, `initTestCase` at `:232` the only fixture),
-  `tests/mainwindow.cpp` 49 test slots (`:170-236`; `initTestCase`
-  `:171` and `init` `:172` are fixtures), `tests/filesearch.cpp` 10
-  (`:74-84`).
+- Slot counts, read from the source at the revision:
+  `tests/filemodel.cpp` 11 slots (`:37-51`), `tests/fileview.cpp` 23
+  (`:332-357`), `tests/panewidget.cpp` 64 test slots (`:408-501`,
+  `initTestCase` at `:409` the only fixture), `tests/mainwindow.cpp`
+  56 test slots (`:172-253`; `initTestCase` `:173` and `init` `:174`
+  are fixtures), `tests/filesearch.cpp` 10 (`:74-84`). TABS-001 and
+  COLS-001 added slots to `fileview` (+7), `panewidget` (+17) and
+  `mainwindow` (+7) since the first writing.
 - **Measured by running the existing binaries offscreen**
-  (`QT_QPA_PLATFORM=offscreen ./build/bin/test_<name>`, binaries built
-  2026-12-05 12:37 — presumably this `main`; not rebuilt):
-  `test_filemodel` **13**, `test_fileview` **18**, `test_panewidget`
-  **48**, `test_mainwindow` **51**, `test_filesearch` **12** — all
+  (`QT_QPA_PLATFORM=offscreen ./build/bin/test_<name>`; first at the
+  plan's tree, **re-measured at the revision on `main` at `9bdc7f4`**):
+  `test_filemodel` **13**, `test_fileview` **25**, `test_panewidget`
+  **66**, `test_mainwindow` **58**, `test_filesearch` **12** — all
   `0 failed, 0 skipped`. Qt's framework counts fixtures beyond the
-  slots (the house pattern: 16 slots → 18). The full suite:
-  `RC_TEST_TRASH=1 ctest …` — **`100% tests passed, 0 tests failed out
-  of 17`** (`CMakeLists.txt:145` lists the 17 names; timeout 60 s at
-  `:142`; offscreen env at `:150`).
-- Fixtures: `tests/fileview.cpp:44-77` — a temp folder with two folders
-  and ten files, a `RecordingView`, model+proxy+view; helpers
+  slots (the house pattern: 23 slots → 25). The full suite:
+  `RC_TEST_TRASH=1 ctest …` — **18 programs**
+  (`CMakeLists.txt:149-151` lists the names; timeout 60 s at `:145`;
+  offscreen env at `:155`).
+- Fixtures: `tests/fileview.cpp:51-111` (its `RecordingView`
+  `:30-47`) — a temp folder with two folders
+  and ten files, model+proxy+view; helpers
   `writeFile`/`makeFolder`/`waitListed`/`names`/`rowOfName`
   (`tests/helpers.h:22-77`) and `ScriptedDialogs`
-  (`tests/helpers.h:90-132`). `tests/panewidget.cpp:57-104` — a pane in
+  (`tests/helpers.h:90-132`). `tests/panewidget.cpp:84-144` — a pane in
   a window over `<temp>/home/a` (holds folder `b/c`, files `one.txt`,
   `two.txt`, `b/three.md`), with its own `OperationRunner` and a
-  `QSignalSpy` on `finished` (`:70`).
+  `QSignalSpy` on `finished` (`:91`).
 - `tests/filesearch.cpp` drives the engine directly and the window
   (`theWindowSearchesAndLists`), with `Query` fixtures — the shape the
   new model's tests can reuse.
@@ -232,7 +251,7 @@ bakes in, which this SPEC builds on and must not break:
   (`FileView.h` diff hunks). It never swaps to a second view.
 - `PaneWidget` moves its status-line connections from the selection
   model to the view's signals and keeps cursor/marks by path
-  (`PaneWidget.cpp` diff; today `PaneWidget.cpp:391-394`).
+  (`PaneWidget.cpp` diff; today `PaneWidget.cpp:446-450`).
 - Its tests pin the details look's 16 behaviours
   (`tests/fileview.cpp` on the branch: 23+ slots).
 
@@ -251,22 +270,22 @@ Weighed against §1-§2:
   re-pointed with `setFileModel(flatProxy)`): the swap resets the
   view's model — `setModel` installs a new selection model, exactly the
   dead-connection hazard THUMB-001 just built `bindSelectionModel` to
-  survive for one swap (`FileView.cpp:195-196`,
-  `PaneWidget.cpp:391-394`); `setFileModel` also re-runs header widths
-  and sorting (`:198-208`). Two full model+proxy pairs per pane, every
+  survive for one swap (`FileView.cpp:216-217`,
+  `PaneWidget.cpp:446-450`); `setFileModel` also re-runs header widths
+  and sorting (`:209-241`). Two full model+proxy pairs per pane, every
   pane entry point branching on the mode. It keeps `FileProxyModel`
   untouched only if the flat pair is also a `FileProxyModel` over a
   `FileModel` — which inherits (9)'s constraint anyway.
 - **(b) Rows injected into the folder's `FileModel`/`FileProxyModel`**:
   breaks the model's own invariants — `listedPath` ("the entries are
-  those of this folder", `FileModel.h:61-64`), `rowOf`/`restoreSelection`
+  those of this folder", `FileModel.h:80-83`), `rowOf`/`restoreSelection`
   over a mixture, `m_sizeRequests`, the watcher contract, and
   `pasteTarget`'s "rows are children of the shown folder" reading
-  (`PaneWidget.cpp:1366-1376`). Rejected: it makes results lie about
+  (`PaneWidget.cpp:1754-1765`). Rejected: it makes results lie about
   being folder content.
 - **(c) A different source model under the pane's existing proxy**
   (`m_proxy->setSourceModel(flat)`), the view untouched: the proxy's
-  cast (`FileProxyModel.cpp:19-22`) is the one seam; everything above
+  cast (`FileProxyModel.cpp:19-21`) is the one seam; everything above
   it — filter, sort, `indexForPath`, marks, quick search, drag,
   operations — is path-driven over the proxy and survives the swap.
   Requires the flat model to satisfy the `FileModel` contract, i.e. to
@@ -274,12 +293,12 @@ Weighed against §1-§2:
   **Chosen** — see `plan.md` §B for the full argument and the M0 spike.
 
 Sub-decision, inheritance vs interface: `FileModel::load` is private
-and non-virtual with private worker state (`FileModel.h:113-128`), but
+and non-virtual with private worker state (`FileModel.h:132-153`), but
 the batched walk does not fit its one-reset `Listing` shape anyway —
 the subclass overrides `load` wholesale and reuses the record type, the
 row/path services, `setCutPaths`, the icons, `flags`/`mimeTypes`,
 `data`'s display switch (its `default:` already returns empty for an
-unknown column, `FileModel.cpp:367-368`) and the listing signals. The
+unknown column, `FileModel.cpp:403-404`) and the listing signals. The
 interface variant would rework `FileProxyModel`'s cast and declare a
 protocol both models implement — cleaner axis for SOURCES that are not
 folders on disk (archives, SFTP), more churn now. The plan takes the
@@ -302,10 +321,10 @@ subclass and records the interface as the documented extension path
   behaviour by construction. [not verified on Windows]
 - `QAbstractItemView::sortByColumn` sets the view's sort and updates
   the header indicator when sorting is enabled. [in-repo evidence:
-  header clicks do exactly this today, `FileView.cpp:206-207`]
+  header clicks do exactly this today, `FileView.cpp:229-230`]
 - `QThreadPool` + `QtConcurrent::run` + `QFutureWatcher` + a
   `QMutex`-guarded pending list + a batching timer: the pattern of
-  `SearchWindow.cpp:529-545` and `FileModel.cpp:122-123` (in-repo, not
+  `SearchWindow.cpp:529-545` and `FileModel.cpp:109-146` (in-repo, not
   a doc claim).
 
 ## 10. What has to be confirmed first (M0)
@@ -332,7 +351,7 @@ subclass and records the interface as the documented extension path
 - The roadmap's premise "the panes are built on `QFileSystemModel`"
   (also behind COLS-001's and ARCH-002's notes) is wrong for the list:
   the custom `FileModel` has been the list since the beginning
-  (`FileModel.h:38`). The question survives unchanged — "how does a
+  (`FileModel.h:54`). The question survives unchanged — "how does a
   pane show a list that is not a folder" — but its answer is model
   work, not a `QFileSystemModel` substitution.
 - The roadmap says COLS-001/TABS-001 are merged (§0): the tree says
@@ -346,13 +365,13 @@ subclass and records the interface as the documented extension path
 - The brief's "Ferry shows up to 20,000" is taken as the cap figure.
 - "Skip the inside of app bundles and packages": `FileSearch` has no
   skip hook today (§3); the pane's own package rule is
-  `QFileInfo::isBundle()` (`PaneWidget.cpp:161-165`) — one rule, both
+  `QFileInfo::isBundle()` (`PaneWidget.cpp:165-170`) — one rule, both
   platforms, macOS-effective.
 - The SearchWindow results table is NOT a precedent for pane
   integration (§3): its rows are not files to the app. Nothing in it
   needs to change for this SPEC.
 - `updateStatus`'s "N of M shown" would read the folder's count while
-  flat (`PaneWidget.cpp:1530-1532`) — it gets flat-aware text instead.
+  flat (`PaneWidget.cpp:1950`) — it gets flat-aware text instead.
 
 ## 12. What this SPEC hands the four dependents (not designed here)
 
@@ -361,7 +380,7 @@ for "the non-folder listing of FLAT-001". What they would reuse:
 
 - **The source contract**: a pane list is a `FileModel`(-shaped)
   `QAbstractTableModel` over `FileEntry` records — same columns and
-  roles (`FileModel.h:42-55`), same services the proxy and pane call
+  roles (`FileModel.h:59-73`), same services the proxy and pane call
   (`entry`, `rowOf`, `folder`/`path`, `isLoading`, `error`, the
   `listingStarted/Finished/Failed` signals), the query entered through
   the overridden `load`. Flat view is the first non-folder source.
@@ -369,7 +388,12 @@ for "the non-folder listing of FLAT-001". What they would reuse:
   funnel, the source swap, the status text) is the place a second
   source kind is added; the gate `showsTheFoldersRows` and the
   path-driven operations are what make rows "work like files" wherever
-  they live.
+  they live — and the gate's mechanism, stated so a dependent cannot
+  inherit the wrong story: it reads the pane's **folder model's**
+  `listedPath` (`m_model`, ctor `:218`), which a source swap never
+  touches; that is why operations stay enabled while a source stands —
+  not because the source's own `listedPath` names the folder (that
+  feeds the proxy's `folder()`, i.e. drop targets).
 - **The engine**: `FileSearch::search` is a stoppable, capped,
   worker-safe walk with progress — reusable as-is for whole-machine
   search (SEARCH-001) and as the local-disk half of the others.
@@ -379,12 +403,14 @@ for "the non-folder listing of FLAT-001". What they would reuse:
 
 ## 13. Confidence and gaps
 
-Confirmed by reading the code: §1-§8, §11-§12 (every cited line read
-in this session on `main` at `46cf3fd`), plus the branch diff of §7.
+Confirmed by reading the code: §1-§8, §11-§12 — every cited line read
+on `main` at `46cf3fd` when first written and **re-read on `main` at
+`9bdc7f4` at the revision** (the re-pinned numbers above), plus the
+branch diff of §7 on `WT-thumb-images`.
 
-Measured by running: the §6 totals and the 17/17 suite (binaries
-presumed current; not rebuilt — if stale, M0 re-measures after the
-first build).
+Measured by running: the §6 totals (first measured on the plan's
+binaries, re-measured at the revision on the rebuilt `9bdc7f4`
+binaries) and the 18-program suite.
 
 Not confirmed (no build, no run of new code in the plan phase):
 

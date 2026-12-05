@@ -1,7 +1,7 @@
 ---
 id: SPEC-FLAT-001
 title: "Flat view and Find big files"
-version: "0.1.0"
+version: "0.1.1"
 status: planned
 created: 2026-12-05
 updated: 2026-12-05
@@ -22,6 +22,7 @@ depends_on: [SPEC-THUMB-001, SPEC-COLS-001]
 | Date | Author | Change |
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase), on the roadmap brief with recommended defaults in place of the interview; independent plan audit not yet run |
+| 2026-12-05 | MoAI (orchestrator) | Revision after plan-audit iteration 1 (FAIL 0.94; report `.moai/reports/plan-audit/SPEC-FLAT-001-review-1.md`): findings applied in place; citations re-pinned to `main` at `9bdc7f4` (SPEC-COLS-001 and SPEC-TABS-001 merged, SPEC-THUMB-001 still on its branch) and the "before" test totals re-measured |
 
 ## §A Overview
 
@@ -79,40 +80,45 @@ folder.
 ## §B Background
 
 - The pane's list is the custom `FileModel` over `FileEntry` records,
-  not `QFileSystemModel` (`src/panels/FileModel.h:15-25`, `:38-55`);
+  not `QFileSystemModel` (`src/panels/FileModel.h:15-27`, `:54-73`);
   one `FileProxyModel` sits between it and the `FileView`
-  (`PaneWidget.cpp:182`), doing the show-hidden and live filter
-  (`FileProxyModel.cpp:89-105`) and the sort (`:107-148`), reaching its
+  (`PaneWidget.cpp:226`), doing the show-hidden and live filter
+  (`FileProxyModel.cpp:89-105`) and the sort (`:107-159`), reaching its
   source through `qobject_cast<FileModel *>`
-  (`FileProxyModel.cpp:19-22`).
+  (`FileProxyModel.cpp:19-21`).
 - The pane's operations read **paths** from the view
-  (`PaneWidget.cpp:414-422`) and hand them to `OperationRunner`
-  (`:1140-1165`, `:1253-1269`, `:1385-1458`) or `Shell::open`
-  (`:364-377`, `:1027-1047`); the one gate is
+  (`PaneWidget.cpp:469-477`) and hand them to `OperationRunner`
+  (`:1528-1553`, `:1641-1657`, `:1773-1846`) or `Shell::open`
+  (`:419-434`, `:1415-1435`); the one gate is
   `showsTheFoldersRows()` — the listing is that of the folder shown
-  (`:409-412`). Nothing in `FileOps` depends on a current folder
-  (`src/ops/FileOps.h:92-103`).
-- Every navigation ends in `loadTab()` (`:858-881`) — `showFolder`,
+  (`:464-467`); it reads the pane's folder model (`m_model`, ctor
+  `:218`), not the proxy's source. Nothing in `FileOps` depends on a
+  current folder (`src/ops/FileOps.h:92-103`).
+- Every navigation ends in `loadTab()` (`:1246-1271`) — `showFolder`,
   `goBack`, `goForward`, `addTab`, `closeTab`, `setTabStates` all reach
-  it (`:693`, `:735`, `:783`, `:854`, `:895`, `:911`); `Esc` in the
-  list is already a pane signal (`FileView.cpp:530-533`,
-  `PaneWidget.cpp:380-384`); after any operation,
+  it (`:1242`, `:1283`, `:1299`, `:775`, `:937`, `:983`); `Esc` in the
+  list is already a pane signal (`FileView.cpp:741-743`,
+  `PaneWidget.cpp:435-441`); after any operation,
   `OperationRunner::finished` refreshes both panes
-  (`MainWindow.cpp:155-158`).
+  (`MainWindow.cpp:177-180`).
 - The walk exists: `FileSearch::search` is stoppable, capped,
   breadth-first, link-safe, and calls back on its worker
   (`src/tools/FileSearch.h:17-147`); the batch-arrival pattern exists
   in `SearchWindow` (`SearchWindow.cpp:39`, `:212-217`, `:529-545`).
   Nothing skips bundles (`FileSearch.cpp:389-425`); the app's package
-  rule is `QFileInfo::isBundle()` (`PaneWidget.cpp:161-165`).
+  rule is `QFileInfo::isBundle()` (`PaneWidget.cpp:165-170`).
 - The four places in `FileView` that assume the compile-time column
-  count (`FileView.cpp:262-263`, `:749`, `:778`, `:803`) and the
-  give-way chain of `updateColumns` (`:303-319`) are what a fifth
-  column touches; SPEC-THUMB-001 and SPEC-COLS-001 already plan
-  conversions at the same sites (their specs and plans, read
-  2026-12-05).
+  count (`FileView.cpp:453`, `:960`, `:989`, `:1014` — still
+  compile-time on `main` and on `WT-thumb-images`) and the give-way
+  chain of `updateColumns` (`:508-530`, with the chosen-columns
+  machinery of SPEC-COLS-001) are what a fifth column touches;
+  SPEC-COLS-001 is merged (`7e5cc5d`) and its chain is what §0
+  composes with; SPEC-TABS-001 (merged, `efb7a99`) moved the pane's
+  funnel call sites and touched the same files; SPEC-THUMB-001
+  reworks the view's look on its branch and merges before this run
+  starts.
 - Evidence with file:line: `research.md` (§1-§8); test baselines
-  measured offscreen (`research.md` §6).
+  measured offscreen (`research.md` §6, re-measured at the revision).
 
 ## §C Requirements (GEARS)
 
@@ -202,7 +208,7 @@ Delta markers: `[ADD]` `src/panels/FlatModel.{h,cpp}`,
 ## §D Constraints
 
 - No new dependency; the Qt floor stays 6.5 (`CMakeLists.txt:10`,
-  `:17` in the pre-COLS tree); the walk rides `FileSearch`, which uses
+  `:17`); the walk rides `FileSearch`, which uses
   only `std::filesystem` and Qt Core.
 - The list stays the custom model stack: `FileView` stays the pane's
   one view class; no second view, no `QListView` (the THUMB-001
@@ -217,9 +223,13 @@ Delta markers: `[ADD]` `src/panels/FlatModel.{h,cpp}`,
   the bundle skip (REQ-FLAT-003), and one walk thread per pane.
 - Nothing is stored for the modes themselves; the only new stored
   value is the remembered big-file size.
-- `main` moves under this plan (SPEC-THUMB-001 running, SPEC-COLS-001
-  planned against the same files): every cited line is re-read at the
-  start of the run (`plan.md` §0, §L H-1).
+- `main` moves under this plan: SPEC-COLS-001 and SPEC-TABS-001 are
+  merged and their code is what the plan's citations name
+  (`plan.md` §0); SPEC-THUMB-001 merges from `WT-thumb-images` before
+  the run starts; SPEC-UNDO-001 is running on `WT-undo-history` and
+  touches `PaneWidget`, `MainWindow` and `tests/panewidget.cpp`
+  beside this SPEC. Every cited line is re-read at the start of the
+  run (`plan.md` §0, §L H-1).
 - Tier L budget: 15 requirements, 15 acceptance criteria; ceilings 25
   and 25.
 
@@ -251,7 +261,7 @@ covered by at least one AC and every AC traces to REQs.
 | AC-003 | REQ-FLAT-003 | `test_filesearch` `theWalkSkipsWhatBundlesHold`, `test_flatmodel` `bundlesAreNotLookedInto` | pending |
 | AC-004 | REQ-FLAT-004 | `test_flatmodel` `resultsArriveWhileTheWalkGoes` | pending |
 | AC-005 | REQ-FLAT-005, REQ-FLAT-009 | `test_panewidget` `escAndNavigationEndTheFlatList`, `aRefreshRewalksTheFlatList` | pending |
-| AC-006 | REQ-FLAT-006 | `test_flatmodel` `theInFolderColumnSaysWhereEachFileIs`, `test_fileview` `aFiveColumnSourceMarksAndOutlinesWholeRows` | pending |
+| AC-006 | REQ-FLAT-006 | `test_flatmodel` `theInFolderColumnSaysWhereEachFileIs`, `test_fileview` `aFiveColumnSourceMarksAndOutlinesWholeRows`, `test_fileview` `aFolderListNeverShowsTheLocationColumn` | pending |
 | AC-007 | REQ-FLAT-007 | `test_panewidget` `theFlatListSelectsMarksFiltersAndQuickSearches` | pending |
 | AC-008 | REQ-FLAT-008 | `test_panewidget` `theFlatResultsOpenCopyDragAndTakeTheMenu` | pending |
 | AC-009 | REQ-FLAT-009 | `test_panewidget` `trashingAFlatRowUpdatesTheListAndKeepsTheMarks` | pending |
@@ -314,5 +324,8 @@ marked retired; nothing is renumbered.
   BASKET-001, SEARCH-001, ARCH-002, SFTP-001, which wait on the seam
   this SPEC decides.
 - `SPEC-THUMB-001` — the view's two looks and the path-based restore
-  this SPEC builds beside; `SPEC-COLS-001` — the columns and the
-  give-way chain this SPEC's fifth column joins.
+  this SPEC builds beside (in its sync phase; read on
+  `WT-thumb-images` until it merges); `SPEC-COLS-001` — the columns
+  and the give-way chain this SPEC's fifth column joins (merged into
+  `main`, `7e5cc5d`); `SPEC-TABS-001` (merged, `efb7a99`) — the pane
+  funnel's current shape and the tab-menu files this SPEC overlaps.

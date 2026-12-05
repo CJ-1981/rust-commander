@@ -34,7 +34,7 @@ to its slot and milestone.
 | AC-003 | REQ-FLAT-003 | `theWalkSkipsWhatBundlesHold` (filesearch), `bundlesAreNotLookedInto` (flatmodel) |
 | AC-004 | REQ-FLAT-004 | `resultsArriveWhileTheWalkGoes` (flatmodel) |
 | AC-005 | REQ-FLAT-005, REQ-FLAT-009 | `escAndNavigationEndTheFlatList`, `aRefreshRewalksTheFlatList` (panewidget) |
-| AC-006 | REQ-FLAT-006 | `theInFolderColumnSaysWhereEachFileIs` (flatmodel), `aFiveColumnSourceMarksAndOutlinesWholeRows` (fileview) |
+| AC-006 | REQ-FLAT-006 | `theInFolderColumnSaysWhereEachFileIs` (flatmodel), `aFiveColumnSourceMarksAndOutlinesWholeRows` (fileview), `aFolderListNeverShowsTheLocationColumn` (fileview) |
 | AC-007 | REQ-FLAT-007 | `theFlatListSelectsMarksFiltersAndQuickSearches` (panewidget) |
 | AC-008 | REQ-FLAT-008 | `theFlatResultsOpenCopyDragAndTakeTheMenu` (panewidget) |
 | AC-009 | REQ-FLAT-009 | `trashingAFlatRowUpdatesTheListAndKeepsTheMarks` (panewidget) |
@@ -47,12 +47,13 @@ to its slot and milestone.
 
 Expected totals (deltas are the claim; absolutes re-measured at M0):
 `test_flatmodel` new, 6 slots -> `Totals: 8 passed, 0 failed, 0
-skipped`; `test_filesearch` +1 -> 13; `test_fileview` +1 -> 19;
-`test_panewidget` +11 -> 59; `test_mainwindow` +2 -> 53;
-`test_filemodel` 13 unchanged. Suite: 18 programs, all green. Qt
+skipped`; `test_filesearch` +1 -> 14; `test_fileview` +2 -> 27;
+`test_panewidget` +11 -> 77; `test_mainwindow` +2 -> 60;
+`test_filemodel` 13 unchanged. Suite: 19 programs, all green. Qt
 counts `initTestCase`/`cleanupTestCase` beyond the slots (measured
-baselines: filemodel 13, fileview 18, panewidget 48, mainwindow 51,
-filesearch 12).
+baselines on `main` at `9bdc7f4`, re-measured at the revision:
+filemodel 13, fileview 25, panewidget 66, mainwindow 58, filesearch
+12).
 
 ## The decision, in one paragraph
 
@@ -60,17 +61,24 @@ The results are a `FileModel` subclass (`FlatModel`) swapped in as the
 SOURCE of the pane's existing `FileProxyModel`; the view, the proxy's
 filter and sort, and every pane operation are unchanged (they are
 path-driven, and the gate `showsTheFoldersRows` stays true because the
-flat model reports the folder as its listed path). The walk is
+swap never touches the pane's folder model — the flat model's listed
+path feeds the proxy's `folder()`, i.e. drop targets, and the status).
+The walk is
 `FileSearch::search` on the model's own pool, batched to the GUI
 thread, capped at 20,000, stoppable, skipping bundles
 (`FileSearch::Query::skipBundles`, new). A fifth column
 (`LocationColumn`, `FileEntry::location`, "In folder", relative with
-an absolute tooltip) is appended to the shared enum; the view's four
+an absolute tooltip) is appended to the shared enum — outside the
+chosen-columns machinery —; the view's four
 compile-time column-count sites become runtime reads, the column gives
-way first in narrow panes, and it is default-hidden in a folder's
+way first in narrow panes **only while the pane is flat** (a view
+flag; a folder's list keeps it hidden through every resize), and it is
+default-hidden in a folder's
 list. The pane keeps `FlatKind { None, AllFiles, BigFiles }`, entered
 from the Go menu (`Ctrl+B`) and the context menu, ended by `Esc` and
-by the `loadTab` funnel; Find big files asks through `Dialogs::askText`
+by the `loadTab` funnel (the exit runs the folder's restore itself —
+no `listingFinished` fires); Find big files asks through
+`Dialogs::askText`
 and remembers the size under `files/bigFilesMinBytes` (default
 100 MiB); biggest first is the proxy sorted by Size descending.
 M0 proves the seams first: the source swap under the real pane, the

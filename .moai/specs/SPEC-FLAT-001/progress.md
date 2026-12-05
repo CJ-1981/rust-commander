@@ -27,9 +27,13 @@
   - *The default big-file size* (`plan.md` §E
     `[NEEDS CLARIFICATION]`): recommend 100 MiB; alternative 10 MiB.
   - *The In-folder column's text* (`plan.md` §F
-    `[NEEDS CLARIFICATION]`): recommend the path relative to the
-    folder shown, absolute in the tooltip; alternative: the absolute
-    path in the cell, as SearchWindow shows it.
+    `[NEEDS CLARIFICATION]` at the first draft): recommend the path
+    relative to the folder shown, absolute in the tooltip;
+    alternative: the absolute path in the cell, as SearchWindow shows
+    it. **Resolved at the revision** (audit finding B-2): the
+    requirement had already taken the recommended answer, so the
+    marker is gone and the decision stands in REQ-FLAT-006 — the
+    owner no longer decides this one.
   - *Defaults taken without a marker* (each a small, reversible
     reading of the brief): the key `Ctrl+B` (Total Commander's
     branch-view key; free in this app's bound set) for Flat view and
@@ -77,8 +81,11 @@
   `test_filemodel` 13, `test_fileview` 18, `test_panewidget` 48,
   `test_mainwindow` 51, `test_filesearch` 12, all `0 failed,
   0 skipped`; the full suite `RC_TEST_TRASH=1 ctest …` — `100% tests
-  passed, 0 tests failed out of 17`. These are the §I "before"
-  figures; M0 re-measures on the run's tree.
+  passed, 0 tests failed out of 17`. **Superseded at the revision**
+  by the re-measurement on the rebuilt `9bdc7f4` binaries (see the
+  Plan-audit record: filemodel 13, fileview 25, panewidget 66,
+  mainwindow 58, filesearch 12; suite 18 programs) — those are the
+  §I "before" figures; M0 re-measures on the run's tree.
 - **The commit of these artifacts on `main`** (the plan-phase close of
   the SPEC-docs-on-main rule) is left to the orchestrator: this
   session runs under a no-state-changing-git boundary.
@@ -121,8 +128,9 @@
   closest alternative and the M0 spike, six decisions, the
   file-by-file table, milestones with test slots and expected totals,
   self-verification, hazards, MX plan, git environment, tier fit,
-  exclusions; the three `[NEEDS CLARIFICATION]` markers with
-  recommendations and alternatives.
+  exclusions; `[NEEDS CLARIFICATION]` markers with
+  recommendations and alternatives (three at the first draft; two
+  after the revision resolved the In-folder text — B-2).
 - [x] `acceptance.md`: AC matrix, edge cases, severity, traceability
   (15 REQ, 15 AC, every REQ covered, every AC traced), indirect
   verification, quality gate, DoD.
@@ -137,11 +145,10 @@
 - [x] **Self-review pass against `spec-workflow.md`'s plan-phase
   checklist done** (2026-12-05); the findings found and fixed are
   listed below.
-- [ ] **Independent plan audit (plan-auditor): NOT RUN.** This harness
-  cannot spawn MoAI's `plan-auditor`; the audit iterations, their
-  scores and their findings do not exist for this SPEC. The plan is
-  self-reviewed only; whoever takes the run phase should treat the
-  audit gate normally (it will run there, or should be requested).
+- [x] **Independent plan audit, iteration 1: RUN** (a stand-in for
+  `plan-auditor`; **FAIL, 0.94**, 2 BLOCKING / 1 MAJOR / 5 MINOR —
+  the record and the applied findings are in "Plan-audit record"
+  above). Iteration 2 not run.
 
 ## Self-review findings (applied in place, 2026-12-05)
 
@@ -158,6 +165,93 @@
    contradiction were moved from the plan body to where they belong
    (progress/research), keeping `plan.md` about the build.
 
+## Plan-audit record
+
+- **Plan audit, iteration 1** (`.moai/reports/plan-audit/`\
+  `SPEC-FLAT-001-review-1.md`, against the draft's tree `main` at
+  `46cf3fd`): **FAIL**, 0.94 against the 0.85 a Tier L SPEC needs.
+  The score clears the threshold; the verdict is held by the blocking
+  findings (the retry-loop contract: blocking findings are fixed
+  before the verdict is revisited). Counts: **2 BLOCKING, 1 MAJOR,
+  5 MINOR** (B-1, B-2, M-1, m-1..m-5). Run by an independent agent
+  standing in for `plan-auditor` (that agent type is not available in
+  this harness), so independent of the author but not the catalog's
+  own auditor. The auditor confirmed the central decision (a second
+  source model swapped in under the pane's existing proxy) — kept
+  unchanged.
+- **Findings applied in place on 2026-12-05:**
+  - **B-1 (blocking)** — the In-folder column's give-way integration
+    is now mode-aware: `plan.md` §0 names the chosen-columns
+    integration point (`fileColumnIds()`, `m_chosenColumns`, the
+    chooser menu's loop — Location joins none of them), §F makes
+    `updateColumns` consider the column only while the pane is flat
+    (a view flag, default false; the chain's tail, after Extension;
+    `updateColumns` stays the hidden state's only writer, so a resize
+    can never un-hide the empty column in a folder's list), §H adds
+    the `buildHeaderMenu` skip row and a new `tests/fileview.cpp`
+    slot `aFolderListNeverShowsTheLocationColumn` (AC-006's view
+    half), and §I/§J/§K/`acceptance.md`/`spec-compact.md` carry the
+    slot and its totals.
+  - **B-2 (blocking)** — the relative-vs-absolute decision was
+    already taken by REQ-FLAT-006; the `[NEEDS CLARIFICATION]` marker
+    is deleted from `plan.md` §F and the section records the decision
+    as the requirement's own (the cell shows the path relative to the
+    folder shown, the tooltip the absolute folder; changing it means
+    changing REQ-FLAT-006 and AC-006). Markers: 3 → 2.
+  - **M-1 (major)** — the operations gate's mechanism corrected
+    everywhere it was mis-attributed: `plan.md` §B and §C (the gate
+    stays true because the swap never touches `m_model`, the pane's
+    folder model; the flat model's `listedPath` feeds
+    `FileProxyModel::folder()`, i.e. the drop target), §J M0's
+    expectation (the gate still reads the folder model's
+    `listedPath`), §O's `@MX:ANCHOR`/`@MX:WARN` texts, the note the
+    four dependent SPECs inherit (`plan.md` §B, `research.md` §12)
+    and `spec-compact.md`'s decision paragraph.
+  - **m-1** — `plan.md` §D's exit: `endFlat` calls the folder's
+    restore directly (`restoreSelection` + `syncTree` +
+    `updateStatus`, the handler's own calls) because no
+    `listingFinished` fires on exit.
+  - **m-2** — the flat `listingFinished` connect is guarded with
+    `showsFlat()` and `endFlat` clears the snapshot, so a walk's end
+    arriving after the exit cannot mark the folder's list; AC-005a
+    pins it.
+  - **m-3** — `plan.md` §H's panewidget row says +11 slots (the M0
+    spike included); the §I/§J arithmetic re-derived on the new
+    baselines (below).
+  - **m-4** — §F's false parenthetical ("empty locations … never
+    occur in a list that shows the column") replaced: empty is the
+    root-level file's cell and it sorts first (shallowest first in an
+    ascending location sort).
+  - **m-5** — accepted by the auditor (D7-5 SHOULD: BASKET-001,
+    SEARCH-001, ARCH-002, SFTP-001 are roadmap briefs, referenced
+    only as the seam's waiters); no edit.
+- **Drift re-pinned at the revision** (recorded by the auditor as
+  drift, not defects): SPEC-COLS-001 merged (`7e5cc5d`) and
+  SPEC-TABS-001 (`efb7a99`) with it — every citation of
+  `FileModel.{h,cpp}`, `FileProxyModel.cpp`, `FileView.{h,cpp}`,
+  `PaneWidget.{h,cpp}`, `MainWindow.{h,cpp}`, `Settings.{h,cpp}`,
+  `CMakeLists.txt` and the touched test programs re-read on `main` at
+  `9bdc7f4` and corrected (plan §0 states what the SPEC builds on
+  that is on `main`); THUMB-001's citations are marked as read on
+  `WT-thumb-images` (15 commits ahead, in its sync phase; the run
+  still waits for its merge); TABS-001's file overlap with this SPEC
+  is named (`FileView.cpp`, `PaneWidget.{h,cpp}`, `MainWindow.{h,cpp}`,
+  `Settings.{h,cpp}`, `tests/{fileview,panewidget,mainwindow}.cpp`,
+  `CMakeLists.txt`); UNDO-001's branch is recorded as touching
+  `PaneWidget`/`MainWindow`/`tests/panewidget.cpp` too (§L H-1).
+- **Baselines re-measured** on the `9bdc7f4` binaries offscreen
+  (`QT_QPA_PLATFORM=offscreen`, `0 failed, 0 skipped`): `test_filemodel`
+  **13**, `test_filesearch` **12**, `test_fileview` **25**,
+  `test_panewidget` **66**, `test_mainwindow` **58** (Qt `Totals`:
+  slots + `initTestCase`/`cleanupTestCase` — slots 11 / 10 / 23 / 64 /
+  56); the suite is **18 programs** before `flatmodel`. The plan's
+  "before" absolutes were updated everywhere they appear
+  (§I, `acceptance.md` §D.5, `spec-compact.md`); the deltas remain
+  the claim and M0 still re-measures on the run's tree.
+- **Iteration 2 has not been run**; no verdict is claimed for this
+  revision. The confirming re-audit, when the orchestrator runs it,
+  is scoped to this defect delta per the retry contract.
+
 ## §E.1 Plan-phase Audit-Ready Signal
 
 - Artifact set (Tier L, house variant without design.md): spec.md,
@@ -166,15 +260,18 @@
 - Acceptance criteria: 15 (AC-001..015) plus 10 edge cases folded
   into their primaries (AC-002a, 003a, 005a, 006a, 008a, 009a, 010a,
   012a, 013a and AC-002's cap half); ceiling 25.
-- `[NEEDS CLARIFICATION]` markers: **3** (refresh while flat, the
-  default big-file size, the In-folder text) — each with a
+- `[NEEDS CLARIFICATION]` markers: **2** (refresh while flat, the
+  default big-file size) — each with a
   recommendation and an alternative, listed above; the orchestrator
   resolves them with the owner before the Implementation Kickoff
-  Approval.
-- Independent plan audit: **not run** (see the checklist); the
-  plan-phase gates that could run here — the ID check, the
+  Approval. The third first-draft marker (the In-folder text) was
+  resolved at the revision: REQ-FLAT-006's own answer stands.
+- Independent plan audit: **iteration 1 run — FAIL, 0.94** (2
+  BLOCKING / 1 MAJOR / 5 MINOR); revised in place on 2026-12-05,
+  iteration 2 not run (see "Plan-audit record"). The plan-phase gates
+  that ran beside it — the ID check, the
   frontmatter lint by hand, the traceability check, the ceiling
-  check, the self-review — were run and are recorded in this file.
+  check, the self-review — are recorded in this file.
 - plan_complete_at: 2026-12-05T00:00:00Z
 - plan_status: audit-ready (self-audited; no independent auditor ran
   in this harness)
