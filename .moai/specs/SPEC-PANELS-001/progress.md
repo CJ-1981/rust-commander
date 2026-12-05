@@ -7,7 +7,7 @@
   orchestrator before the artifacts were written (it names this
   background-agent session). The SPEC ID is the proposed one; nothing
   to add to the roadmap's "Crossing out" section.
-- **Tier:** M — the roadmap's own sizing (`roadmap.md:246`), re-judged
+- **Tier:** M — the roadmap's own sizing (`roadmap.md:275`), re-judged
   with the table of `spec-workflow.md`: five files change (plan.md §D;
   six with the sync-phase `README.md`), about 180 product lines and
   450 test lines. Honest split: S by product lines, M by files and by
@@ -24,7 +24,7 @@
 - **Context-First Discovery: the interview was replaced, not skipped.**
   This session cannot reach the owner (a subagent cannot prompt), so
   the Rule 5 Socratic interview was replaced by the roadmap brief
-  (`.moai/plans/roadmap.md:246-253`) plus recommended defaults. Each
+  (`.moai/plans/roadmap.md:275-282`) plus recommended defaults. Each
   default is marked `[NEEDS CLARIFICATION]` in `plan.md` §B and
   carries its alternative; the owner may overrule each at the plan
   review:
@@ -53,40 +53,59 @@
   `...WT-cols-columns`, `-- src/app src/panels CMakeLists.txt tests`),
   written to `research.md`. Read at `main` `5316d24` (the merge of
   `WT-ops-window`; the last `src`/`tests` commit is `e900de2`).
-- **Baseline** (measured 2026-12-05, offscreen, the existing
-  `build/bin` binaries, built 15:29 from `src` at `e900de2` — nothing
-  in `src`/`tests` has moved since):
-  `test_mainwindow` `Totals: 52 passed, 0 failed, 0 skipped`
-  (50 slots + 2);
-  `test_panewidget` `Totals: 48 passed, 0 failed, 0 skipped`;
+- **Baseline** (first measured 2026-12-05 at `e900de2` — `Totals: 52`
+  mainwindow, `Totals: 48` panewidget, suite 18; **re-measured the
+  same day after TABS-001 and COLS-001 merged**, offscreen, the
+  binaries of `build/bin` built from `src` at HEAD `6717231`):
+  `test_mainwindow` `Totals: 58 passed, 0 failed, 0 skipped`
+  (56 test functions + `initTestCase` + the framework's
+  `cleanupTestCase`; the file declares 58 slots — `initTestCase`,
+  `init`, 56 tests — and `init()` is never counted, while
+  `cleanupTestCase()` is counted though no class here declares it:
+  QtTest runs and prints it regardless, `git log -S cleanupTestCase`
+  over the file is empty);
+  `test_panewidget` `Totals: 66 passed, 0 failed, 0 skipped`
+  (declares 65: `initTestCase` + 64 tests, no `init()`);
   suite `100% tests passed, 0 tests failed out of 18` (the 18th is
-  `operationswindow`). Expected after the run: mainwindow +13 slots →
-  65; panewidget unchanged; suite still 18 — re-measured at M0, where
-  the three `depends_on` branches will have raised the before-counts.
+  `operationswindow`). Expected after the run: mainwindow +15 test
+  functions → 73; panewidget unchanged; suite still 18 — re-measured
+  at M0, where THUMB-001 will have raised the before-count again.
 - **Other SPECs in flight, and the coexistence answer**
-  (`plan.md` §0, `research.md` §8):
-  - **`SPEC-OPS-002` is already on `main`** (`5316d24`) — the session
-    brief still called it in-flight; the merge is verified in `git
-    log`, its Window menu is part of the lines this plan cites, and
-    nothing is waited for there.
-  - **`SPEC-THUMB-001`** (`WT-thumb-images`, committed through M4):
-    `Actions::thumbnails` and a `closeEvent` loop — neighbouring
-    lines, trivial merges. Not a build-on; in `depends_on` for the
-    merge order and the shared `closeEvent`/`Actions` lines.
-  - **`SPEC-TABS-001`** (`WT-tab-menus`, committed through M6): the
-    tightest overlap — `Actions::reopenTab` right before this SPEC's
-    insert point, `setTabFlags` above the constructor block this SPEC
-    extends, `setTabFlags` writes before the `saveLayout` line this
-    SPEC guards. Its `PaneWidget` rework is untouched by this SPEC,
-    which modifies no pane line at all.
-  - **`SPEC-COLS-001`** (`WT-cols-columns`, committed through M4): the
-    columns restore lands immediately after the same constructor block
-    this SPEC extends; its `Settings.h` pairs sit two lines above this
-    SPEC's.
-  - **`depends_on: [SPEC-THUMB-001, SPEC-TABS-001, SPEC-COLS-001]`**:
-    none of the three delivers an API this SPEC builds on — the
-    dependency is the shared lines and the shared test program, so the
-    run starts last, on a `main` that carries all three.
+  (`plan.md` §0, `research.md` §8; states as of the audit-1 revision
+  the same day — TABS-001 and COLS-001 merged while the draft sat
+  unaudited):
+  - **`SPEC-OPS-002` is on `main`** (`5316d24` and since) — the session
+    brief called it in-flight; the merge was verified in `git log`,
+    its Window menu is part of the lines this plan cites, and nothing
+    is waited for there.
+  - **`SPEC-THUMB-001`** (`WT-thumb-images`, the one branch still
+    outstanding, 17 commits ahead, in its sync phase; its lines are
+    read on the branch): **two** `Actions` members (`thumbnails`,
+    `tiles` — the first draft's research named one; corrected) and
+    **two View-menu entries** above the tab group, plus a `closeEvent`
+    loop — neighbouring lines, trivial merges. Not a build-on; in
+    `depends_on` as the merge gate and for the shared
+    `closeEvent`/`Actions` lines.
+  - **`SPEC-TABS-001`, merged** (`efb7a99`): `Actions::reopenTab`
+    right before this SPEC's insert point (`MainWindow.h:60-61`),
+    `setTabFlags` above the constructor block this SPEC extends
+    (`MainWindow.cpp:200`, `:209`), `setTabFlags` writes before the
+    `saveLayout` line this SPEC guards (`:1145-1146`). Its `PaneWidget`
+    rework is untouched by this SPEC, which modifies no pane line at
+    all.
+  - **`SPEC-COLS-001`, merged**: the columns restore and its saving
+    connects land **after** the divider-restore block this SPEC
+    extends (`MainWindow.cpp:218-221`, `:226-232`) — the fact that
+    turned plan.md §H-2's total restore order into pairwise
+    constraints (audit finding m-3); its `Settings.h` pairs sit above
+    this SPEC's (`:81`, `:84-85`).
+  - **`depends_on: [SPEC-THUMB-001, SPEC-TABS-001, SPEC-COLS-001]`
+    stays as it is** (the audit's recommendation 5): TABS-001 and
+    COLS-001 remain listed as the discharged merge-order record —
+    their waits are over, and their merged lines are exactly what
+    `plan.md` §0 says to re-read — while THUMB-001 is the one gate
+    still ahead. None of the three delivers an API this SPEC builds
+    on; the run starts last, on a `main` that carries all three.
   - **The third pane** (`SPEC-PREVIEW-001`, the consumer the brief
     names): answered without new code — the splitter stays the one
     pane container, and this SPEC rewrites the one index-based line
@@ -122,14 +141,13 @@
   double-click on `handle(1)`; `setSizes({1,1})` vertical. None is
   load-bearing enough to write code against blind; §C-2's restore
   order is written after the probe.
-- **Plan audit:** **not run.** The independent plan-auditor was not
-  available to this session (this harness cannot spawn MoAI agent
-  types), and no stand-in was spawned for it. No audit verdict exists
-  for these documents, and none is claimed. What was done instead: one
-  self-review pass against the plan-phase obligations of
-  `spec-workflow.md` (below). The Phase 1 Plan Audit Gate at
-  `/moai run` therefore re-executes (no cached verdict exists); its
-  verdict is the first real audit of these documents.
+- **Plan audit:** **not run at draft time.** The independent
+  plan-auditor was not available to the drafting session (that harness
+  cannot spawn MoAI agent types), and no stand-in was spawned for it.
+  No verdict existed for the draft, and none was claimed for it; the
+  self-review pass below was all it had. *Superseded the same day:*
+  the audit ran as iteration 1 after the draft was committed — see the
+  audit record below.
 - **Self-review pass, 2026-12-05** (checklist items and what was
   found):
   - All 7 requirements in GEARS form, testable, no "should" — checked;
@@ -167,7 +185,10 @@
     whole state.
   - Test counts: the Totals arithmetic (50 slots + 2 framework
     functions = 52 measured; +13 slots → 65) matches the OPS-001
-    correction the house records.
+    correction the house records. (Revised by the audit-1 revision,
+    below: 52 was the count at the draft's own base; on today's
+    `main` the before-count is 58, the delta is +15, and the
+    counting rule is stated precisely.)
   - Milestones carry per-milestone test rows and the expected count
     after each (plan.md §E, §F); the before-count is a real measured
     run, not a guess.
@@ -181,6 +202,95 @@
     background agent may not run state-changing git); per the SPEC
     take-on rule the folder belongs on `main`, committed by path,
     before any run phase starts.
+- **Plan audit, iteration 1** (`.moai/reports/plan-audit/`\
+  `SPEC-PANELS-001-review-1.md`, written against the merged `main` of
+  HEAD `46d870e` with the draft's own base `5316d24`/`e900de2` for the
+  draft's citations): **FAIL**, 0.88 against the 0.80 a Tier M SPEC
+  needs. The score clears the threshold; one BLOCKING finding carries
+  the verdict. Counts: 1 BLOCKING (B-1), 1 MAJOR (M-1), 5 MINOR
+  (m-1..m-5); the five `[NEEDS CLARIFICATION]` markers of `plan.md`
+  §B are recorded as the MP-7 clarification gate (owner decisions
+  before the plan→run approval), not scored defects. Run by a stand-in
+  agent from the `plan-auditor` definition, independent of the author.
+  **Findings applied in place on 2026-12-05:**
+  - **B-1 (blocking) — the keyboard could land on a hidden pane**
+    (Tab with one panel; the single-panel swap; the start). Applied:
+    one rule, **the active pane is always a shown pane**, written in
+    `plan.md` §H-3 with every path that can hide or switch a pane on
+    today's `main` — the constructor's start (`:234-235`), Tab and
+    Shift+Tab (`switchPane` `:844-848` through the filter's
+    forwarding `:1088-1094`), the pane's own `activated` signal
+    (cannot land on a hidden pane — no events reach it), the
+    single-panel swap (`:439-442` + the flip), the Second pane
+    command's hide half, and everything else (orientation flip,
+    workspace apply, transfer, refresh: no path) — the rule applied
+    to each. §C-2 makes **both** constructor lines choose the shown
+    pane; §C-6 makes the incoming pane the active one with the
+    keyboard; §C-7 settles Tab with one panel as a no-op with the
+    reason; `spec.md` REQ-PANELS-006 carries the requirement wording.
+    Tests: `tabWithOnePanelShownStaysWhereItIs` (new AC-009);
+    AC-007's second test and AC-004's first test now assert the
+    active pane and the focus widget.
+  - **M-1 (major) — the divider bookkeeping through combined
+    sequences.** Applied: `plan.md` §C-3/§C-4 pinned — each
+    orientation keeps its own position; a capture (both
+    `splitterMoved` and the per-flip capture) happens **only while
+    both panes are shown** (a flip with a pane hidden keeps it hidden
+    and captures nothing); the show-half restores **the current
+    orientation's member**, not the blob remembered from the hide;
+    `spec.md` REQ-PANELS-002 and REQ-PANELS-005 carry the requirement
+    wording. Test: `hideFlipShowFlipBackKeepsBothDividers` (the third
+    test of AC-005).
+  - **m-1 (minor) — the Totals decomposition.** Re-measured, rule
+    stated; **partly rebutted**: the draft's "(50 test slots + 2)"
+    story was right — the binaries print and count a
+    `cleanupTestCase()` that no class declares (checked:
+    `git log -S cleanupTestCase` over both files is empty; both
+    `PASS` lines visible in the runs) — while the audit's own
+    replacement, "51 + 1, no cleanupTestCase", was wrong. The rule is
+    now stated once and the counts re-measured on today's `main`:
+    mainwindow `Totals: 58` (56 test functions + `initTestCase` + the
+    framework's `cleanupTestCase`; 58 declared slots include the
+    never-counted `init()`), panewidget `Totals: 66` (64 + 2; 65
+    declared), suite 18 (`plan.md` §E, `research.md` §6,
+    `acceptance.md` head).
+  - **m-2 (minor) — the wrong `theThemeChoiceIsRemembered` citation.**
+    Applied: re-pinned on today's `main` at
+    `tests/mainwindow.cpp:628-654` (`research.md` §6, `plan.md` §E);
+    the audit's own `:614-640` was the old base's position and has
+    moved too.
+  - **m-3 (minor) — the total restore order.** Applied: `plan.md`
+    §H-2 restated as four pairwise constraints (the probe-decided
+    orientation/divider adjacency; hide and shown-pane choice before
+    the focus/active lines serve; nobody else's lines moved; the last
+    merger owns only their lines); the merged code's
+    columns-after-divider-restore order is recorded in
+    `research.md` §8 and `progress.md` above.
+  - **m-4 (minor) — small states unstated.** Applied: the
+    drag-and-drop rule (a hidden pane has no area; drops land on the
+    shown pane — `plan.md` §H-10, `acceptance.md` §D.1); the stacked
+    minimum height and the small-window meeting a stored divider
+    (`plan.md` §H-11; the sixth M0 probe, `research.md` §10.6); the
+    `F6` move twin and the same-folder notice pinned as assertions in
+    AC-003's test (the `told` list of the scripted dialogs).
+  - **m-5 (minor) — `SPEC-PREVIEW-001` referenced with no folder.**
+    Awareness only, as the audit judged: the roadmap-proposed consumer
+    is marked as such (`spec.md` §A via `research.md`'s brief
+    paragraph); nothing else changed, no reference removed.
+  - **Applied from the report's drift section** (drift, not defect):
+    every citation re-pinned to `main` `6717231`; THUMB-001's lines
+    marked as read on `WT-thumb-images` and corrected to **two**
+    `Actions` members and **two View-menu entries**; §0's merge states
+    rewritten (TABS-001 `efb7a99` and COLS-001 merged; THUMB-001 the
+    one gate); `depends_on` kept as the audit recommended, with
+    TABS-001 and COLS-001 as the discharged record.
+  - Counts after the revision: **7 requirements, 9 acceptance
+    criteria, 15 tests** (M1 3 + M2 7 + M3 5), all inside Tier M's
+    16/16 ceilings; expected `Totals: 73` = 58 + 15, re-measured at
+    M0. Five `[NEEDS CLARIFICATION]` markers stand unchanged
+    (`plan.md` §B-1..§B-5) for the owner.
+  - **Iteration 2 has not been run.** No verdict is claimed for this
+    revision; the confirming re-audit is the orchestrator's step.
 - plan_complete_at: 2026-12-05T00:00:00Z
 - plan_status: audit-ready
 

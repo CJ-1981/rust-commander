@@ -22,6 +22,7 @@ depends_on: [SPEC-THUMB-001, SPEC-TABS-001, SPEC-COLS-001]
 | Date | Author | Change |
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase), from the roadmap brief and this session's research; the interview could not be run in this session, so the brief's open questions carry recommended defaults marked in `plan.md` |
+| 2026-12-05 | MoAI (orchestrator) | Plan audit iteration 1 applied (FAIL, 0.88; `.moai/reports/plan-audit/SPEC-PANELS-001-review-1.md`): the one rule that the active pane is always a shown pane, written against every path (Tab, single-panel swap, the start), two tests added (Tab with one panel; the hide-flip-show-flip-back divider sequence) and nine criteria over fifteen tests; the divider captures pinned to both-panes-shown and the show-half to the orientation in force; every citation re-pinned to `main` `6717231` (TABS-001 and COLS-001 merged under the draft) and the test baselines re-measured (58/66, suite 18) |
 
 ## §A Overview
 
@@ -32,7 +33,7 @@ and on a wide screen there is no way to use the height instead. The
 divider can be dragged and equalised, and that is the whole of the
 window's layout.
 
-This SPEC adds the two missing layouts, with four commands in the View
+This SPEC adds the two missing layouts, with two commands in the View
 menu beside **Swap panes**:
 
 - **Second pane** (checkable, `Ctrl+Shift+U`): with it unticked, the
@@ -52,12 +53,16 @@ pane hidden, the shown pane active. Every command that acts on panes —
 Copy and Move to the other panel, Swap, the function-key row, every
 shortcut, the active-pane rule — works unchanged in every layout; in a
 single panel Swap brings the pane that was hidden in, in the other's
-place. A saved workspace stays what `SPEC-WORK-001` made it: a set of
-tabs; applying one changes no layout.
+place, and that pane is the one worked in from then on; Tab with the
+other pane hidden stays where it is. One rule holds everywhere: the
+pane being worked in is always a shown pane. A saved workspace stays
+what `SPEC-WORK-001` made it: a set of tabs; applying one changes no
+layout.
 
 The pane count stays two file panes. What this SPEC leaves behind is a
 splitter whose panes are addressed by name, never by position — the
-door `PREVIEW-001` walks through when it sits a preview pane left,
+door `PREVIEW-001` (roadmap-proposed; no `.moai/specs/` folder yet)
+walks through when it sits a preview pane left,
 right, between, above or below the panels (research.md §7).
 
 ### Problem statement
@@ -97,59 +102,62 @@ equal halves side by side.
 ## §B Background
 
 - The two panes live in one `QSplitter` made horizontal at
-  construction (`src/app/MainWindow.cpp:123-125`), filled by the
-  central layout above the function-key row (`:133-143`); the panes are
-  added by `addPane()` (`:201-215`), which also wires
+  construction (`src/app/MainWindow.cpp:145-147`), filled by the
+  central layout above the function-key row (`:155-165`); the panes are
+  added by `addPane()` (`:242-256`), which also wires
   `activated`/`stateChanged`/`transferRequested` to the window.
 - The divider's double-click is the window's event filter on
-  `handle(1)` (`:147`, `:1005-1020`): `setSizes({1, 1})` and the
+  `handle(1)` (`:169`, `:1049-1064`): `setSizes({1, 1})` and the
   following release swallowed. Dragging is the splitter's own; nothing
   in the app moves the divider but `setSizes`.
-- Swap is `m_splitter->addWidget(m_splitter->widget(0))` (`:396-399`)
+- Swap is `m_splitter->addWidget(m_splitter->widget(0))` (`:439-442`)
   — by splitter index, not by pane. Pinned by
   `panesCanBeSwappedAndTheDividerReset`
-  (`tests/mainwindow.cpp:434-456`), which also pins the equalising
+  (`tests/mainwindow.cpp:448-470`), which also pins the equalising
   double-click in the horizontal layout.
-- The active pane is `m_active` (`src/app/MainWindow.h:130`), set by
-  `setActivePane` (`MainWindow.cpp:782-798`) from the pane's own
-  `activated` signal (`src/panels/PaneWidget.cpp:631-640`) — never from
-  geometry. Tab (`switchPane`, `:800-804`) toggles `m_left`/`m_right`
-  by member.
+- The active pane is `m_active` (`src/app/MainWindow.h:134`), set by
+  `setActivePane` (`MainWindow.cpp:826-842`) from the pane's own
+  `activated` signal (`src/panels/PaneWidget.cpp:707-716`) — never from
+  geometry. Tab (`switchPane`, `:844-848`) toggles `m_left`/`m_right`
+  by member — with no look at visibility, which is the hole this
+  SPEC's rule closes (§C, REQ-PANELS-006).
 - Copy and Move to the other panel: the pane emits
-  `transferRequested` (`PaneWidget.cpp:1271-1291`,
-  `PaneWidget.h:176`) and the window resolves the other pane by member
-  in `transfer` (`MainWindow.cpp:806-822`) — the target's
+  `transferRequested` (`PaneWidget.cpp:1659-1678`,
+  `PaneWidget.h:236`) and the window resolves the other pane by member
+  in `transfer` (`MainWindow.cpp:850-866`) — the target's
   `directory()` is used with no visibility check, so a hidden pane is
   already a lawful target.
 - Persistence is `QSettings` only. `Settings::saveLayout` writes
-  `layout/window` and `layout/divider` (`src/app/Settings.cpp:223-228`)
-  once, at quit (`MainWindow.cpp:1101`); `restoreLayout` reads both
-  (`Settings.cpp:230-235`), and the constructor restores the divider
-  after the tabs are added (`:186-191`), then sets the focus and the
-  active pane on the left (`:193-194`). Every setting written when it
+  `layout/window` and `layout/divider` (`src/app/Settings.cpp:291-296`)
+  once, at quit (`MainWindow.cpp:1147`); `restoreLayout` reads both
+  (`Settings.cpp:298-303`), and the constructor restores the divider
+  after the tabs are added (`:210-215`), then sets the focus and the
+  active pane on the left (`:234-235`). Every setting written when it
   changes has its precedent (favorites, theme, history, and
-  `SPEC-COLS-001`'s per-pane columns on its branch); a missing key
+  `SPEC-COLS-001`'s per-pane columns, merged); a missing key
   reading as the default is the migration story of every store before
-  this one (`Settings.cpp:134-138`).
+  this one (`Settings.cpp:136-138`).
 - Workspaces (`SPEC-WORK-001`) are `{name, left, right}` tab lists
-  (`src/app/Settings.h:28-32`), applied by replacing both panes' tab
-  sets (`MainWindow.cpp:979-990`). `SPEC-TABS-001` (running) grows the
+  (`src/app/Settings.h:35-40`), applied by replacing both panes' tab
+  sets (`MainWindow.cpp:1023-1034`). `SPEC-TABS-001` (merged) grew the
   same entries with the locked/kept ticks only; no layout anywhere in
   the shape.
 - `PaneWidget` knows nothing of its neighbours: a plain `QWidget`
-  (`src/panels/PaneWidget.h:36-42`) whose parent happens to be the
+  (`src/panels/PaneWidget.h:41-43`) whose parent happens to be the
   splitter; it already lives with a hidden child of its own (the folder
-  tree, `src/panels/PaneWidget.cpp:301-330`). **This SPEC changes no
+  tree, `src/panels/PaneWidget.cpp:350-380`). **This SPEC changes no
   line of `PaneWidget`** — hiding is done by the window, on the pane
   widget.
 - Shortcuts in use are inventoried in `research.md` §9;
   `Ctrl+Shift+U`, `Ctrl+Shift+B`, F9, F11 and F12 are free and
   verified. The two new commands are made without `make`, as
-  `a.operations` is (`MainWindow.cpp:498-504`) — menu commands with no
+  `a.operations` is (`MainWindow.cpp:544-547`) — menu commands with no
   icon.
-- Evidence with line numbers: `research.md`, read at `main` `5316d24`.
-  The Qt behaviour the layout rests on is listed as five **Qt facts**
-  (`research.md` §10) and probed at M0 before any edit.
+- Evidence with line numbers: `research.md`, read at `main` `6717231`
+  (re-pinned from `5316d24` after TABS-001 and COLS-001 merged; THUMB-001's
+  lines are read on `WT-thumb-images`). The Qt behaviour the layout
+  rests on is listed as six **Qt facts** (`research.md` §10) and probed
+  at M0 before any edit.
 
 ## §C Requirements (GEARS)
 
@@ -158,8 +166,8 @@ Delta markers: `[MODIFY]` `src/app/Settings.{h,cpp}`,
 the sync phase. No new file, no new test program, no new icon, no new
 dependency, no change to `PaneWidget.{h,cpp}` or to `CMakeLists.txt`.
 
-Acceptance summary (Given-When-Then in `acceptance.md` §D — eight
-criteria over thirteen tests; none run yet):
+Acceptance summary (Given-When-Then in `acceptance.md` §D — nine
+criteria over fifteen tests; none run yet):
 
 | AC | REQ | test program · tests | status |
 |---|---|---|---|
@@ -167,10 +175,11 @@ criteria over thirteen tests; none run yet):
 | AC-002 | 002 | mainwindow · bringingTheSecondPaneBackRestoresTheDividerItHad | planned |
 | AC-003 | 001, 006 | mainwindow · theHiddenPaneKeepsItsTabsAndStillReceivesTheCopies | planned |
 | AC-004 | 003 | mainwindow · theSinglePaneChoiceIsRememberedBetweenStarts, anOldStoreStartsSideBySideWithBothPanes | planned |
-| AC-005 | 004, 005 | mainwindow · stackedPutsOneUnderTheOtherAndBackKeepsThePanes, theDividerDoubleClickGivesEqualSizesStacked | planned |
+| AC-005 | 004, 005 | mainwindow · stackedPutsOneUnderTheOtherAndBackKeepsThePanes, theDividerDoubleClickGivesEqualSizesStacked, hideFlipShowFlipBackKeepsBothDividers | planned |
 | AC-006 | 003, 005 | mainwindow · theStackedChoiceAndItsDividerAreRememberedBetweenStarts, theStoreKeepsTheTwoPaneDividerWhileOnePaneIsHidden | planned |
 | AC-007 | 006 | mainwindow · paneCommandsActTheSameStacked, swappingInASinglePanelBringsTheOtherPaneIn | planned |
 | AC-008 | 007 | mainwindow · applyingAWorkspaceChangesNoLayout | planned |
+| AC-009 | 006 | mainwindow · tabWithOnePanelShownStaysWhereItIs | planned |
 
 - **REQ-PANELS-001** — **When** the Second pane command is triggered —
   by its key or its menu entry — **while** both panes are shown, **the
@@ -182,10 +191,11 @@ criteria over thirteen tests; none run yet):
   not at quit.
 - **REQ-PANELS-002** — **When** the Second pane command is triggered
   **while** one pane is hidden, **the window shall** show it again
-  where it was, **shall** give the pair back the divider they had
-  before the hiding, and **shall** leave the pane that was being worked
-  in the active one. **The window shall** write the choice to the store
-  at once.
+  where it was, **shall** give the pair back the divider of the layout
+  then in force — the divider that layout had when the pane was
+  hidden, if the layout did not change in between — and **shall**
+  leave the pane that was being worked in the active one. **The
+  window shall** write the choice to the store at once.
 - **REQ-PANELS-003** — **The window shall** remember between starts
   which pane, if either, is hidden. **When** a start happens **while**
   the store says one pane is hidden, **the window shall** show the
@@ -205,7 +215,11 @@ criteria over thirteen tests; none run yet):
 - **REQ-PANELS-005** — **While** the panes are one under the other,
   **the divider shall** work as it does side by side: it can be
   dragged, and **when** it is double-clicked **the window shall** give
-  both panes equal room, in either orientation. **The window shall**
+  both panes equal room, in either orientation. Each orientation
+  **shall** keep its own divider position while the window runs, and
+  the window **shall** capture a position only while both panes are
+  shown, so that showing a hidden pane gives the pair the position of
+  the layout then in force. **The window shall**
   remember between starts the divider of the layout it quit in.
   **While** one pane is hidden, **the window shall** keep the stored
   divider the two-pane one it was, so that the next start with both
@@ -214,11 +228,15 @@ criteria over thirteen tests; none run yet):
   shall** act on panes the same way: Copy and Move to the other panel
   shall fill the other pane's folder even while that pane is hidden;
   the function-key row, the shortcuts and the active-pane rule shall
-  work unchanged; and **when** Swap panes is triggered, **the window
-  shall** exchange the two panes — in a single panel the exchange
-  brings the pane that was hidden in, in the other's place, so that
-  Swap always swaps what the user sees (`plan.md` §B-1 records the
-  decision and its alternative).
+  work unchanged. **While** one pane is hidden, **the window shall**
+  keep the active pane the shown one: Tab and Shift+Tab leave the
+  active pane and the keyboard as they are, and **when** Swap panes is
+  triggered, **the window shall** exchange the two panes — in a single
+  panel the exchange brings the pane that was hidden in, in the
+  other's place, as the active pane with the keyboard — so that Swap
+  always swaps what the user sees and the pane being worked in is
+  always a shown pane (`plan.md` §B-1, §C-6, §C-7 and §H-3 record the
+  decisions, the rule and its alternative).
 - **REQ-PANELS-007** — **While** a workspace is applied, **the window
   shall** change no layout: the orientation, the hidden pane and the
   divider stay as they are, and only the two panes' tabs are replaced,
@@ -235,15 +253,16 @@ criteria over thirteen tests; none run yet):
   (`research.md` §3).
 - No new source file, no new test program, no `CMakeLists.txt` change,
   no `resources/` change: the two commands are made without `make`,
-  like `a.operations` (`MainWindow.cpp:498-504`) — no icon.
+  like `a.operations` (`MainWindow.cpp:544-547`) — no icon.
 - `PaneWidget.{h,cpp}` is not modified. The window hides the pane
   widget it already owns; the pane's own event filter, its inner
   splitter and its activation are untouched.
 - The five Qt facts of `research.md` §10 are probed at M0 before any
   edit; the restore order of the constructor is written after the
   orientation probe, not before.
-- The run starts from a `main` that carries `SPEC-THUMB-001`,
-  `SPEC-TABS-001` and `SPEC-COLS-001` (`depends_on`; `plan.md` §0) and
+- The run starts from a `main` that carries `SPEC-TABS-001` and
+  `SPEC-COLS-001` (both merged) and, once it lands, `SPEC-THUMB-001`
+  — the one merge still waited for (`depends_on`; `plan.md` §0) — and
   re-reads every cited line first.
 - Tests stay in the existing `tests/mainwindow.cpp` and run offscreen.
 
@@ -288,7 +307,7 @@ criteria over thirteen tests; none run yet):
 ### Out of Scope — the panes' insides
 
 - The folder-tree splitter inside a pane (its own `m_split`,
-  `PaneWidget.cpp:301-330`); the tab bar; the widths of a pane's
+  `PaneWidget.cpp:350-380`); the tab bar; the widths of a pane's
   columns; the per-pane view switches (`SPEC-COLS-001`'s columns,
   `SPEC-THUMB-001`'s thumbnails). The layout of the window and the
   layout of a pane are different things.
@@ -310,15 +329,16 @@ criteria over thirteen tests; none run yet):
 
 ## §G References
 
-- Brief: `.moai/plans/roadmap.md:246-253` (PANELS-001, M); the
-  consumer it plans for: `roadmap.md:275-282` (PREVIEW-001).
+- Brief: `.moai/plans/roadmap.md:275-282` (PANELS-001, M); the
+  consumer it plans for: `roadmap.md:304-311` (PREVIEW-001).
 - `research.md` (this folder) — the layout, the divider, the active
-  pane, the persistence, the coexistence with the three running
-  branches, the shortcut inventory, the Qt facts, read at `5316d24`.
+  pane, the persistence, the coexistence with the branches (THUMB-001
+  read on `WT-thumb-images`), the shortcut inventory, the Qt facts,
+  read at `main` `6717231`.
 - `plan.md`, `acceptance.md`, `spec-compact.md` (this folder).
 - `SPEC-WORK-001` — the workspace contract this SPEC keeps (tabs only,
   no layout); `SPEC-OPS-002` — the no-icon menu-command precedent
   (`a.operations`) and the Window menu this SPEC does not join.
 - The roadmap's "In progress" row for this SPEC exists
-  (`roadmap.md:33`); nothing to add to "Crossing out" (`roadmap.md:416`
+  (`roadmap.md:37`); nothing to add to "Crossing out" (`roadmap.md:445`
   — the proposed ID is the real one).

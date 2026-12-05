@@ -1,11 +1,11 @@
 # SPEC-PANELS-001 — Compact (for the run phase)
 
 Single panel and stacked layout. Tier M, `depends_on: SPEC-THUMB-001,
-SPEC-TABS-001, SPEC-COLS-001` — the run starts from a `main` that
-carries all three, re-reads every cited line first (plan.md §0, §H-2)
-and re-measures the baselines. M0 probes the five Qt facts before any
-edit (plan.md §F, research.md §10). Full form: `spec.md`, `plan.md`,
-`acceptance.md`.
+SPEC-TABS-001, SPEC-COLS-001` — TABS-001 and COLS-001 are merged, so
+THUMB-001's merge is the one gate; the run re-reads every cited line
+first (plan.md §0, §H-2) and re-measures the baselines. M0 probes the
+six Qt facts before any edit (plan.md §F, research.md §10). Full form:
+`spec.md`, `plan.md`, `acceptance.md`.
 
 ## Requirements
 
@@ -14,8 +14,8 @@ edit (plan.md §F, research.md §10). Full form: `spec.md`, `plan.md`,
   keeps its tabs, folder and marks; the choice is written to the store
   at once.
 - **REQ-PANELS-002** — the same command brings the hidden pane back
-  where it was with the divider the pair had before; the worked-in
-  pane stays active; written at once.
+  where it was with the divider of the layout then in force; the
+  worked-in pane stays active; written at once.
 - **REQ-PANELS-003** — which pane (if any) is hidden is remembered
   between starts; a start in single-panel mode shows the saved pair
   with that one hidden and makes the shown pane active with the
@@ -26,20 +26,24 @@ edit (plan.md §F, research.md §10). Full form: `spec.md`, `plan.md`,
   and every mark; each orientation gets back the divider it had;
   written at once.
 - **REQ-PANELS-005** — the divider works the same in both layouts:
-  draggable, and a double-click gives equal room in either; the
-  divider of the layout quit in is remembered; while a pane is hidden
-  the stored divider stays the two-pane one.
+  draggable, and a double-click gives equal room in either; each
+  orientation keeps its own divider position, captured only while
+  both panes are shown; the divider of the layout quit in is
+  remembered; while a pane is hidden the stored divider stays the
+  two-pane one.
 - **REQ-PANELS-006** — every pane command acts the same in every
   layout: F5/F6 fill the other pane even hidden; the key row, the
-  shortcuts and the active-pane rule unchanged; Swap exchanges the two
-  panes — in a single panel it brings the hidden pane in
-  (`plan.md` §B-1, the recommended decision).
+  shortcuts and the active-pane rule unchanged. One rule everywhere:
+  the active pane is always a shown pane — Tab with one panel shown
+  does nothing, and Swap in a single panel brings the hidden pane in
+  as the active pane (`plan.md` §B-1, §C-7, the recommended
+  decisions).
 - **REQ-PANELS-007** — applying a workspace changes no layout, and a
   workspace stores no layout (`plan.md` §B-4).
 
 ## Acceptance criteria
 
-Eight, Given-When-Then in `acceptance.md` §D; `plan.md` §E maps each
+Nine, Given-When-Then in `acceptance.md` §D; `plan.md` §E maps each
 to its slots and milestone.
 
 | AC | Requirement | Test (mainwindow) |
@@ -48,15 +52,19 @@ to its slots and milestone.
 | AC-002 | 002 | `bringingTheSecondPaneBackRestoresTheDividerItHad` |
 | AC-003 | 001, 006 | `theHiddenPaneKeepsItsTabsAndStillReceivesTheCopies` |
 | AC-004 | 003 | `theSinglePaneChoiceIsRememberedBetweenStarts`, `anOldStoreStartsSideBySideWithBothPanes` |
-| AC-005 | 004, 005 | `stackedPutsOneUnderTheOtherAndBackKeepsThePanes`, `theDividerDoubleClickGivesEqualSizesStacked` |
+| AC-005 | 004, 005 | `stackedPutsOneUnderTheOtherAndBackKeepsThePanes`, `theDividerDoubleClickGivesEqualSizesStacked`, `hideFlipShowFlipBackKeepsBothDividers` |
 | AC-006 | 003, 005 | `theStackedChoiceAndItsDividerAreRememberedBetweenStarts`, `theStoreKeepsTheTwoPaneDividerWhileOnePaneIsHidden` |
 | AC-007 | 006 | `paneCommandsActTheSameStacked`, `swappingInASinglePanelBringsTheOtherPaneIn` |
 | AC-008 | 007 | `applyingAWorkspaceChangesNoLayout` |
+| AC-009 | 006 | `tabWithOnePanelShownStaysWhereItIs` |
 
 Expected totals (the delta is the claim; absolutes re-measured at M0):
-`test_mainwindow` +13 slots → `Totals: 65 passed, 0 failed, 0 skipped`
-(measured before on 2026-12-05: 52); `test_panewidget` 48 unchanged;
-the suite 18 of 18 (no new program).
+`test_mainwindow` +15 test functions → `Totals: 73 passed, 0 failed,
+0 skipped` (measured before on 2026-12-05 on today's `main`: 58);
+`test_panewidget` 66 unchanged; the suite 18 of 18 (no new program).
+Counting rule: `Totals` = test functions + `initTestCase()` + the
+framework's `cleanupTestCase()` (counted whether declared or not); the
+per-test `init()` is never counted (`plan.md` §E).
 
 ## Files to modify
 
@@ -68,14 +76,16 @@ the suite 18 of 18 (no new program).
   two handlers, the per-orientation divider captures, the
   constructor's layout restore, the swap by pane identity, the
   `closeEvent` divider guard.
-- `[MODIFY] tests/mainwindow.cpp` — thirteen slots.
+- `[MODIFY] tests/mainwindow.cpp` — fifteen test functions.
 - `README.md` in the sync phase. No new file, no new test program, no
   icon, no `CMakeLists.txt` change, **no `PaneWidget` change**.
 
 ## Decisions taken on recommended defaults (owner may overrule)
 
-- Swap in a single panel brings the hidden pane in (`plan.md` §B-1);
-  alternative: the visually-neutral reorder.
+- Swap in a single panel brings the hidden pane in as the active pane
+  (`plan.md` §B-1, §C-6); alternative: the visually-neutral reorder.
+- Tab with one panel shown does nothing (`plan.md` §C-7); alternative:
+  it brings the hidden pane in.
 - Second pane key `Ctrl+Shift+U`; alternatives `F12` or none
   (`plan.md` §B-2). One under the other: no key; alternative
   `Ctrl+Shift+B` (`plan.md` §B-3). Tests read the key from the action.
