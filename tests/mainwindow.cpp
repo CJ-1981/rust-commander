@@ -201,6 +201,12 @@ private slots:
     void ctrlCXAndVActOnTheActivePaneFromTheFileList();
     void ctrlCXAndVEditTheTextOfAFieldAndPasteNoFiles();
 
+    // ---- the text copies: Copy path and name, Copy name, Copy path ----
+    void copyPathPutsTheFolderShownInTheActivePaneOnTheClipboard();
+    void withNothingToWorkOnTheTextCopiesAreDisabledButCopyPathIsNot();
+    void theEditMenuAndTheContextMenuOfferTheThreeWithoutKeysOrButtons();
+    void aCopyOnTheFileClipboardIsDroppedByTheTextAndACutStays();
+
 private:
     QTemporaryDir m_settings;
 };
@@ -1014,7 +1020,8 @@ void TestMainWindow::theEditMenuHoldsCutCopyAndPasteAndF5StaysTheOtherPane()
     QMenu *edit = f.window->menuBar()->actions().at(1)->menu();
     QVERIFY(edit);
     QCOMPARE(edit->title(), QStringLiteral("&Edit"));
-    QCOMPARE(edit->actions(), QList<QAction *>({actions.cut, actions.copyToClipboard, actions.paste}));
+    QCOMPARE(edit->actions().mid(0, 3),
+             QList<QAction *>({actions.cut, actions.copyToClipboard, actions.paste}));
 
     QCOMPARE(actions.copy->text(), QStringLiteral("Copy"));
     QCOMPARE(actions.copy->shortcut(), QKeySequence(QStringLiteral("F5")));
@@ -1210,6 +1217,161 @@ void TestMainWindow::ctrlCXAndVEditTheTextOfAFieldAndPasteNoFiles()
     const QStringList listed = names(*f.left()->files()->model());  // folders first, as listed
     QCOMPARE(listed, QStringList({"sub", "one.txt", "two.txt"}));
     QVERIFY(QFileInfo::exists(f.a + "/one.txt"));
+    clearSystemClipboard();
+}
+
+// ---------------------------------------------------------------------------
+// The text copies: Copy path and name, Copy name, Copy path. They write the
+// system clipboard and leave the file clipboard of the window to its own rule.
+// ---------------------------------------------------------------------------
+
+// AC-004: Copy path is always the folder shown in the active pane, whether or
+// not a row is marked or under the cursor.
+void TestMainWindow::copyPathPutsTheFolderShownInTheActivePaneOnTheClipboard()
+{
+    QTemporaryDir emptyRoot;
+    makeFolder(emptyRoot.path() + "/empty");
+    Fixture f(emptyRoot.path() + "/empty");
+    QVERIFY(f.ready);
+    clearSystemClipboard();
+
+    QTest::mouseClick(f.right()->files()->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+    QCOMPARE(f.window->activePane(), f.right());
+    f.window->actions().copyPath->trigger();
+    QCOMPARE(QGuiApplication::clipboard()->text(), f.right()->directory());
+
+    // In the other pane it is that pane's folder; no separator at the end.
+    f.click(f.left(), "one.txt");
+    f.window->actions().copyPath->trigger();
+    QCOMPARE(QGuiApplication::clipboard()->text(), f.a);
+    clearSystemClipboard();
+}
+
+// AC-005 (and AC-005a): the two copies of rows follow the work of the active
+// pane, as Cut and Copy do; Copy path always has the folder to give.
+void TestMainWindow::withNothingToWorkOnTheTextCopiesAreDisabledButCopyPathIsNot()
+{
+    QTemporaryDir emptyRoot;
+    makeFolder(emptyRoot.path() + "/empty");
+    Fixture f(emptyRoot.path() + "/empty");
+    QVERIFY(f.ready);
+    clearSystemClipboard();
+    const MainWindow::Actions &actions = f.window->actions();
+
+    QTest::mouseClick(f.right()->files()->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+    QCOMPARE(f.window->activePane(), f.right());
+    QTRY_VERIFY(!f.right()->hasWork());
+    QVERIFY(!actions.copyPathAndName->isEnabled());
+    QVERIFY(!actions.copyName->isEnabled());
+    QVERIFY(actions.copyPath->isEnabled());
+
+    // A row under the cursor in the left pane: all three have something.
+    f.click(f.left(), "one.txt");
+    f.left()->files()->clearSelection();  // the row under the cursor stands for the selection
+    QTRY_VERIFY(actions.copyPathAndName->isEnabled());
+    QVERIFY(actions.copyName->isEnabled());
+    QVERIFY(actions.copyPath->isEnabled());
+
+    // Nothing to work on in the active pane: a hand trigger writes nothing.
+    QTest::mouseClick(f.right()->files()->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+    QCOMPARE(f.window->activePane(), f.right());
+    QTRY_VERIFY(!f.right()->hasWork());
+    actions.copyPathAndName->trigger();
+    QCOMPARE(QGuiApplication::clipboard()->text(), QString());
+    clearSystemClipboard();
+}
+
+// AC-006: the three sit in the Edit menu after a separator, and in one
+// "Copy to clipboard" submenu in the context menu; no key, no icon, no
+// button, and the function keys along the bottom stay as they are.
+void TestMainWindow::theEditMenuAndTheContextMenuOfferTheThreeWithoutKeysOrButtons()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const MainWindow::Actions &actions = f.window->actions();
+
+    QMenu *edit = f.window->menuBar()->actions().at(1)->menu();
+    QVERIFY(edit);
+    const QList<QAction *> editActions = edit->actions();
+    QCOMPARE(editActions.size(), 7);
+    QCOMPARE(editActions.mid(0, 3), QList<QAction *>({actions.cut, actions.copyToClipboard, actions.paste}));
+    QVERIFY(editActions.at(3)->isSeparator());
+    QCOMPARE(editActions.mid(4),
+             QList<QAction *>({actions.copyPathAndName, actions.copyName, actions.copyPath}));
+
+    QMenu menu;
+    f.left()->fillContextMenu(&menu);
+    const QList<QAction *> offered = menu.actions();
+    const int afterPaste = offered.indexOf(actions.paste);
+    QVERIFY(afterPaste >= 0);
+    QAction *copyTextAction = offered.value(afterPaste + 1);
+    QVERIFY(copyTextAction);
+    QMenu *copyTextMenu = copyTextAction->menu();
+    QVERIFY(copyTextMenu);
+    QCOMPARE(copyTextMenu->title(), QStringLiteral("Copy to clipboard"));
+    QCOMPARE(copyTextMenu->actions(),
+             QList<QAction *>({actions.copyPathAndName, actions.copyName, actions.copyPath}));
+
+    QCOMPARE(actions.copyPathAndName->text(), QStringLiteral("Copy path and name"));
+    QCOMPARE(actions.copyName->text(), QStringLiteral("Copy name"));
+    QCOMPARE(actions.copyPath->text(), QStringLiteral("Copy path"));
+    for (QAction *action : {actions.copyPathAndName, actions.copyName, actions.copyPath}) {
+        QCOMPARE(action->shortcut(), QKeySequence());
+        QVERIFY(action->icon().isNull());
+        QCOMPARE(action->toolTip(), action->text());
+        QCOMPARE(action->menuRole(), QAction::NoRole);
+        QVERIFY(!f.left()->buttonFor(action));
+        QVERIFY(!f.right()->buttonFor(action));
+    }
+
+    QWidget *keyRow = f.window->findChild<QWidget *>("keyRow");
+    QVERIFY(keyRow);
+    // Its own buttons, not those inside the command line at its end.
+    const QList<QToolButton *> buttons =
+            keyRow->findChildren<QToolButton *>(QString(), Qt::FindDirectChildrenOnly);
+    QCOMPARE(buttons.size(), 8);
+}
+
+// AC-007 (and AC-007a): a copy of files on the file clipboard is dropped when
+// a text copy replaces the URLs on the system clipboard; a cut stays and is
+// moved by a paste as before.
+void TestMainWindow::aCopyOnTheFileClipboardIsDroppedByTheTextAndACutStays()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    clearSystemClipboard();
+    FileClipboard *clip = f.window->fileClipboard();
+    QVERIFY(clip->isEmpty());
+    const MainWindow::Actions &actions = f.window->actions();
+
+    f.click(f.left(), "one.txt");
+    actions.copyToClipboard->trigger();
+    QCOMPARE(clip->paths(), QStringList({f.a + "/one.txt"}));
+    QVERIFY(actions.paste->isEnabled());
+
+    // The text takes the clipboard over: the copy of files is dropped by the
+    // file clipboard's own rule for a write by another.
+    actions.copyPathAndName->trigger();
+    QTRY_VERIFY(clip->paths().isEmpty());
+    QTRY_VERIFY(!actions.paste->isEnabled());
+    QTRY_VERIFY(systemUrls().isEmpty());
+    QCOMPARE(QGuiApplication::clipboard()->text(), f.a + "/one.txt");
+
+    // A cut stays: the names on the system clipboard do not end it.
+    actions.cut->trigger();
+    QCOMPARE(clip->paths(), QStringList({f.a + "/one.txt"}));
+    QVERIFY(clip->isCut());
+    actions.copyName->trigger();
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("one.txt"));
+    QVERIFY(systemUrls().isEmpty());
+    QVERIFY(actions.paste->isEnabled());
+
+    // The cut is moved by a paste in the other pane.
+    QTest::mouseClick(f.right()->files()->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+    QCOMPARE(f.window->activePane(), f.right());
+    actions.paste->trigger();
+    QTRY_VERIFY(QFileInfo::exists(f.b + "/one.txt"));
+    QTRY_VERIFY(!QFileInfo::exists(f.a + "/one.txt"));
     clearSystemClipboard();
 }
 
