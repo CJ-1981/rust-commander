@@ -21,6 +21,8 @@
 #include "tools/DuplicatesWindow.h"
 #include "tools/MultiRenameWindow.h"
 #include "tools/PropertiesWindow.h"
+#include "ops/Thumbnails.h"
+#include "viewer/ImageViewerWindow.h"
 #include "viewer/ViewerWindow.h"
 
 #include <QActionGroup>
@@ -417,6 +419,17 @@ void MainWindow::createActions()
     a.folderSizes = make(nullptr, "list-filter", tr("Show folder sizes"), {key("Ctrl+L")},
                          [pane] { pane()->toggleFolderSizes(); });
     a.folderSizes->setCheckable(true);
+    // The thumbnails: a switch per pane, for the session only. Ctrl+Shift+1
+    // turns it, beside Ctrl+1 for the tiles.
+    a.thumbnails = make(nullptr, "image", tr("Thumbnails"), {key("Ctrl+Shift+1")},
+                        [pane] { pane()->toggleThumbnails(); });
+    a.thumbnails->setCheckable(true);
+    // The tile view: Ctrl+1 swaps the active pane between the detailed list
+    // and the tiles. It is enabled only while the pane's thumbnails switch
+    // is on — while the switch is off, the key does nothing.
+    a.tiles = make(nullptr, "layout-grid", tr("Tiles"), {key("Ctrl+1")},
+                   [pane] { pane()->toggleTiles(); });
+    a.tiles->setCheckable(true);
     a.folderTree = make(nullptr, "folder-tree", tr("Folder tree"), {key("Ctrl+Shift+T")},
                         [pane] { pane()->toggleFolderTree(); });
     a.folderTree->setCheckable(true);
@@ -579,6 +592,7 @@ void MainWindow::createActions()
         {},
         {a.hidden, &PaneWidget::showsHidden},
         {a.folderSizes, &PaneWidget::showsFolderSizes},
+        {a.thumbnails, &PaneWidget::showsThumbnails},
     };
     m_left->setActions(row);
     m_right->setActions(row);
@@ -651,6 +665,8 @@ void MainWindow::createMenus()
     view->addAction(a.hidden);
     view->addAction(a.folderSizes);
     view->addAction(a.folderTree);
+    view->addAction(a.thumbnails);
+    view->addAction(a.tiles);
     view->addSeparator();
     view->addAction(a.newTab);
     view->addAction(a.nextTab);
@@ -890,6 +906,11 @@ void MainWindow::refreshActions()
     m_actions.forward->setEnabled(pane->canGoForward());
     m_actions.hidden->setChecked(pane->files()->fileModel()->showHidden());
     m_actions.folderSizes->setChecked(pane->showsFolderSizes());
+    m_actions.thumbnails->setChecked(pane->showsThumbnails());
+    // Ctrl+1 only while the thumbnails are on: the look swap has nothing to
+    // swap between without the previews.
+    m_actions.tiles->setEnabled(pane->showsThumbnails());
+    m_actions.tiles->setChecked(pane->showsTiles());
     m_actions.folderTree->setChecked(pane->showsFolderTree());
     // An open eye over files that are shown, a closed one over files that are not.
     Icons::setIcon(m_actions.hidden, m_actions.hidden->isChecked() ? "eye" : "eye-off");
@@ -899,10 +920,44 @@ void MainWindow::showViewer(const QString &path, bool edit)
 {
     // Only files: there is nothing to show as text in a folder.
     const QFileInfo info(path);
-    if (info.exists() && info.isFile()) {
-        ViewerWindow::open(path, edit ? ViewerWindow::Mode::Edit : ViewerWindow::Mode::View,
-                           *m_dialogs, this);
+    if (!info.exists() || !info.isFile()) {
+        return;
     }
+    // A picture goes to the image viewer, whichever key asked for it: F4 on
+    // one shows it too, for there is nothing in a picture to edit.
+    const QString absolute = info.absoluteFilePath();
+    if (Thumbnails::isImagePath(absolute)) {
+        ImageViewerWindow::open(absolute, imageSiblings(absolute), this);
+        return;
+    }
+    ViewerWindow::open(path, edit ? ViewerWindow::Mode::Edit : ViewerWindow::Mode::View,
+                       *m_dialogs, this);
+}
+
+QStringList MainWindow::imageSiblings(const QString &path) const
+{
+    QStringList siblings;
+    const FileProxyModel *model = m_active ? m_active->files()->fileModel() : nullptr;
+    if (model && model->indexForPath(path).isValid()) {
+        // The pane's rows, in the order the pane lists them.
+        for (int row = 0; row < model->rowCount(); ++row) {
+            const QString rowPath = model->index(row, FileModel::NameColumn)
+                                            .data(FileModel::PathRole).toString();
+            if (Thumbnails::isImagePath(rowPath)) {
+                siblings.append(rowPath);
+            }
+        }
+        return siblings;
+    }
+    // A typed path (the command line), not a row: the folder on disk, by name.
+    const QFileInfoList entries =
+            QDir(QFileInfo(path).absolutePath()).entryInfoList(QDir::Files, QDir::Name);
+    for (const QFileInfo &entry : entries) {
+        if (Thumbnails::isImagePath(entry.absoluteFilePath())) {
+            siblings.append(entry.absoluteFilePath());
+        }
+    }
+    return siblings;
 }
 
 void MainWindow::fillVolumes()
@@ -1065,7 +1120,8 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
     // Some wheel events arrive for receivers that are not widgets at all
     // (macOS reports scroll over the native chrome), and a blind cast of
     // the receiver crashed the app. Command or Control over the window
-    // zooms, as the platform convention goes.
+    // zooms, as the platform convention goes — the tiles of a tile view
+    // first, the text everywhere else.
     if (event->type() == QEvent::Wheel && watched->isWidgetType()) {
         auto *wheel = static_cast<QWheelEvent *>(event);
         QWidget *over = static_cast<QWidget *>(watched);
@@ -1073,6 +1129,24 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                 wheel->modifiers() & (Qt::ControlModifier | Qt::MetaModifier);
         if (over && over->window() == this && wheel->buttons() == Qt::NoButton
             && zoomKeys && !wheel->angleDelta().isNull()) {
+            // Over the tiles of a pane, the wheel sizes the tiles: the view
+            // is asked directly and the event is consumed here, so the
+            // pane's own filter never sees it — which is why resizeTiles
+            // makes the pane the active one itself. The first FileView up
+            // the chain decides: a detailed list keeps the text zoom.
+            // @MX:WARN: [AUTO] the tile view must be tried before the text zoom in this branch
+            // @MX:REASON: a Ctrl+wheel over the detailed list zooms the text (tests/mainwindow.cpp theTextSizeStepsAndIsRemembered pins it); a branch the other way round would resize tiles there and the text in tiles
+            for (QWidget *under = over; under; under = under->parentWidget()) {
+                auto *view = qobject_cast<FileView *>(under);
+                if (!view) {
+                    continue;
+                }
+                if (view->look() == Look::Tiles) {
+                    view->resizeTiles(wheel->angleDelta().y());
+                    return true;
+                }
+                break;
+            }
             zoomText(wheel->angleDelta().y() > 0 ? 1.1 : 1.0 / 1.1);
             return true;
         }
@@ -1137,6 +1211,10 @@ void MainWindow::closeEvent(QCloseEvent *event)
             event->ignore();
             return;
         }
+    }
+    // An image viewer holds nothing that could be lost: closed without a question.
+    for (ImageViewerWindow *viewer : findChildren<ImageViewerWindow *>()) {
+        viewer->close();
     }
     Settings::setTabPaths(0, m_left->tabPaths());
     Settings::setTabPaths(1, m_right->tabPaths());

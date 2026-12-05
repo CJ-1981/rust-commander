@@ -2,7 +2,7 @@
 id: SPEC-THUMB-001
 title: "Thumbnails and image preview"
 version: "0.3.0"
-status: in-progress
+status: implemented
 created: 2026-11-29
 updated: 2026-12-05
 author: MoAI (manager-spec)
@@ -23,6 +23,7 @@ tier: L
 | 2026-11-29 | MoAI (manager-spec) | Initial draft (plan-phase) |
 | 2026-11-29 | MoAI (manager-spec) | Plan-audit iteration 2 (NEEDS REVISION 0.88) applied in place: the store NFR scoped per provider (§E), §C requirement list and §D constraints corrected (anchors, CMake range, the icon files added); no requirement or criterion added or retired |
 | 2026-11-29 | MoAI (manager-spec) | Plan-audit iteration 1 (FAIL 0.69) applied in place and the switch model settled by the owner as switch + `Ctrl+1` (§A, REQ-011, REQ-013); REQ-009 fixes the preview edge (32 px) and the row height; REQ-014 says how a band selects in a grid; REQ-018 covers a path that did not come from a pane; REQ-020 bounds the input and decodes off the GUI thread, with the fallback button; §B corrected (Icons uses QSvgRenderer) |
+| 2026-12-05 | MoAI (manager-docs) | Sync phase: in-progress → implemented; README and the project documents in the worktree brought up to date with the thumbnails switch, the tile view and the image viewer, sync evidence in `progress.md` §E.4; AC-022's CI half and the other hand checks of §E.4 stay unverified; the roadmap row is the orchestrator's |
 
 ## §A Overview
 

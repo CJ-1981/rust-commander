@@ -24,9 +24,10 @@ Version: **0.3.1** (`project(rust-commander VERSION 0.3.1)` — the single sourc
 - **A single external dependency.** Qt is the only `find_package`; hashing uses `QCryptographicHash`, networking `QNetworkAccessManager`, settings `QSettings`, threading `QtConcurrent`. No vcpkg / Conan manifest; Qt is installed out of band.
 - **Everything in one static library (`app_core`).** Every `.cpp` except `main.cpp` is in `app_core` so the test programs link the real code. Adding a file means adding it to that list.
 - **Viewer highlighting is a rule-based `QSyntaxHighlighter`.** `src/viewer/Highlighter.cpp` colors the files of known types with ordered regular expressions; the Qt class lives in the GUI module, which the app reaches through Widgets, so highlighting adds nothing to the link line.
+- **The thumbnail engine is UI-free.** `src/ops/Thumbnails.{h,cpp}` holds image detection (the suffixes the process's `QImageReader`s report), keying (SHA-256 over path, size, modification time, edge, pixel ratio), the bounded decode (256 MiB decoded-size guard; an SVG that names a file outside itself is refused), `ThumbnailStore` (a 64 MiB memory cache and a 200 MiB disk cache under the user's cache location, written atomically, made at the first write) and `ThumbnailProvider` (its own two-thread pool; results delivered on the GUI thread). No widgets; the view paints from the store.
 - **Dialog abstraction for testability.** `Dialogs` (abstract) / `GuiDialogs` lets tests script answers to prompts (`tests/helpers.h`), so operations with confirmations can be tested off screen.
 - **UI-free operation layer.** `ops/FileOps` and `ops/Shell` are namespaces without widget dependencies; `OperationRunner` supplies threading and progress.
-- **Offscreen tests and `--render`.** Tests run with `QT_QPA_PLATFORM=offscreen`; `main.cpp --render <png>` renders the window off screen for look checks from scripts.
+- **Offscreen tests and `--render`.** Tests run with `QT_QPA_PLATFORM=offscreen`; `main.cpp --render <png>` renders the window off screen for look checks from scripts, `--tiles` rendering the tile view.
 
 ## Dev Environment Requirements
 
@@ -63,7 +64,7 @@ Running the packaged macOS bundle from CI needs the offscreen platform plugin, w
 RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120
 ```
 
-- 17 CTest entries (`filemodel`, `fileview`, `fileops`, `shell`, `operationrunner`, `pathbar`, `panewidget`, `mainwindow`, `viewer`, `multirename`, `duplicates`, `checksum`, `clipboard`, `filesearch`, `compare`, `dialogs`, `commandline`), 269 declared test functions, all registered slots, in about 10.1k lines (`tests/*.cpp`; `tests/helpers.h` adds 125 more).
+- 20 CTest entries (`filemodel`, `fileview`, `fileops`, `shell`, `operationrunner`, `pathbar`, `panewidget`, `mainwindow`, `viewer`, `multirename`, `duplicates`, `checksum`, `clipboard`, `filesearch`, `compare`, `dialogs`, `commandline`, `operationswindow`, `thumbnails`, `imageviewer`), 404 declared test functions (409 registered private slots, five of them fixture slots), in about 17.7k lines (`tests/*.cpp`; `tests/helpers.h` adds 132 more).
 - `RC_TEST_TRASH=1` enables the Trash test in `tests/fileops.cpp` (skipped otherwise). Other `QSKIP`s guard platform conditions.
 - A single program: `build/bin/test_fileops` (offscreen is set by CTest; set `QT_QPA_PLATFORM=offscreen` when running by hand).
 - `CTEST_TEST_TIMEOUT` is 60 in `CMakeLists.txt`; the command above passes 120.
@@ -91,7 +92,8 @@ No install rules; packaging happens in `.github/workflows/ci.yml`:
 
 `.github/workflows/ci.yml`:
 - **Triggers:** push to `main` / `qt`, tags `v*`, pull requests to `main` / `qt`, manual dispatch.
-- **Env:** `RC_QT_VERSION: '6.10.3'` (used by `jurplel/install-qt-action@v4` with archives `qtbase qtsvg`).
+- **Env:** `RC_QT_VERSION: '6.10.3'` (used by `jurplel/install-qt-action@v4` with archives `qtbase qtsvg` and the module `qtimageformats`, which brings the WebP and TIFF plugins; the `modules`-beside-`archives` form is not yet confirmed by a CI run — the fallback is `modules: 'qtsvg qtimageformats'` without `archives`).
+- **Image-format plugin gate:** after each deployer, a step lists `imageformats` in the packaged output (macOS: `Contents/PlugIns/imageformats`; Windows: `dist/rust-commander/imageformats`) and fails the job unless the WebP, the TIFF and the SVG plugins are all there.
 - **Jobs:** `macos` (universal), `windows` (x64), each: install Qt → read version from the project → configure → build → test → package → upload.
 - **`release`** job: `needs: [macos, windows]`, only on `refs/tags/v*`, runs on `ubuntu-latest`, downloads this run's artifacts, checks that exactly two zips exist and that all four packages are present (`macos.zip`, `windows.zip`, `macos.dmg`, `windows-setup.exe`) under the tag's version, then attaches them with `gh release upload` and checks all four are on the release.
 - No Linux build or test job. Linux is not built or tested; only macOS and Windows are supported.

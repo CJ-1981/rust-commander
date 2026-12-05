@@ -99,9 +99,11 @@ The tools — Compare files, Multi-rename with its preview, Checksums:
 
 ### Looking at files
 
-- `F3` opens the item under the cursor in the built-in viewer, read-only. `F4` opens it in the editor, where `Ctrl+S` saves and closing with unsaved changes asks first. `Esc` closes both (the editor asks about changes first, as closing with the mouse does). `Tab` indents in the editor. Files are saved in the encoding they had (a file that isn't UTF-8 is taken byte for byte, so nothing is replaced), with the line endings they had. Text typed in an encoding that can't hold it turns the file into UTF-8, and the window says so. A file that is not text is not shown; a button opens it with its application instead. A file of a known type (C/C++, CMake, Markdown, JSON, INI/TOML, shell, Python, JavaScript/TypeScript, Rust, HTML, CSS, XML, YAML, Dockerfile) is shown in color, in the colors of the theme.
+- `F3` opens the item under the cursor in the built-in viewer, read-only. `F4` opens it in the editor, where `Ctrl+S` saves and closing with unsaved changes asks first. A picture opens in the image viewer instead, from either key — there is nothing in a picture to edit. It opens fitted to the window; `+` or `=` zooms in, `-` zooms out, `0` is 100 %, and `Enter` fits again. Dragging or the arrow keys pan while the picture is larger than the window. `N` or `PgDn` shows the next picture of the folder and `P` or `PgUp` the previous one; an animated GIF plays; `Esc` closes. A picture that cannot be shown says so and offers to open it with its application. The formats are the ones Qt reads on your machine: `PNG`, `JPEG`, `GIF`, `BMP`, `ICO` and `SVG` are always there, `WebP` and `TIFF` wherever Qt's image-format plugins are installed; HEIC and camera RAW are not supported. `Esc` closes the text viewer and the editor (the editor asks about changes first, as closing with the mouse does). `Tab` indents in the editor. Files are saved in the encoding they had (a file that isn't UTF-8 is taken byte for byte, so nothing is replaced), with the line endings they had. Text typed in an encoding that can't hold it turns the file into UTF-8, and the window says so. A file that is not text is not shown; a button opens it with its application instead. A file of a known type (C/C++, CMake, Markdown, JSON, INI/TOML, shell, Python, JavaScript/TypeScript, Rust, HTML, CSS, XML, YAML, Dockerfile) is shown in color, in the colors of the theme.
 - `Enter` or a double-click enters a folder. A file opens with the application the system uses for it.
 - Columns for name, size, type, date modified, created and extension; click a header to sort. A right-click on a header opens a menu with a tick per column, *Move left* and *Move right*, and *Hide extensions*, which shows the names without their extensions. The Name column has no tick: it is always shown, and always first. Each pane keeps its own choice between starts. In a narrow pane the columns give way: Created and Extension first, then Type, the date modified and the size; Name always stays. `Ctrl+H` shows hidden files. `Ctrl+L` computes the sizes of folders in the background for as long as the switch is on; a size that was measured stays measured, and marking a folder with `Space` measures it on the spot.
+- Each pane has a *Thumbnails* switch — a button in its tool bar and an item in the View menu (`Ctrl+Shift+1`) — that holds for the session only. A pane starts with it off and looks exactly as before; nothing is made or stored for it. On, the detailed list shows a small picture of every image file in the place of its type icon, and the rows are 40 px high. The pictures are made in the background, for the rows on screen, and kept — in memory for the session, in a folder of the user cache for good — so a folder of pictures is fast the second time.
+- With the switch on, `Ctrl+1` (*Tiles* in the View menu) swaps the pane between the detailed list and the tile view: the files as a grid of pictures with their names below, on up to two lines cut with an ellipsis (without the extension where *Hide extensions* is set); a folder or a file that has no picture shows its icon at the tile's size. `Ctrl+wheel` over the tiles sizes them, between 48 and 256 px, and the size is remembered. Everything the list does works on the tiles too — marking, the rubber band, quick search, the live filter, drag and drop, the context menu, the dimming of cut and hidden items — and turning the switch off from the tiles brings the detailed list back with the cursor and the marks where they were.
 - A live filter (`Ctrl+F`): only the names containing all the typed words are listed.
 - Quick search: typing letters while the list has the keyboard opens a small field over the list, and the cursor jumps to what answers — plain text or `*`/`?` wildcards. `Enter` keeps what it found, `Esc` puts the cursor back where the search began.
 - The path bar shows the folder as buttons to click through. Clicking empty space in it, or typing, turns it into a field: `~` and paths relative to the folder shown are understood, folder names are completed while typing, `Enter` goes there and `Esc` gives up.
@@ -121,7 +123,7 @@ The File menu gathers the tools. Each works on the folder shown and the selectio
 ### Around it
 
 - A theme from the View → Theme menu: the light and the dark of the system, or a famous scheme of its own — Solarized Light, Solarized Dark, Monokai, Gruvbox Dark, Dracula, Nord and One Dark. *Like the system* follows the system when it changes; an explicit choice takes the window frame — the title bar — with it. The same menu hangs off the theme button in each pane's tool bar.
-- The size of the text: `Ctrl+wheel` over the app zooms in and out, View has *Bigger text* (`Ctrl+Alt+=`), *Smaller text* (`Ctrl+Alt+-`) and *Normal size*, and the choice is remembered.
+- The size of the text: `Ctrl+wheel` over the app zooms in and out (over the tiles of the tile view it sizes the tiles instead), View has *Bigger text* (`Ctrl+Alt+=`), *Smaller text* (`Ctrl+Alt+-`) and *Normal size*, and the choice is remembered.
 - Favorites (Go → Favorites; `Ctrl+D` adds the folder shown) and the volumes of the computer (Go → Volumes).
 - Workspaces (Go → Workspaces): *Save tabs as workspace…* stores the tabs of both panes — each folder and the name you gave its tab — under a name. The submenu then lists the saved workspaces; picking one brings both panes back in one step, and *Remove workspace* takes one off the list. A workspace holds the tabs only: not which tab is active, not the filter, not the divider.
 - A terminal in the folder shown: `Ctrl+Alt+T` or the *Terminal* button. On Windows it starts Windows Terminal when that is installed, and Command Prompt otherwise.
@@ -187,10 +189,14 @@ In the path field, `Enter` goes to the typed path and `Esc` returns to the folde
 | `Ctrl`+`F` | Go to the filter |
 | `Ctrl`+`H` | Show or hide hidden files |
 | `Ctrl`+`L` | Show or hide the sizes of folders |
+| `Ctrl`+`Shift`+`1` | Thumbnails on or off in the active pane, for the session |
+| `Ctrl`+`1` | Tiles in the active pane: the detailed list and the tile view swap while Thumbnails is on |
 | `Ctrl`+`D` | The directory hotlist: the favorites pop up over the pane; picking one goes there, and adding the folder shown is in the list |
 | `Ctrl`+`Alt`+`T` | Open a terminal in the folder shown |
 | `F3`, `F4` | View, edit: the item under the cursor |
 | `Ctrl`+`S` | Save in the editor |
+| `+`, `-`, `0` | In the image viewer: bigger, smaller, 100 %; `Enter` fits the picture to the window again |
+| `N`, `P`, `PgDn`, `PgUp` | In the image viewer: the next or the previous picture of the folder |
 | `Ctrl`+`F3` | Search files |
 | `Ctrl`+`M` | Multi-rename the selection |
 | `Ctrl`+`Shift`+`D` | Find duplicate files in the folder shown |
@@ -198,7 +204,7 @@ In the path field, `Enter` goes to the typed path and `Esc` returns to the folde
 | `Ctrl`+`-` | Unselect group: the same, taking the marks away |
 | `Alt`+`Enter`, `Cmd`+`I` (macOS) | Properties of the selection |
 | `Ctrl`+`Shift`+`C` | Compare two marked files (or fill the window's fields) |
-| `Ctrl`+`wheel` | Bigger or smaller text; also `Ctrl`+`Alt`+`=` and `Ctrl`+`Alt`+`-` |
+| `Ctrl`+`wheel` | Bigger or smaller text; over the tiles of the tile view it sizes the tiles instead (48–256 px, remembered); also `Ctrl`+`Alt`+`=` and `Ctrl`+`Alt`+`-` |
 | `Ctrl`+`Q` | Quit |
 
 ### With the mouse
@@ -264,7 +270,7 @@ To give a build to someone else, let Qt's tools put the libraries next to it: `m
 ctest --test-dir build --output-on-failure --timeout 120
 ```
 
-The tests run on Qt's offscreen platform, which CMake sets for them, so no window appears. There are eighteen test programs, for the file model, the file view, the file operations, the system hooks, the operation runner, the operations window, the clipboard, the path bar, the pane, the main window, the viewer, the file search, multi-rename, the duplicate finder, checksums, file comparison, the dialogs and the command line.
+The tests run on Qt's offscreen platform, which CMake sets for them, so no window appears. There are twenty test programs, for the file model, the file view, the file operations, the system hooks, the operation runner, the operations window, the clipboard, the path bar, the pane, the main window, the viewer, the file search, multi-rename, the duplicate finder, checksums, file comparison, the dialogs, the command line, the thumbnails and the image viewer.
 
 One test, `TestFileOps::trash`, is left out unless `RC_TEST_TRASH=1` is set, because it puts files into the real Trash (the Recycle Bin on Windows). CI sets it:
 
@@ -272,7 +278,7 @@ One test, `TestFileOps::trash`, is left out unless `RC_TEST_TRASH=1` is set, bec
 RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120
 ```
 
-`--render <file.png> [--theme light|dark] [--path <folder>]` makes the program draw its window to a PNG file and exit, with nothing appearing on screen. It uses the offscreen platform and keeps its settings apart from the real ones, so it is safe to run from scripts.
+`--render <file.png> [--theme light|dark] [--path <folder>] [--tiles]` makes the program draw its window to a PNG file and exit, with nothing appearing on screen; with `--tiles` the panes show the tile view. It uses the offscreen platform and keeps its settings apart from the real ones, so it is safe to run from scripts.
 
 ## Continuous integration
 

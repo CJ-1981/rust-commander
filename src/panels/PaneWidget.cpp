@@ -12,6 +12,7 @@
 #include "ops/FileOps.h"
 #include "ops/OperationRunner.h"
 #include "ops/Shell.h"
+#include "ops/Thumbnails.h"
 
 #include <QAction>
 #include <QApplication>
@@ -257,6 +258,7 @@ PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *paren
         if (m_folderSizes) {
             m_model->requestFolderSizes();
         }
+        m_view->requestVisibleThumbnails();
         updateStatus();
     });
     connect(m_model, &FileModel::listingFailed, this, &PaneWidget::updateStatus);
@@ -370,8 +372,10 @@ void PaneWidget::buildUi()
     // drives instead of the contents of the disk.
     m_tree->setRootIndex(m_treeProxy->mapFromSource(m_treeModel->index(QDir::rootPath())));
     m_split->addWidget(m_tree);
+    m_thumbnailsProvider = new ThumbnailProvider(ThumbnailStore::shared(), this);
     m_view = new FileView;
     m_view->setFileModel(m_proxy);
+    m_view->setThumbnailProvider(m_thumbnailsProvider);
     m_split->addWidget(m_view);
     m_split->setStretchFactor(0, 0);
     m_split->setStretchFactor(1, 1);
@@ -393,6 +397,7 @@ void PaneWidget::buildUi()
         }
         rememberSelection();
         m_selectNext.clear();
+        m_lastCursorPath.clear();
         m_lastCursorRow = -1;
         m_reloading = false;
         loadTab();
@@ -443,10 +448,11 @@ void PaneWidget::buildUi()
         setActive(true);
         emit activated(this);
     });
-    connect(m_view->selectionModel(), &QItemSelectionModel::selectionChanged, this,
-            &PaneWidget::updateStatus);
-    connect(m_view->selectionModel(), &QItemSelectionModel::currentChanged, this,
-            &PaneWidget::updateStatus);
+    // The view's own signals, not its selection model's: the selection model
+    // is swapped with the look, and a connection to it would die with the
+    // switch.
+    connect(m_view, &FileView::selectionChanged, this, &PaneWidget::updateStatus);
+    connect(m_view, &FileView::cursorChanged, this, &PaneWidget::updateStatus);
 
     // The pane's own two
     connect(m_openAction, &QAction::triggered, this, &PaneWidget::openCursor);
@@ -770,6 +776,7 @@ void PaneWidget::insertTab(int index, const QString &path, const QString &title,
         m_selectNext = select;
     }
     // currentChanged was blocked on purpose: the tab is loaded here, once.
+    m_lastCursorPath.clear();
     m_lastCursorRow = -1;
     m_reloading = false;
     loadTab();
@@ -932,6 +939,7 @@ void PaneWidget::closeTab(int index)
     }
     if (current) {
         m_selectNext.clear();
+        m_lastCursorPath.clear();
         m_lastCursorRow = -1;
         m_reloading = false;
         loadTab();
@@ -1237,6 +1245,7 @@ void PaneWidget::showFolder(const QString &folder)
         current.position = current.history.size() - 1;
     }
     current.path = folder;
+    m_lastCursorPath.clear();
     m_lastCursorRow = -1;
     m_reloading = false;
     loadTab();
@@ -1278,6 +1287,7 @@ void PaneWidget::goBack()
     --current.position;
     current.path = current.history.at(current.position);
     m_selectNext.clear();
+    m_lastCursorPath.clear();
     m_lastCursorRow = -1;
     m_reloading = false;
     loadTab();
@@ -1294,6 +1304,7 @@ void PaneWidget::goForward()
     ++current.position;
     current.path = current.history.at(current.position);
     m_selectNext.clear();
+    m_lastCursorPath.clear();
     m_lastCursorRow = -1;
     m_reloading = false;
     loadTab();
@@ -1328,7 +1339,10 @@ void PaneWidget::refresh()
         return;
     }
     m_changeTimer->stop();
-    // So that the cursor ends up on the row it was on, when what it was on is gone.
+    // So that the cursor ends up back on the file it was on, when what it was
+    // on is gone. By path: the view may show the folder as tiles, whose rows
+    // are not the file rows.
+    m_lastCursorPath = m_view->currentPath();
     m_lastCursorRow = m_view->currentIndex().row();
     m_reloading = true;
     rememberSelection();
@@ -1357,57 +1371,59 @@ void PaneWidget::restoreSelection(const QString &folder)
     if (!m_selectNext.isEmpty()) {
         const QString pick = m_selectNext;
         m_selectNext.clear();
-        const QModelIndex picked = m_proxy->indexForPath(pick);
-        if (picked.isValid()) {
+        if (m_proxy->indexForPath(pick).isValid()) {
             m_reloading = false;
+            m_lastCursorPath.clear();
             m_lastCursorRow = -1;
-            m_view->selectionModel()->setCurrentIndex(picked, QItemSelectionModel::NoUpdate);
-            m_view->scrollTo(picked);
+            m_view->setCurrentPath(pick);
+            m_view->scrollToPath(pick);
             return;
         }
     }
 
     // What was selected in this folder before, to the extent it still is.
     const Selection saved = m_remembered.value(folder);
-    QModelIndexList found;
+    QStringList found;
     for (const QString &path : saved.selected) {
-        const QModelIndex index = m_proxy->indexForPath(path);
-        if (index.isValid()) {
-            found.append(index);
+        if (m_proxy->indexForPath(path).isValid()) {
+            found.append(path);
         }
     }
     if (!found.isEmpty()) {
-        auto *selection = m_view->selectionModel();
-        QItemSelection range;
-        for (const QModelIndex &index : found) {
-            range.select(index, index.siblingAtColumn(FileModel::ColumnCount - 1));
-        }
-        selection->select(range, QItemSelectionModel::ClearAndSelect);
-        QModelIndex cursor = m_proxy->indexForPath(saved.cursor);
-        if (!cursor.isValid()) {
-            cursor = found.first();
-        }
-        selection->setCurrentIndex(cursor, QItemSelectionModel::NoUpdate);
-        m_view->scrollTo(cursor);
+        m_view->setMarkedPaths(found);
+        const QString cursor = m_proxy->indexForPath(saved.cursor).isValid() ? saved.cursor
+                                                                             : found.first();
+        m_view->setCurrentPath(cursor);
+        m_view->scrollToPath(cursor);
         m_reloading = false;
+        m_lastCursorPath.clear();
         m_lastCursorRow = -1;
         return;
     }
 
     // Nothing is left to bring back. After a change in the folder, the cursor
-    // goes to the row it was on; in a folder seen for the first time, to the
-    // first. The cursor alone: nothing is marked until it is marked.
-    int row = 0;
-    if (m_reloading && m_lastCursorRow >= 0) {
-        row = m_lastCursorRow;
+    // goes to the file it was on; when that file is gone itself, to the row it
+    // stood in; in a folder seen for the first time, to the first. The cursor
+    // alone: nothing is marked until it is marked.
+    QString fallback;
+    if (m_reloading && !m_lastCursorPath.isEmpty()
+        && m_proxy->indexForPath(m_lastCursorPath).isValid()) {
+        fallback = m_lastCursorPath;
+    } else if (m_reloading && m_lastCursorRow >= 0) {
+        const int row = qMin(m_lastCursorRow, m_proxy->rowCount() - 1);
+        if (row >= 0) {
+            fallback = m_proxy->index(row, FileModel::NameColumn).data(FileModel::PathRole).toString();
+        }
     }
     m_reloading = false;
+    m_lastCursorPath.clear();
     m_lastCursorRow = -1;
-    const int rows = m_proxy->rowCount();
-    if (rows > 0) {
-        const QModelIndex first = m_proxy->index(qMin(row, rows - 1), FileModel::NameColumn);
-        m_view->selectionModel()->setCurrentIndex(first, QItemSelectionModel::NoUpdate);
-        m_view->scrollTo(first);
+    if (fallback.isEmpty() && m_proxy->rowCount() > 0) {
+        fallback = m_proxy->index(0, FileModel::NameColumn).data(FileModel::PathRole).toString();
+    }
+    if (!fallback.isEmpty()) {
+        m_view->setCurrentPath(fallback);
+        m_view->scrollToPath(fallback);
     }
 }
 
@@ -1627,6 +1643,47 @@ void PaneWidget::setShowsFolderSizes(bool show)
     updateActions();
 }
 
+void PaneWidget::setShowsThumbnails(bool show)
+{
+    if (m_thumbnails == show) {
+        return;
+    }
+    m_thumbnails = show;
+    if (!show) {
+        // The tiles are a look of the thumbnails: off, the detailed list
+        // comes back first, with the cursor and the marks where they were.
+        setShowsTiles(false);
+    }
+    m_view->setShowsPreviews(show);
+    updateActions();
+    // The window's actions read the switch: the Tiles key is gated on it.
+    emit stateChanged();
+}
+
+void PaneWidget::toggleThumbnails()
+{
+    setShowsThumbnails(!m_thumbnails);
+}
+
+// The tile view of the pane. The look switch itself carries the cursor and
+// the marks over by path; the edge is read back from the settings there.
+void PaneWidget::setShowsTiles(bool show)
+{
+    if (m_tiles == show) {
+        return;
+    }
+    m_tiles = show;
+    m_view->setLook(show ? Look::Tiles : Look::Details);
+    updateActions();
+    // The window's Tiles action carries the check mark of the active pane.
+    emit stateChanged();
+}
+
+void PaneWidget::toggleTiles()
+{
+    setShowsTiles(!m_tiles);
+}
+
 void PaneWidget::showFilter()
 {
     m_filter->setFocus(Qt::OtherFocusReason);
@@ -1681,7 +1738,11 @@ void PaneWidget::moveToOtherPane()
 void PaneWidget::clipboardChanged()
 {
     // The model is told which paths are cut; it knows nothing of the clipboard itself.
-    m_model->setCutPaths(m_clipboard && m_clipboard->isCut() ? m_clipboard->paths() : QStringList());
+    const QStringList cut = m_clipboard && m_clipboard->isCut() ? m_clipboard->paths()
+                                                               : QStringList();
+    m_model->setCutPaths(cut);
+    // The view's thumbnails are dimmed by the same list.
+    m_view->setCutPaths(cut);
     updateActions();
 }
 

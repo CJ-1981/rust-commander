@@ -39,6 +39,8 @@ add_library(app_core STATIC
     src/panels/FileModel.h
     src/panels/FileProxyModel.cpp
     src/panels/FileProxyModel.h
+    src/panels/GridProxyModel.cpp
+    src/panels/GridProxyModel.h
     src/panels/FileView.cpp
     src/panels/FileView.h
     src/panels/PaneWidget.cpp
@@ -59,8 +61,12 @@ add_library(app_core STATIC
     src/ops/OperationsWindow.h
     src/ops/Shell.cpp
     src/ops/Shell.h
+    src/ops/Thumbnails.cpp
+    src/ops/Thumbnails.h
     src/viewer/Highlighter.cpp
     src/viewer/Highlighter.h
+    src/viewer/ImageViewerWindow.cpp
+    src/viewer/ImageViewerWindow.h
     src/viewer/ViewerWindow.cpp
     src/viewer/ViewerWindow.h
     src/tools/Checksums.cpp
@@ -148,7 +154,7 @@ if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     set(APP_TESTS filemodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer
                   multirename duplicates checksum clipboard filesearch compare dialogs commandline
-                  operationswindow)
+                  operationswindow thumbnails imageviewer)
     foreach(test IN LISTS APP_TESTS)
         add_executable(test_${test} tests/${test}.cpp)
         target_link_libraries(test_${test} PRIVATE app_core Qt6::Test)

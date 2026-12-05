@@ -49,6 +49,12 @@ jobs:
           # no name under `modules` (aqt rejects "-m qtsvg"). Named as an
           # archive it is always installed, and nothing unneeded is.
           archives: 'qtbase qtsvg'
+          # qtimageformats brings the WebP and the TIFF plugins, so WebP and
+          # TIFF pictures are read in the shipped builds. It is an add-on
+          # module here, named under `modules` beside the archives above —
+          # a form the first CI run of this change confirms from its install
+          # log.
+          modules: 'qtimageformats'
 
       - name: Read the version from the project
         id: version
@@ -195,6 +201,25 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent "$app" "dist/rust-commander-$VERSION-macos.zip"
           ls -la dist
 
+      - name: The image format plugins are in the bundle
+        run: |
+          # WebP and TIFF come with qtimageformats, the SVG plugin with
+          # qtsvg; without all three, WebP and TIFF pictures would fall back
+          # to the type icon in the shipped build.
+          plugins=$(ls "$app/Contents/PlugIns/imageformats/")
+          echo "$plugins"
+          missing=""
+          for want in libqwebp libqtiff libqsvg; do
+            case "$plugins" in
+              *"$want"*) ;;
+              *) missing="$missing $want" ;;
+            esac
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::The bundle is missing image format plugins:$missing"
+            exit 1
+          fi
+
       - name: Check that the packaged app runs
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -289,8 +314,12 @@ jobs:
           host: 'windows'
           target: 'desktop'
           arch: 'win64_msvc2022_64'
-          # See the macOS job: qtsvg is an archive here, not a module.
+          # See the macOS job: qtsvg is an archive here, not a module, and
+          # qtimageformats (WebP and TIFF) is a module beside the archives —
+          # a form the first CI run of this change confirms from its install
+          # log.
           archives: 'qtbase qtsvg'
+          modules: 'qtimageformats'
 
       # windows-latest comes with Visual Studio 2026 by now. Its toolset is
       # binary compatible with the msvc2022 package of Qt installed above, as
@@ -403,6 +432,22 @@ jobs:
             throw "makensis failed with exit code $LASTEXITCODE."
           }
           Get-ChildItem $stage | Format-Table Name, Length
+
+      - name: The image format plugins are in the stage
+        run: |
+          # WebP and TIFF come with qtimageformats, the SVG plugin with
+          # qtsvg; without all three, WebP and TIFF pictures would fall back
+          # to the type icon in the shipped build.
+          Get-ChildItem dist/rust-commander/imageformats | Format-Table Name, Length
+          $missing = @()
+          foreach ($want in "qwebp", "qtiff", "qsvg") {
+            if (-not (Get-ChildItem "dist/rust-commander/imageformats" -Filter "*$want*.dll")) {
+              $missing += $want
+            }
+          }
+          if ($missing.Count -gt 0) {
+            throw "The stage is missing image format plugins: $($missing -join ', ')"
+          }
 
       - name: Upload the package
         uses: actions/upload-artifact@v4

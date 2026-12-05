@@ -1,4 +1,5 @@
 #include <QAbstractProxyModel>
+#include <QAction>
 #include <QApplication>
 #include <QClipboard>
 #include <QContextMenuEvent>
@@ -34,6 +35,7 @@
 #include "helpers.h"
 #include "ops/Clipboard.h"
 #include "ops/OperationRunner.h"
+#include "ops/Thumbnails.h"
 #include "panels/FileModel.h"
 #include "panels/FileProxyModel.h"
 #include "panels/FileView.h"
@@ -285,6 +287,15 @@ QModelIndex treeRow(QTreeView *tree, const QString &path)
     return (proxy && files) ? proxy->mapFromSource(files->index(path)) : QModelIndex();
 }
 
+// Presses the first key of a portable sequence ("Ctrl+1" and friends), as
+// the platform turned it into. Pressing the raw modifier from QTest can
+// disagree with what the sequence says on macOS.
+void pressSequence(QWidget *window, const char *portable)
+{
+    const QKeySequence seq{QLatin1String(portable)};
+    QTest::keyClick(window, seq[0].key(), seq[0].keyboardModifiers());
+}
+
 // Records the drag a TabBar starts instead of running it, so that the test
 // can see what would be dragged and deliver the drop itself.
 class RecordingTabBar : public TabBar {
@@ -451,6 +462,13 @@ private slots:
     void filesFromTheSystemClipboardArePastedWhenOurOwnIsEmpty();
     void escapeClearsACutButNotACopy();
     void aCutIsOverWhenItsPasteIsStopped();
+
+    // ---- the thumbnails switch (SPEC-THUMB-001, M4) ----
+    void everyPaneStartsWithoutThumbnails();
+    void aRefreshedFolderShowsTheNewPicture();
+
+    // ---- the tile view (SPEC-THUMB-001, M5) ----
+    void ctrl1SwapsListAndTilesAndKeepsTheCursor();
 
     // ---- workspaces: the tabs as a whole (SPEC-WORK-001) ----
     void tabStatesReadPathsAndTitles();
@@ -1540,6 +1558,267 @@ void TestPaneWidget::aCutIsOverWhenItsPasteIsStopped()
     QTest::qWait(200);
     QCOMPARE(f.operations.count(), before + 1);
     clearClipboard();
+}
+
+// AC-012, the list previews' half (SPEC-THUMB-001). Every pane starts with
+// the switch off and its button unchecked: nothing is made, nothing is
+// stored, the rows keep today's height. Switched on, only that pane shows
+// the previews; the other is untouched. Switched off again, the pane is
+// what it was, the cursor where it was.
+void TestPaneWidget::everyPaneStartsWithoutThumbnails()
+{
+    // The store is redirected first, so that even an accidental shared()
+    // never reaches the user's cache.
+    ThumbnailStore::setSharedRoot(m_settings.path() + "/cache-root");
+    const QString cacheRoot = m_settings.path() + "/cache-root";
+
+    Fixture f;
+    QVERIFY(f.ready);
+    // A second pane over the same folder, as the two sides of a window are.
+    PaneWidget second{f.dialogs, f.runner};
+    {
+        auto *layout = qobject_cast<QVBoxLayout *>(f.window.layout());
+        QVERIFY(layout);
+        layout->addWidget(&second);
+        second.resize(660, 200);
+        second.move(0, 320);
+        second.show();
+        second.addTab(f.path("a"));
+        QVERIFY(QTest::qWaitFor([&] { return !second.files()->fileModel()->isLoading(); }));
+    }
+    // A picture in the folder, for the previews to show once they are on.
+    QImage picture(48, 32, QImage::Format_RGB32);
+    picture.fill(QColor(200, 0, 0));
+    QVERIFY(picture.save(f.path("a/pic.png"), "PNG"));
+    f.pane.refresh();
+    QVERIFY(f.settle());
+    second.refresh();
+    QVERIFY(QTest::qWaitFor([&] { return !second.files()->fileModel()->isLoading(); }));
+
+    // The switch of each pane stands in the row of buttons, as the window's
+    // actions do; unchecked at start.
+    QAction thumbnails{&f.window};
+    thumbnails.setCheckable(true);  // as the window's own is
+    QAction secondThumbnails{&f.window};
+    secondThumbnails.setCheckable(true);
+    f.pane.setActions({{&thumbnails, &PaneWidget::showsThumbnails}});
+    second.setActions({{&secondThumbnails, &PaneWidget::showsThumbnails}});
+    QToolButton *button = f.pane.buttonFor(&thumbnails);
+    QToolButton *secondButton = second.buttonFor(&secondThumbnails);
+    QVERIFY(button);
+    QVERIFY(secondButton);
+    QVERIFY(!button->isChecked());
+    QVERIFY(!secondButton->isChecked());
+
+    // Off is exactly as it was: nothing made, nothing stored, nothing shown.
+    QVERIFY(!f.pane.showsThumbnails());
+    QVERIFY(!second.showsThumbnails());
+    QVERIFY(!f.pane.files()->showsPreviews());
+    QVERIFY(!second.files()->showsPreviews());
+    // Today's height: what a row of the list is before the previews (the
+    // table's own default, here 30).
+    const int height = f.pane.files()->rowHeight(0);
+    QVERIFY(height >= f.pane.files()->fontMetrics().height() + 10);
+    QCOMPARE(second.files()->rowHeight(0), height);
+    QVERIFY2(!QFileInfo::exists(cacheRoot), "the cache folder was made with the switch off");
+
+    // The left pane on: previews there and only there, its button checked.
+    f.pane.setShowsThumbnails(true);
+    QVERIFY(f.pane.showsThumbnails());
+    QVERIFY(f.pane.files()->showsPreviews());
+    QVERIFY(button->isChecked());
+    QCOMPARE(f.pane.files()->rowHeight(0), qMax(height, 40));  // the greater of today and 40
+    QVERIFY(!second.showsThumbnails());
+    QVERIFY(!second.files()->showsPreviews());
+    QVERIFY(!secondButton->isChecked());
+    QCOMPARE(second.files()->rowHeight(0), height);
+
+    // The picture arrives in the left pane's list, in the 32 px square at
+    // the icon's place; the other pane keeps its type icon.
+    const auto redPixels = [](PaneWidget &pane) -> int {
+        const int row = rowOfName(*pane.files()->model(), QStringLiteral("pic.png"));
+        if (row < 0) {
+            return -1;  // the row lookup is asserted by the callers' comparisons
+        }
+        const QModelIndex index = pane.files()->model()->index(row, FileModel::NameColumn);
+        const QRect rect = pane.files()->visualRect(index);
+        QImage image(rect.size(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::white);
+        pane.files()->viewport()->render(&image, QPoint(), QRegion(rect));
+        int count = 0;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < qMin(64, image.width()); ++x) {
+                const QColor pixel = image.pixelColor(x, y);
+                if (qAbs(pixel.red() - 200) <= 40 && pixel.green() <= 60 && pixel.blue() <= 60) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(redPixels(f.pane) > 100, 10000);
+    QCOMPARE(redPixels(second), 0);
+    // ... and it was made and stored: the redirect folder holds a thumbnail now.
+    QVERIFY(QFileInfo(cacheRoot).isDir());
+    QVERIFY(!QDir(cacheRoot).entryList(QDir::Files).isEmpty());
+
+    // Off again: the pane is what it was, the cursor where it was.
+    const QString cursor = f.pane.cursorPath();
+    f.pane.setShowsThumbnails(false);
+    QVERIFY(!f.pane.showsThumbnails());
+    QVERIFY(!f.pane.files()->showsPreviews());
+    QVERIFY(!button->isChecked());
+    QCOMPARE(f.pane.files()->rowHeight(0), height);
+    QCOMPARE(redPixels(f.pane), 0);
+    QCOMPARE(f.pane.cursorPath(), cursor);
+}
+
+// AC-011a (SPEC-THUMB-001, REQ-005's refresh edge): a file rewritten after
+// its thumbnail arrived is never answered from the old picture — the
+// refresh re-asks with the new size and modification time, whose key the
+// store has never seen, and the row shows the new picture.
+void TestPaneWidget::aRefreshedFolderShowsTheNewPicture()
+{
+    ThumbnailStore::setSharedRoot(m_settings.path() + "/cache-root");
+    Fixture f;
+    QVERIFY(f.ready);
+
+    // A picture in the folder, the store warmed with its old self under the
+    // request the view makes (32 logical pixels, the file as it is now).
+    QImage red(48, 32, QImage::Format_RGB32);
+    red.fill(QColor(200, 0, 0));
+    QVERIFY(red.save(f.path("a/pic.png"), "PNG"));
+    const QFileInfo oldInfo(f.path("a/pic.png"));
+    Thumbnails::Request oldRequest;
+    oldRequest.path = f.path("a/pic.png");
+    oldRequest.size = oldInfo.size();
+    oldRequest.modified = oldInfo.lastModified();
+    oldRequest.edge = 32;
+    oldRequest.ratio = f.pane.files()->devicePixelRatioF();
+    ThumbnailStore::shared().insert(Thumbnails::keyFor(oldRequest), red);
+
+    // The switch on: the row paints the old picture.
+    f.pane.setShowsThumbnails(true);
+    const auto pixels = [&](int r, int g, int b) -> int {
+        const int row = rowOfName(*f.pane.files()->model(), QStringLiteral("pic.png"));
+        if (row < 0) {
+            return -1;
+        }
+        const QModelIndex index = f.pane.files()->model()->index(row, FileModel::NameColumn);
+        const QRect rect = f.pane.files()->visualRect(index);
+        QImage image(rect.size(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::white);
+        f.pane.files()->viewport()->render(&image, QPoint(), QRegion(rect));
+        int count = 0;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < qMin(64, image.width()); ++x) {
+                const QColor pixel = image.pixelColor(x, y);
+                if (qAbs(pixel.red() - r) <= 40 && qAbs(pixel.green() - g) <= 40
+                    && qAbs(pixel.blue() - b) <= 40) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(pixels(200, 0, 0) > 100, 10000);
+
+    // The file rewritten: bigger, blue, one second later. The old request's
+    // key can never answer for it again.
+    QImage blue(96, 64, QImage::Format_RGB32);
+    blue.fill(QColor(0, 60, 200));
+    QVERIFY(blue.save(f.path("a/pic.png"), "PNG"));
+    setModified(f.path("a/pic.png"), QDateTime::currentDateTime().addSecs(1));
+
+    // The folder refreshed: the row shows the new picture.
+    f.pane.refresh();
+    QVERIFY(f.settle());
+    QTRY_VERIFY_WITH_TIMEOUT(pixels(0, 60, 200) > 100, 10000);
+    QCOMPARE(pixels(200, 0, 0), 0);
+}
+
+// AC-014, with the tiles half of AC-012 (SPEC-THUMB-001, M5). While the
+// thumbnails switch is on, Ctrl+1 carries the pane between the detailed list
+// and the tile view with the cursor, the marks and the status line carried
+// over; the key does nothing of the sort while the switch is off, and
+// turning the switch off while tiles show brings the list back.
+void TestPaneWidget::ctrl1SwapsListAndTilesAndKeepsTheCursor()
+{
+    ThumbnailStore::setSharedRoot(m_settings.path() + "/cache-root");
+    Fixture f;
+    QVERIFY(f.ready);
+
+    // A folder of twelve files, pictures by name, to walk and mark.
+    makeFolder(f.home + "/twelve");
+    const QStringList pictures = {QStringLiteral("a.png"), QStringLiteral("b.png"),
+                                  QStringLiteral("c.png"), QStringLiteral("d.png"),
+                                  QStringLiteral("e.png"), QStringLiteral("f.png"),
+                                  QStringLiteral("g.png"), QStringLiteral("h.png"),
+                                  QStringLiteral("i.png"), QStringLiteral("j.png"),
+                                  QStringLiteral("k.png"), QStringLiteral("l.png")};
+    for (const QString &name : pictures) {
+        writeFile(f.home + "/twelve/" + name, "picture");
+    }
+    f.pane.navigateTo(f.home + "/twelve");
+    QVERIFY(f.settle());
+    QCOMPARE(f.rows(), 12);
+
+    // Ctrl+1 as the window wires it: one action with the key, telling the
+    // pane to swap the looks.
+    QAction tiles{&f.window};
+    tiles.setShortcut(QKeySequence(QStringLiteral("Ctrl+1")));
+    QObject::connect(&tiles, &QAction::triggered, &f.pane, &PaneWidget::toggleTiles);
+    f.window.addAction(&tiles);
+
+    // The switch on: the pane shows the previews of the detailed list, no
+    // tiles yet.
+    f.pane.setShowsThumbnails(true);
+    QVERIFY(f.pane.showsThumbnails());
+    QVERIFY(!f.pane.showsTiles());
+    QVERIFY(f.pane.files()->look() != Look::Tiles);
+
+    // The cursor on k.png, a.png and c.png marked, in the detailed list.
+    auto *marks = f.pane.files()->selectionModel();
+    const QStringList marked = {f.path("twelve/a.png"), f.path("twelve/c.png")};
+    marks->setCurrentIndex(f.index("k.png"), QItemSelectionModel::NoUpdate);
+    marks->select(f.index("a.png"), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    marks->select(f.index("c.png"), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    QCOMPARE(f.pane.files()->currentPath(), f.path("twelve/k.png"));
+    QCOMPARE(f.pane.selectedPaths(), marked);
+    const QString status = f.pane.statusLabel()->text();
+    QVERIFY(!status.isEmpty());
+
+    // Ctrl+1: the tile view, the cursor and the marks carried over by path,
+    // the status line what it read in the list.
+    pressSequence(&f.window, "Ctrl+1");
+    QVERIFY(f.pane.showsTiles());
+    QCOMPARE(f.pane.files()->look(), Look::Tiles);
+    QCOMPARE(f.pane.files()->currentPath(), f.path("twelve/k.png"));
+    QCOMPARE(f.pane.selectedPaths(), marked);
+    QCOMPARE(f.pane.statusLabel()->text(), status);
+
+    // Ctrl+1 again: the detailed list, the same cursor, marks and status.
+    pressSequence(&f.window, "Ctrl+1");
+    QVERIFY(!f.pane.showsTiles());
+    QCOMPARE(f.pane.files()->look(), Look::Details);
+    QCOMPARE(f.pane.files()->currentPath(), f.path("twelve/k.png"));
+    QCOMPARE(f.pane.selectedPaths(), marked);
+    QCOMPARE(f.pane.statusLabel()->text(), status);
+
+    // A pure switch of the look stores nothing: the tile edge is written by
+    // the wheel, never by Ctrl+1.
+    QVERIFY(!Settings::values().contains(QStringLiteral("files/thumbnailEdge")));
+
+    // Tiles once more, and then the switch off: the pane returns to the
+    // detailed list and keeps the cursor and the marks.
+    pressSequence(&f.window, "Ctrl+1");
+    QVERIFY(f.pane.showsTiles());
+    f.pane.setShowsThumbnails(false);
+    QVERIFY(!f.pane.showsThumbnails());
+    QVERIFY(!f.pane.showsTiles());
+    QCOMPARE(f.pane.files()->look(), Look::Details);
+    QCOMPARE(f.pane.files()->currentPath(), f.path("twelve/k.png"));
+    QCOMPARE(f.pane.selectedPaths(), marked);
 }
 
 // ---------------------------------------------------------------------------

@@ -4,6 +4,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QHeaderView>
+#include <QImage>
 #include <QMimeData>
 #include <QDir>
 #include <QFileInfo>
@@ -39,7 +40,9 @@
 #include "helpers.h"
 #include "panels/FileProxyModel.h"
 #include "panels/FileView.h"
+#include "ops/Thumbnails.h"
 #include "panels/PaneWidget.h"
+#include "viewer/ImageViewerWindow.h"
 #include "viewer/ViewerWindow.h"
 
 namespace {
@@ -151,7 +154,37 @@ struct Fixture {
         }
         return found;
     }
+
+    // The image viewer windows that are open for `path`.
+    QList<ImageViewerWindow *> imageViewsFor(const QString &path) const
+    {
+        QList<ImageViewerWindow *> found;
+        for (QWidget *widget : QApplication::topLevelWidgets()) {
+            if (auto *viewer = qobject_cast<ImageViewerWindow *>(widget);
+                    viewer && viewer->filePath() == path) {
+                found.append(viewer);
+            }
+        }
+        return found;
+    }
+
+    // Writes `name` as a PNG picture of `colour` into the left pane's folder.
+    void writePicture(const QString &name, const QColor &colour)
+    {
+        QImage picture(24, 18, QImage::Format_RGB32);
+        picture.fill(colour);
+        picture.save(a + "/" + name, "PNG");
+    }
 };
+
+// Delivers a Ctrl+wheel of `angle` over `pane`'s file list, the way the
+// application filter receives it; whether the widget took the event.
+bool ctrlWheel(PaneWidget &pane, int angle)
+{
+    QWheelEvent event(QPointF(40, 40), QPointF(40, 40), QPoint(), QPoint(0, angle),
+                      Qt::NoButton, Qt::ControlModifier, Qt::ScrollUpdate, false);
+    return QApplication::sendEvent(pane.files()->viewport(), &event);
+}
 
 // Names the tab at `index` of `pane` the way the user does: a double-click on
 // the bar, answered by the script.
@@ -201,6 +234,19 @@ private slots:
     void anOldSettingsFileHasNoTicks();
 
     void f3AndF4OpenTheViewer();
+
+    // ---- the image viewer (SPEC-THUMB-001, M3) ----
+    void f3OpensAnImageInTheViewerEnterStillTheApp();
+    void theViewerClosesWithTheWindow();
+
+    // ---- the thumbnails switch (SPEC-THUMB-001, M4) ----
+    void theThumbnailsSwitchFollowsTheActivePane();
+
+    // ---- the tile view (SPEC-THUMB-001, M5) ----
+    void theTileEdgeIsRemembered();
+    void ctrl1SwapsTheActivePaneAndTheViewMenuHoldsTiles();
+    void leavingTheTilesGivesTheListItsRowsBack();
+    void ctrlShift1TurnsTheThumbnailsOfTheActivePane();
 
     // ---- added by the reviewer; each asserts what a user would expect ----
     void reviewDeleteInAFieldEditsTheText();
@@ -1492,6 +1538,314 @@ void TestMainWindow::ctrlCXAndVEditTheTextOfAFieldAndPasteNoFiles()
 }
 
 // ---------------------------------------------------------------------------
+// The image viewer (SPEC-THUMB-001, M3).
+// ---------------------------------------------------------------------------
+
+// AC-017: F3 and F4 on a picture open the image viewer (F4 too: there is
+// nothing to edit in a picture); F3 on a text file still the text viewer;
+// Enter and a double-click still go the way they always did (the PaneWidget
+// openRequested path is untouched; doubleClickAndEnterOpen covers it).
+// AC-018a rides here too: a picture typed into the command line, that no
+// pane lists, is opened with the pictures of its folder, by name.
+void TestMainWindow::f3OpensAnImageInTheViewerEnterStillTheApp()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.writePicture("photo.png", QColor(Qt::red));
+    f.left()->refresh();
+    QVERIFY(f.settle());
+    f.click(f.left(), "photo.png");
+
+    QTest::keyClick(f.window.get(), Qt::Key_F3);
+    QCOMPARE(f.imageViewsFor(f.a + "/photo.png").size(), 1);
+    QCOMPARE(f.viewersFor(f.a + "/photo.png").size(), 0);
+
+    QTest::keyClick(f.window.get(), Qt::Key_F4);  // the same window again: a second one
+    QCOMPARE(f.imageViewsFor(f.a + "/photo.png").size(), 2);
+    qDeleteAll(f.imageViewsFor(f.a + "/photo.png"));
+
+    // A text file under the cursor is the text viewer's, as before.
+    f.click(f.left(), "one.txt");
+    QTest::keyClick(f.window.get(), Qt::Key_F3);
+    QCOMPARE(f.viewersFor(f.a + "/one.txt").size(), 1);
+    QCOMPARE(f.imageViewsFor(f.a + "/one.txt").size(), 0);
+    qDeleteAll(f.viewersFor(f.a + "/one.txt"));
+
+    // Typed into the command line, the picture is not a pane's row: the
+    // viewer walks its folder by name — N lands on d.png, never on b.txt.
+    makeFolder(f.root.path() + "/pics");
+    QImage aPicture(20, 20, QImage::Format_RGB32);
+    aPicture.fill(QColor(Qt::red));
+    aPicture.save(f.root.path() + "/pics/a.png", "PNG");
+    writeFile(f.root.path() + "/pics/b.txt", "text");
+    aPicture.fill(QColor(Qt::green));
+    aPicture.save(f.root.path() + "/pics/c.jpg", "JPEG");
+    aPicture.fill(QColor(Qt::blue));
+    aPicture.save(f.root.path() + "/pics/d.png", "PNG");
+
+    CommandLine *line = f.window->findChild<CommandLine *>();
+    QVERIFY(line);
+    line->setText("view " + f.root.path() + "/pics/c.jpg");
+    QTest::keyClick(line, Qt::Key_Return);
+    QList<ImageViewerWindow *> typed = f.imageViewsFor(f.root.path() + "/pics/c.jpg");
+    QCOMPARE(typed.size(), 1);
+    QCOMPARE(f.viewersFor(f.root.path() + "/pics/c.jpg").size(), 0);
+    QVERIFY(typed.first());
+    QTest::keyClick(typed.first(), Qt::Key_N);
+    QTRY_COMPARE_WITH_TIMEOUT(typed.first()->filePath(), f.root.path() + "/pics/d.png", 5000);
+    QCOMPARE(typed.first()->index(), 2);  // a.png, c.jpg, d.png: the folder's own, by name
+    typed.first()->close();
+    typed.clear();
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+}
+
+// AC-021, the window's half: an image viewer is closed together with the
+// main window.
+void TestMainWindow::theViewerClosesWithTheWindow()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.writePicture("photo.png", QColor(Qt::red));
+    f.left()->refresh();
+    QVERIFY(f.settle());
+    f.click(f.left(), "photo.png");
+    QTest::keyClick(f.window.get(), Qt::Key_F3);
+    QCOMPARE(f.imageViewsFor(f.a + "/photo.png").size(), 1);
+    QPointer<ImageViewerWindow> viewer = f.imageViewsFor(f.a + "/photo.png").first();
+    QVERIFY(viewer);
+
+    QVERIFY(f.window->close());
+    QTRY_VERIFY_WITH_TIMEOUT(viewer.isNull(), 5000);
+}
+
+// The switch follows the active pane, as the folder sizes do; a window that
+// never switches on leaves the user's cache alone: the store is redirected
+// to the test's temp folder, and that folder stays empty.
+void TestMainWindow::theThumbnailsSwitchFollowsTheActivePane()
+{
+    QTemporaryDir cacheRoot;
+    ThumbnailStore::setSharedRoot(cacheRoot.path());
+    Fixture f;
+    QVERIFY(f.ready);
+    QVERIFY(!f.left()->showsThumbnails());
+    QVERIFY(!f.right()->showsThumbnails());
+    QVERIFY(!f.window->actions().thumbnails->isChecked());
+    QCOMPARE(QDir(cacheRoot.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot),
+             QStringList());
+
+    // The left pane's button: clicking it marks the pane active, toggles it,
+    // and the window's check mark follows the pane that is active.
+    QToolButton *left = f.left()->buttonFor(f.window->actions().thumbnails);
+    QVERIFY(left);
+    left->click();
+    QVERIFY(f.left()->showsThumbnails());
+    QVERIFY(f.window->actions().thumbnails->isChecked());
+
+    // The other pane: the check mark goes with the pane that is active.
+    f.click(f.right(), "note.txt");
+    QCOMPARE(f.window->activePane(), f.right());
+    QVERIFY(!f.window->actions().thumbnails->isChecked());
+    QVERIFY(!f.right()->showsThumbnails());
+
+    f.click(f.left(), "one.txt");
+    QCOMPARE(f.window->activePane(), f.left());
+    QVERIFY(f.window->actions().thumbnails->isChecked());
+
+    left->click();  // off again
+    QVERIFY(!f.left()->showsThumbnails());
+    QVERIFY(!f.window->actions().thumbnails->isChecked());
+    // Nothing in these folders is an image: nothing was ever asked for, and
+    // the redirected folder is still empty.
+    QCOMPARE(QDir(cacheRoot.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot),
+             QStringList());
+}
+
+// AC-016 (SPEC-THUMB-001, M5): the tile edge steps with the Ctrl+wheel over
+// tiles — accumulated angle, clamped 48..256, the details wheel untouched —
+// and is remembered across windows, the way the text scale is. The Ctrl+1
+// action is enabled only while the thumbnails switch is on. The key press
+// itself is the pane test's (a QTest press of Ctrl+1 does not reach the
+// action inside a QMainWindow on macOS, offscreen — R-7, a hand check);
+// here the real action is driven, whose enabled gate does the same thing.
+void TestMainWindow::theTileEdgeIsRemembered()
+{
+    QTemporaryDir cacheRoot;
+    ThumbnailStore::setSharedRoot(cacheRoot.path());
+    Fixture f;
+    QVERIFY(f.ready);
+    QCOMPARE(Settings::thumbnailEdge(), 128);  // nothing stored yet
+    QCOMPARE(Settings::textScale(), 1.0);
+
+    // Inert while the switch is off: the action is disabled, and a trigger
+    // of it changes no look.
+    QVERIFY(!f.window->actions().tiles->isEnabled());
+    f.window->actions().tiles->trigger();
+    QCOMPARE(f.left()->files()->look(), Look::Details);
+
+    // The switch on: the action wakes up, and swaps the active pane's looks.
+    f.left()->setShowsThumbnails(true);
+    f.click(f.left(), "one.txt");  // the actions follow the active pane
+    QVERIFY(f.window->actions().tiles->isEnabled());
+    f.window->actions().tiles->trigger();
+    QVERIFY(f.left()->showsTiles());
+    QCOMPARE(f.left()->files()->look(), Look::Tiles);
+    QCOMPARE(f.left()->files()->tileEdge(), 128);
+    QCOMPARE(f.left()->files()->look(), Look::Tiles);
+    QCOMPARE(f.left()->files()->tileEdge(), 128);
+
+    // Three up, ten down, thirteen up from the floor, one more: 144, 160,
+    // 176, 48, 256, 256 — through the window's own wheel filter.
+    QVERIFY(ctrlWheel(*f.left(), 120));
+    QCOMPARE(f.left()->files()->tileEdge(), 144);
+    QVERIFY(ctrlWheel(*f.left(), 120));
+    QCOMPARE(f.left()->files()->tileEdge(), 160);
+    QVERIFY(ctrlWheel(*f.left(), 120));
+    QCOMPARE(f.left()->files()->tileEdge(), 176);
+    for (int i = 0; i < 10; ++i) {
+        ctrlWheel(*f.left(), -120);
+    }
+    QCOMPARE(f.left()->files()->tileEdge(), 48);
+    for (int i = 0; i < 13; ++i) {
+        ctrlWheel(*f.left(), 120);
+    }
+    QCOMPARE(f.left()->files()->tileEdge(), 256);
+    QVERIFY(ctrlWheel(*f.left(), 120));
+    QCOMPARE(f.left()->files()->tileEdge(), 256);  // the clamp holds
+    QCOMPARE(Settings::thumbnailEdge(), 256);      // every step remembered
+    QCOMPARE(Settings::textScale(), 1.0);          // the text untouched
+
+    // The same wheel in the detailed list zooms the text and moves no edge.
+    f.left()->setShowsTiles(false);
+    QCOMPARE(f.left()->files()->look(), Look::Details);
+    QVERIFY(ctrlWheel(*f.left(), 120));
+    QCOMPARE(f.left()->files()->tileEdge(), 256);
+    QVERIFY(Settings::textScale() > 1.0);
+    QCOMPARE(Settings::thumbnailEdge(), 256);
+    f.window->normalText()->trigger();  // the text back, for what follows
+    QCOMPARE(Settings::textScale(), 1.0);
+
+    // A second window starts its tiles at the edge the first left.
+    {
+        Fixture second;
+        QVERIFY(second.ready);
+        QCOMPARE(Settings::thumbnailEdge(), 256);
+        second.left()->setShowsThumbnails(true);
+        second.left()->setShowsTiles(true);
+        QCOMPARE(second.left()->files()->look(), Look::Tiles);
+        QCOMPARE(second.left()->files()->tileEdge(), 256);
+    }
+    // With nothing stored, a new window's tiles start at 128; a stored value
+    // out of range is clamped where it is read.
+    Settings::values().clear();
+    {
+        Fixture second;
+        QVERIFY(second.ready);
+        second.left()->setShowsThumbnails(true);
+        second.left()->setShowsTiles(true);
+        QCOMPARE(second.left()->files()->tileEdge(), 128);
+    }
+    Settings::setThumbnailEdge(9999);
+    {
+        Fixture second;
+        QVERIFY(second.ready);
+        second.left()->setShowsThumbnails(true);
+        second.left()->setShowsTiles(true);
+        QCOMPARE(second.left()->files()->tileEdge(), 256);
+    }
+    Settings::setThumbnailEdge(8);
+    {
+        Fixture second;
+        QVERIFY(second.ready);
+        second.left()->setShowsThumbnails(true);
+        second.left()->setShowsTiles(true);
+        QCOMPARE(second.left()->files()->tileEdge(), 48);
+    }
+
+    // The wheel over the tiles of the pane that is NOT active sizes its
+    // tiles and makes it the active one; the text scale is untouched.
+    QCOMPARE(f.window->activePane(), f.left());
+    f.right()->setShowsThumbnails(true);
+    f.right()->setShowsTiles(true);
+    QCOMPARE(f.right()->files()->look(), Look::Tiles);
+    const int rightEdge = f.right()->files()->tileEdge();
+    QVERIFY(ctrlWheel(*f.right(), 120));
+    QCOMPARE(f.window->activePane(), f.right());
+    QCOMPARE(f.right()->files()->tileEdge(), rightEdge + 16);
+    QCOMPARE(Settings::textScale(), 1.0);
+
+    // The switch off while the pane shows tiles: the list comes back, and
+    // the tile action goes to sleep with the switch.
+    f.right()->setShowsThumbnails(false);
+    f.click(f.right(), "note.txt");
+    QCOMPARE(f.right()->files()->look(), Look::Details);
+    QVERIFY(!f.window->actions().tiles->isEnabled());
+}
+
+// The key and the menu entry of the tile view, pressed and read the way the
+// owner uses them (the hand test behind this): Ctrl+1 swaps the active pane
+// between the detailed list and the tiles while the thumbnails switch is on,
+// is inert while it is off, and the View menu holds the Tiles entry beside
+// the folder sizes and the folder tree, checked with the pane that is active.
+void TestMainWindow::ctrl1SwapsTheActivePaneAndTheViewMenuHoldsTiles()
+{
+    QTemporaryDir cacheRoot;
+    ThumbnailStore::setSharedRoot(cacheRoot.path());
+    Fixture f;
+    QVERIFY(f.ready);
+    QCOMPARE(f.window->activePane(), f.left());
+    QCOMPARE(QApplication::focusWidget(), f.left()->files());
+
+    // The View menu holds the tile view, next to its neighbour switches.
+    QMenu *viewMenu = nullptr;
+    for (QAction *menuAction : f.window->menuBar()->actions()) {
+        if (menuAction->text().contains(QStringLiteral("View"))) {
+            viewMenu = menuAction->menu();
+        }
+    }
+    QVERIFY(viewMenu);
+    QVERIFY2(viewMenu->actions().contains(f.window->actions().tiles),
+             "the View menu holds no Tiles entry");
+    QVERIFY2(viewMenu->actions().contains(f.window->actions().thumbnails),
+             "the View menu holds no Thumbnails entry");
+    QVERIFY(viewMenu->actions().contains(f.window->actions().folderSizes));
+    QVERIFY(viewMenu->actions().contains(f.window->actions().folderTree));
+
+    // While the switch is off the key is inert: the press changes no look.
+    QVERIFY(!f.window->actions().tiles->isEnabled());
+    pressSequence(f.window.get(), "Ctrl+1");
+    QVERIFY(!f.left()->showsTiles());
+    QCOMPARE(f.left()->files()->look(), Look::Details);
+
+    // The switch on through the pane's own button, as a user does: the
+    // actions follow the pane at once, and the press of Ctrl+1 now swaps the
+    // look of the pane that is active, and back.
+    QToolButton *thumbnails = f.left()->buttonFor(f.window->actions().thumbnails);
+    QVERIFY(thumbnails);
+    thumbnails->click();
+    QVERIFY(f.left()->showsThumbnails());
+    QVERIFY(f.window->actions().tiles->isEnabled());
+    QCOMPARE(QApplication::focusWidget(), f.left()->files());
+    pressSequence(f.window.get(), "Ctrl+1");
+    QVERIFY(f.left()->showsTiles());
+    QVERIFY(f.window->actions().tiles->isChecked());
+    pressSequence(f.window.get(), "Ctrl+1");
+    QVERIFY(!f.left()->showsTiles());
+    QVERIFY(!f.window->actions().tiles->isChecked());
+
+    // The other pane only: the active right pane swaps, the left keeps its
+    // look, and the menu's check mark follows the pane that is active.
+    f.click(f.right(), "note.txt");
+    QVERIFY(!f.window->actions().tiles->isChecked());
+    f.right()->setShowsThumbnails(true);
+    pressSequence(f.window.get(), "Ctrl+1");
+    QVERIFY(f.right()->showsTiles());
+    QVERIFY(f.window->actions().tiles->isChecked());
+    QVERIFY(!f.left()->showsTiles());
+    pressSequence(f.window.get(), "Ctrl+1");
+    QVERIFY(!f.right()->showsTiles());
+}
+
+// ---------------------------------------------------------------------------
 // Workspaces (SPEC-WORK-001).
 // ---------------------------------------------------------------------------
 
@@ -2098,3 +2452,57 @@ void TestMainWindow::aHandEditedColumnListCannotPutNameSecond()
 
 QTEST_MAIN(TestMainWindow)
 #include "mainwindow.moc"
+
+// The owner found it by hand: after leaving the tiles, the rows of the list
+// kept the height of the tiles. Back from the tiles the list has its own rows
+// again: 40 with the previews on, what they were with the previews off.
+void TestMainWindow::leavingTheTilesGivesTheListItsRowsBack()
+{
+    QTemporaryDir cacheRoot;
+    ThumbnailStore::setSharedRoot(cacheRoot.path());
+    Fixture f;
+    QVERIFY(f.ready);
+    FileView *view = f.left()->files();
+    const int plain = view->rowHeight(0);
+
+    f.window->actions().thumbnails->trigger();
+    QCOMPARE(view->rowHeight(0), 40);
+    f.window->actions().tiles->trigger();
+    QVERIFY(f.left()->showsTiles());
+    QVERIFY(view->rowHeight(0) > 40);
+
+    // Back by the tile view's own action, with the previews still on.
+    f.window->actions().tiles->trigger();
+    QVERIFY(!f.left()->showsTiles());
+    QCOMPARE(view->rowHeight(0), 40);
+
+    // And off from the tiles themselves.
+    f.window->actions().tiles->trigger();
+    f.window->actions().thumbnails->trigger();
+    QVERIFY(!f.left()->showsTiles());
+    QCOMPARE(view->rowHeight(0), plain);
+}
+
+// Ctrl+Shift+1 turns the thumbnails of the active pane on and off, the way
+// the toolbar button does; the other pane keeps its own switch.
+void TestMainWindow::ctrlShift1TurnsTheThumbnailsOfTheActivePane()
+{
+    QTemporaryDir cacheRoot;
+    ThumbnailStore::setSharedRoot(cacheRoot.path());
+    Fixture f;
+    QVERIFY(f.ready);
+    QCOMPARE(f.window->activePane(), f.left());
+    QVERIFY(!f.left()->showsThumbnails());
+    QVERIFY(!f.right()->showsThumbnails());
+
+    pressSequence(f.window.get(), "Ctrl+Shift+1");
+    QVERIFY(f.left()->showsThumbnails());
+    QVERIFY(f.window->actions().thumbnails->isChecked());
+    QVERIFY(f.window->actions().tiles->isEnabled());
+    QVERIFY(!f.right()->showsThumbnails());
+
+    pressSequence(f.window.get(), "Ctrl+Shift+1");
+    QVERIFY(!f.left()->showsThumbnails());
+    QVERIFY(!f.window->actions().thumbnails->isChecked());
+    QVERIFY(!f.window->actions().tiles->isEnabled());
+}

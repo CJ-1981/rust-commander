@@ -16,6 +16,7 @@ class QDragEnterEvent;
 class QDropEvent;
 class FileModel;
 class FileProxyModel;
+class ThumbnailProvider;
 class QFileSystemModel;
 class QMenu;
 class QSortFilterProxyModel;
@@ -84,6 +85,9 @@ public:
     FileView *files() const { return m_view; }
     QLineEdit *filterField() const { return m_filter; }
     QLabel *statusLabel() const { return m_status; }
+    // The maker of this pane's thumbnails. The `--tiles` render waits on it
+    // before it grabs the window.
+    ThumbnailProvider *thumbnailsProvider() const { return m_thumbnailsProvider; }
 
     // What tells whether this pane has something for a button to do.
     using Ready = bool (PaneWidget::*)() const;
@@ -115,6 +119,9 @@ public:
     void closeCurrentTab();
     bool showsFolderSizes() const { return m_folderSizes; }
     bool showsFolderTree() const { return m_folderTree; }
+    // The thumbnails switch: one per pane, for the session only, off when
+    // the pane starts. Nothing of it is stored.
+    bool showsThumbnails() const { return m_thumbnails; }
     // Shows or hides the tree of folders beside the list.
     void toggleFolderTree();
     // The theme menu under a button of the tool bar.
@@ -124,6 +131,16 @@ public:
     void syncTree(const QString &folder);
     // Sets, remembers (Settings) and starts the computing of folder sizes.
     void setShowsFolderSizes(bool show);
+    // Switches the mini previews of the detailed list on and off; off, the
+    // pane is exactly as it was before them — the tile view included, which
+    // comes back to the detailed list when the switch goes off.
+    void setShowsThumbnails(bool show);
+    void toggleThumbnails();
+    // The tile view of the pane, which Ctrl+1 swaps in while the thumbnails
+    // switch is on. Per session, like the previews; nothing of it is stored.
+    bool showsTiles() const { return m_tiles; }
+    void setShowsTiles(bool show);
+    void toggleTiles();
     // Marks the pane as the one the shortcuts act on.
     void setActive(bool active);
     // Moves the keyboard focus to the file table.
@@ -358,8 +375,14 @@ private:
     FileClipboard *m_clipboard = nullptr;
     QHash<QString, Selection> m_remembered;
     QString m_selectNext;  // what to select once the listing is there
-    int m_lastCursorRow = -1;
+    QString m_lastCursorPath;  // the cursor of the folder that was reloaded
+    int m_lastCursorRow = -1;  // its row, for when the file itself is gone
     bool m_reloading = false;
     bool m_active = false;
     bool m_folderSizes = false;
+    bool m_thumbnails = false;
+    bool m_tiles = false;  // the pane shows the tile view
+    // One maker of thumbnails per pane, on the store every pane of the
+    // process shares. It asks for nothing until the previews are on.
+    ThumbnailProvider *m_thumbnailsProvider = nullptr;
 };
