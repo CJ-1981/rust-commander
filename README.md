@@ -63,6 +63,7 @@ The tools — Compare files, Multi-rename with its preview, Checksums:
 
 - Two file panes side by side, with a divider that can be dragged. A double-click on the divider gives both panes the same width; `Ctrl+U` swaps them.
 - Folder tabs in each pane: `+` or `Ctrl+T` opens a tab on the folder shown, tabs can be dragged into order, a double-click on a tab gives it a name, and `×` closes it (the last one stays). The tabs of both panes are back at the next start.
+- A right-click on a tab opens its menu: New tab, Rename…, *Lock tab*, *Keep tab open*, *Reopen closed tab*, Close tab and *Close other tabs*. A locked tab stays on its folder: any move to another folder opens in a new tab beside it, and Back and Forward have nothing to offer. A kept tab shows a pin instead of `×`, and Close tab and Close other tabs leave it alone; clicking the pin gives the `×` back. Both are remembered between starts. *Reopen closed tab* brings back the last tab you closed, with its name and its ticks, up to ten per pane while the app runs.
 - A line over the tabs marks the active pane, which is the one the shortcuts act on. Clicking in a pane, or pressing `Tab`, makes it the active one.
 - `Alt+Left` and `Alt+Right` go back and forward through the folder history of the tab. Coming back to a folder brings back its cursor and selection, as far as they still exist.
 
@@ -74,6 +75,8 @@ The tools — Compare files, Multi-rename with its preview, Checksums:
 ### Copying, moving and deleting
 
 - Drag and drop between the panes, in both directions, to copy or to move. Release and choose *Copy here* or *Move here*, or hold `Ctrl` to copy and `Shift` or `Alt` to move. Dropping onto a folder row puts the files into that folder.
+- Files can also be dropped on a tab of either pane: they go into that tab's folder by the same rule, and the tab is not switched to. A drag held over a tab for a moment switches to it.
+- A tab can be dragged out of its bar into the other pane: it moves there with its folder, name and ticks. Hold `Ctrl` to copy it instead. A pane's last tab is not moved.
 - Files dragged in from Finder or Explorer are copied. Dragging out to Finder or Explorer copies too: nothing is ever taken away from where it was. A folder cannot be dropped into itself or into its own contents.
 - `F5` copies and `F6` moves the selection to the other pane. `F7` creates a folder, `Ctrl+N` a file, and `F2` renames.
 - File operations run on a worker thread, with a progress window that has a *Stop* button. One operation runs at a time and the others wait their turn. *Pause* holds the operation and *Resume* lets it go on; *Pause all* also starts the operations that are waiting held, and *Resume all* releases them. *Stop*, `Esc` and closing the window stop the operation, held or not. A move to the Trash reports no progress, so it shows no window and cannot be paused. When something with that name is already there, the choice is *Replace*, *Skip*, *Keep both*, *Rename*, *Replace all*, *Skip all* or *Cancel*; *Replace all* and *Skip all* are offered only when the job can ask more than once, which is several items or a folder. *Keep both* writes the item under the next free numbered name (`report 2.pdf`, then `report 3.pdf`) and touches nothing; *Rename* asks for a name and refuses one that is taken or not allowed. When a folder meets a folder of the same name, the question is *Merge*, *Replace*, *Skip* or *Cancel*: *Merge* puts the contents in, asking about each file; *Replace* deletes the folder that is there first, and there is no undo for it. Folders deeper inside merge without a question. A move within one volume is a rename; across volumes it is a copy and a delete.
@@ -177,6 +180,7 @@ In the path field, `Enter` goes to the typed path and `Esc` returns to the folde
 | `Ctrl`+`T` | New tab, on the folder shown |
 | `Ctrl`+`Tab`, `Ctrl`+`Shift`+`Tab` | Next tab, previous tab |
 | `Ctrl`+`W` | Close the tab |
+| `Ctrl`+`Shift`+`W` | Reopen the tab closed last |
 | `Tab`, `Shift`+`Tab` | Switch to the other pane. Not in a text field, where `Tab` moves on to the next control. |
 | `Ctrl`+`U` | Swap the two panes |
 | Double-click on the divider | Give both panes the same width |

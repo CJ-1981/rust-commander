@@ -28,7 +28,7 @@ Rust Commander is a keyboard-driven, dual-pane file manager in the spirit of Tot
 ## Core Features
 
 ### File management
-- Dual panes with tabs per pane, per-tab Back/Forward history, a draggable divider, and pane swap (Ctrl+U).
+- Dual panes with tabs per pane, per-tab Back/Forward history, a draggable divider, and pane swap (Ctrl+U). Each tab has a menu with Lock tab (the tab stays on its folder; another folder opens in a new tab beside it), Keep tab open (a pin replaces the ×; Close tab and Close other tabs spare it), Close other tabs and Reopen closed tab (Ctrl+Shift+W, ten deep per pane); the two ticks are remembered. Files dropped on a tab go into its folder, a drag held over a tab switches to it, and a tab dragged into the other pane moves there (copied with Ctrl) (`TabBar`, `src/panels/TabBar.{h,cpp}`).
 - Folder tree beside the file list (optional), favourites (hotlist), volumes menu, home, and path bar with completion.
 - Copy and move between panes or to any folder, with clash prompts (Replace / Skip / Keep both / Rename / Replace all / Skip all / Cancel, and Merge / Replace / Skip / Cancel when a folder meets a folder of the same name) and progress that can be stopped, paused and resumed (Pause all holds the waiting operations too).
 - Rename, multi-rename, create folder, create file, move to Trash, permanent delete (with protection of the home folder and everything above it).

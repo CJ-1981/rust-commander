@@ -719,3 +719,23 @@ carries the drift to the run's start. These are the ones this half met:
   and `showFolder` in `PaneWidget.cpp` and rewrites `FileView`'s drag code
   in its own worktree. Whichever of the two lands second takes a small
   rebase.
+
+## G. Sync phase (2026-12-05)
+
+- **Hand check, by the owner, on macOS:** after a list of what to try (the
+  tab menu, both ticks, Close other tabs, Reopen, drops on a tab with and
+  without keys, the hover switch, a tab dragged to the other pane, with
+  Ctrl, and cancelled, the restart), the owner's words were "works fine".
+  The five items of §F are closed by that. Not asked for and not said:
+  the drag's cursor and the tab widths on a full bar.
+- **Sync artifacts:** `README.md` gains one bullet for the tab menu and its
+  commands, one for drops on a tab and the hover switch, one for a tab
+  dragged to the other pane, and the row `Ctrl+Shift+W`;
+  `.moai/project/product.md` gains the tab commands in the file-management
+  bullet; `.moai/project/structure.md` gains a row for `TabBar.{h,cpp}`,
+  the two flags on `Tab`, and the two keys `panes/<n>/locked` and
+  `panes/<n>/kept`. Checked against the code: the key names
+  (`Settings.cpp`), the API names (`tabFlags` / `setTabFlags`), the seven
+  `@MX` tags of plan §M in the files.
+- **Written by the orchestrator**, because the implementer agents of this
+  session had stopped on the account's usage limit.
