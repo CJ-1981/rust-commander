@@ -232,6 +232,10 @@ private slots:
     void theEditMenuAndTheContextMenuOfferTheThreeWithoutKeysOrButtons();
     void aCopyOnTheFileClipboardIsDroppedByTheTextAndACutStays();
 
+    // ---- the pane's column choice is remembered (SPEC-COLS-001) ----
+    void selectGroupAndRenameKeepTheWholeName();
+    void theColumnChoiceIsStoredAndRestored();
+
 private:
     QTemporaryDir m_settings;
 };
@@ -1815,6 +1819,100 @@ void TestMainWindow::aCopyOnTheFileClipboardIsDroppedByTheTextAndACutStays()
     QTRY_VERIFY(QFileInfo::exists(f.b + "/one.txt"));
     QTRY_VERIFY(!QFileInfo::exists(f.a + "/one.txt"));
     clearSystemClipboard();
+}
+
+void TestMainWindow::selectGroupAndRenameKeepTheWholeName()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    // A third file joins the pane's folder; the list picks it up.
+    writeFile(f.a + "/report.txt", "r");
+    f.left()->refresh();
+    QVERIFY(QTest::qWaitFor([&] { return !f.left()->files()->fileModel()->isLoading(); }));
+
+    // Extensions are hidden on the pane the work happens in.
+    f.left()->files()->setHideExtensions(true);
+    f.click(f.left(), "report.txt");
+
+    // Select group answers the whole name, though only "report" is painted.
+    QTimer::singleShot(0, [&] {
+        auto *dialog = qobject_cast<SelectGroupDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dialog);
+        dialog->patternsField()->setText("*.txt");
+        QTest::mouseClick(dialog->markButton(), Qt::LeftButton);
+    });
+    pressSequence(f.window.get(), "Ctrl++");
+    const QStringList marked = f.left()->selectedPaths();
+    QVERIFY(marked.contains(f.a + "/report.txt"));
+    QVERIFY(marked.contains(f.a + "/one.txt"));
+
+    // Unselect group takes what answered away again, the whole name too.
+    QAction *unselect = nullptr;
+    for (QAction *action : f.window->findChildren<QAction *>()) {
+        if (action->text() == QStringLiteral("Unselect group")) {
+            unselect = action;
+        }
+    }
+    QVERIFY(unselect);
+    QTimer::singleShot(0, [&] {
+        auto *dialog = qobject_cast<SelectGroupDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dialog);
+        dialog->patternsField()->setText("*.txt");
+        QTest::mouseClick(dialog->unmarkButton(), Qt::LeftButton);
+    });
+    unselect->trigger();
+    QVERIFY(f.left()->selectedPaths().isEmpty());
+
+    // Rename offers the whole name as well; answering with it changes
+    // nothing.
+    QAction *rename = nullptr;
+    for (QAction *action : f.window->findChildren<QAction *>()) {
+        if (action->text() == QStringLiteral("Rename")) {
+            rename = action;
+        }
+    }
+    QVERIFY(rename);
+    f.dialogs.text = QStringLiteral("report.txt");  // the same name: no change
+    rename->trigger();
+    f.dialogs.text = std::nullopt;
+    QCOMPARE(f.dialogs.offered, QStringLiteral("report.txt"));
+}
+
+void TestMainWindow::theColumnChoiceIsStoredAndRestored()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    // Pane one chooses; pane two stays as it came.
+    f.left()->files()->setColumnsShown({"name", "size", "type", "modified", "created"});
+    f.left()->files()->setHideExtensions(true);
+
+    // The record holds the choice at once, and only pane one's: pane two
+    // has no record at all, since it never chose anything.
+    QCOMPARE(Settings::columns(0),
+             QStringList({"name", "size", "type", "modified", "created"}));
+    QCOMPARE(Settings::extensionsHidden(0), true);
+    QVERIFY(!Settings::values().contains("panes/1/columns"));
+    QVERIFY(!Settings::values().contains("panes/1/hideExtensions"));
+
+    // A fresh window brings pane one back the way it chose, pane two as
+    // today.
+    {
+        Fixture again;
+        QVERIFY(again.ready);
+        QCOMPARE(again.left()->files()->columnsShown(),
+                 QStringList({"name", "size", "type", "modified", "created"}));
+        QCOMPARE(again.left()->files()->hideExtensions(), true);
+        QCOMPARE(again.right()->files()->columnsShown(),
+                 QStringList({"name", "size", "type", "modified"}));
+        QCOMPARE(again.right()->files()->hideExtensions(), false);
+    }
+
+    // With nothing stored, a pane starts as it always did.
+    Settings::values().clear();
+    QCOMPARE(Settings::columns(0), QStringList({"name", "size", "type", "modified"}));
+    QCOMPARE(Settings::extensionsHidden(0), false);
 }
 
 QTEST_MAIN(TestMainWindow)

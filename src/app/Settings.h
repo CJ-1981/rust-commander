@@ -67,6 +67,15 @@ public:
     // a store from before they were kept reads as all empty.
     static QStringList tabNames(int pane);
     static void setTabNames(int pane, const QStringList &names);
+    // The columns shown in a pane's file list, stable ids in display order;
+    // a column absent from the list is hidden by choice. A store without the
+    // key reads as today's four in today's order; a hand-edited list has
+    // unknown names and repeats dropped and the Name column forced first.
+    static QStringList columns(int pane);
+    static void setColumns(int pane, const QStringList &ids);
+    // Whether a pane's file list shows its names without their extensions.
+    static bool extensionsHidden(int pane);
+    static void setExtensionsHidden(int pane, bool hide);
 
     static QVector<Bookmark> bookmarks();
     static void setBookmarks(const QVector<Bookmark> &bookmarks);
