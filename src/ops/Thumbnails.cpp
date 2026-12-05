@@ -4,12 +4,58 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QFutureWatcher>
 #include <QImageReader>
 #include <QPainter>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QSvgRenderer>
+#include <QThread>
+#include <QtConcurrent/QtConcurrent>
 
 #include <algorithm>
+
+namespace {
+
+// The bound of REQ-008: no picture is decoded that would cost more than
+// this. The reader's size() answers from the header, so the refusal happens
+// before a pixel is asked for.
+constexpr qint64 kMaxDecodedBytes = 256 * 1024 * 1024;
+
+// The square fit: `size` scaled down to the largest it can be inside an
+// `edgePx` square. Rounded and clamped, never larger than the square.
+QSize scaledToFit(const QSize &size, int edgePx)
+{
+    const qreal scale = qMin(qreal(edgePx) / size.width(), qreal(edgePx) / size.height());
+    QSize scaled(qRound(size.width() * scale), qRound(size.height() * scale));
+    scaled.setWidth(qBound(1, scaled.width(), edgePx));
+    scaled.setHeight(qBound(1, scaled.height(), edgePx));
+    return scaled;
+}
+
+// A `<image href>` (or `<use href>`) may name something outside the SVG.
+// The renderer is handed the bytes, so a relative name has no base and
+// resolves to nothing; a reference with a scheme or a leading slash could
+// reach the disk or the network — M0 measured that an absolute-path href IS
+// followed — and refuses the file.
+bool svgNamesOutsideResource(const QByteArray &text)
+{
+    static const QRegularExpression pattern("href\\s*=\\s*(\"[^\"]*\"|'[^']*')");
+    QRegularExpressionMatchIterator it = pattern.globalMatch(QString::fromUtf8(text));
+    while (it.hasNext()) {
+        const QString value = it.next().captured(1);
+        const QString reference = value.mid(1, value.size() - 2);
+        if (reference.startsWith(u'/') || reference.startsWith(u'\\')
+            || reference.contains("://")) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
 
 namespace Thumbnails {
 
@@ -75,17 +121,58 @@ bool render(const Request &request, QImage *out)
     QImageReader reader(&file);
     reader.setDecideFormatFromContent(true);  // the bytes, not the suffix
     reader.setAutoTransform(true);            // the stored camera orientation
-    const QImage decoded = reader.read();
-    if (decoded.isNull()) {
+    // The size comes from the header. A reader that cannot tell without
+    // decoding — or a file that is no image at all — is undecodable: no
+    // thumbnail and no second attempt (REQ-008).
+    const QSize size = reader.size();
+    if (!size.isValid() || size.isEmpty()) {
+        return false;
+    }
+    if (qint64(size.width()) * size.height() * 4 > kMaxDecodedBytes) {
         return false;
     }
     const int edgePx = qMax(1, qRound(request.edge * request.ratio));
+    // The square fit is computed on the size the header reports — the
+    // pre-rotation size; the stored orientation is applied after the scale,
+    // so an upright picture comes out upright at every edge (M0 measured
+    // this sequence).
+    reader.setScaledSize(scaledToFit(size, edgePx));
+
     QImage canvas(edgePx, edgePx, QImage::Format_ARGB32_Premultiplied);
     canvas.fill(Qt::transparent);
-    const QImage fitted = decoded.scaled(edgePx, edgePx, Qt::KeepAspectRatio,
-                                         Qt::SmoothTransformation);
     QPainter painter(&canvas);
-    painter.drawImage((edgePx - fitted.width()) / 2, (edgePx - fitted.height()) / 2, fitted);
+    const QString suffix = QFileInfo(request.path).suffix().toLower();
+    if (reader.format() == "svg" || suffix == "svg") {
+        // An SVG does not get to name anything outside itself; rendered at
+        // the requested size, its own defaultSize only deciding the aspect.
+        // The reader probed the device on the way; the bytes are read from
+        // the front.
+        file.reset();
+        const QByteArray bytes = file.readAll();
+        if (svgNamesOutsideResource(bytes)) {
+            return false;
+        }
+        QSvgRenderer renderer(bytes);
+        if (!renderer.isValid()) {
+            return false;
+        }
+        const QSizeF base = renderer.defaultSize();
+        if (base.isEmpty()) {
+            return false;
+        }
+        const qreal scale = qMin(qreal(edgePx) / base.width(), qreal(edgePx) / base.height());
+        const QRectF fitted((edgePx - base.width() * scale) / 2.0,
+                            (edgePx - base.height() * scale) / 2.0,
+                            base.width() * scale, base.height() * scale);
+        renderer.render(&painter, fitted);
+    } else {
+        const QImage decoded = reader.read();
+        if (decoded.isNull()) {
+            return false;
+        }
+        painter.drawImage((edgePx - decoded.width()) / 2, (edgePx - decoded.height()) / 2,
+                          decoded);
+    }
     painter.end();
     *out = canvas;
     return true;
@@ -260,4 +347,106 @@ void ThumbnailStore::evictToCap()
         }
     }
     m_totalBytes.store(total, std::memory_order_relaxed);
+}
+
+ThumbnailProvider::ThumbnailProvider(ThumbnailStore &store, QObject *parent)
+    : QObject(parent)
+    , m_store(store)
+{
+    // Two threads at most (REQ-006), and never the pools of FileModel: a
+    // listing and a folder size must not wait behind a decode.
+    m_pool.setMaxThreadCount(2);
+}
+
+ThumbnailProvider::~ThumbnailProvider()
+{
+    // A worker may sit in the test gate or in the pool's queue: every one of
+    // them finishes without reading or decoding anything more. The watchers
+    // are children of this object; their undelivered results die here with
+    // it, and the pending events for them are purged with the object.
+    m_closing.store(true, std::memory_order_relaxed);
+    m_paused.store(false, std::memory_order_relaxed);
+    m_pool.waitForDone();
+}
+
+// @MX:WARN: [AUTO] ThumbnailProvider::request — the pool here is the provider's own, never FileModel's (its threads belong to listings and folder sizes); a thumbnail must never arrive as a dataChanged, which would re-sort or re-filter the pane and move the cursor
+// @MX:REASON: FileModel.cpp:264-265 — a broad dataChanged moves the rows under the cursor; and a listing that waited for thumbnails would hold the pane
+void ThumbnailProvider::request(const Thumbnails::Request &request)
+{
+    if (request.edge != m_lastEdge) {
+        // A tile edge that changed makes every ask of the old edge stale.
+        m_lastEdge = request.edge;
+        ++m_generation;
+        m_inFlight.clear();
+        m_keyOfPath.clear();
+    }
+    const QString key = Thumbnails::keyFor(request);
+    m_keyOfPath.insert(request.path, key);
+    if (!m_store.find(key).isNull()) {
+        return;  // in memory: nothing to make, nothing to announce
+    }
+    if (m_inFlight.contains(key)) {
+        return;  // one provider never makes the same key twice
+    }
+    m_inFlight.insert(key);
+    const quint64 generation = m_generation;
+    auto *watcher = new QFutureWatcher<Result>(this);
+    connect(watcher, &QFutureWatcher<Result>::finished, this, [this, watcher]() {
+        const Result result = watcher->result();
+        watcher->deleteLater();
+        deliver(result);
+    });
+    watcher->setFuture(QtConcurrent::run(&m_pool, [this, request, key, generation]() -> Result {
+        // The test gate, held before anything is read or decoded, so that
+        // no result can slip past a closed gate.
+        while (m_paused.load(std::memory_order_relaxed)
+               && !m_closing.load(std::memory_order_relaxed)) {
+            QThread::msleep(5);
+        }
+        Result result;
+        result.path = request.path;
+        result.key = key;
+        result.edge = request.edge;
+        result.generation = generation;
+        if (!m_closing.load(std::memory_order_relaxed)) {
+            // The disk copy is tried here, on the pool; only when there is
+            // none is the picture decoded, on the pool as well.
+            result.image = m_store.readDisk(key);
+            if (result.image.isNull()) {
+                Thumbnails::render(request, &result.image);
+            }
+        }
+        return result;
+    }));
+}
+
+void ThumbnailProvider::deliver(const Result &result)
+{
+    if (result.generation != m_generation) {
+        return;  // stale: dropped here, so nothing reaches the GUI thread
+    }
+    m_inFlight.remove(result.key);
+    if (result.image.isNull()) {
+        return;  // undecodable: no thumbnail and no error
+    }
+    m_store.insert(result.key, result.image);
+    emit ready(result.path, result.edge, result.image);
+}
+
+QImage ThumbnailProvider::cached(const QString &path) const
+{
+    const QString key = m_keyOfPath.value(path);
+    return key.isEmpty() ? QImage() : m_store.find(key);
+}
+
+void ThumbnailProvider::clear()
+{
+    ++m_generation;
+    m_inFlight.clear();
+    m_keyOfPath.clear();
+}
+
+void ThumbnailProvider::setPaused(bool paused)
+{
+    m_paused.store(paused, std::memory_order_relaxed);
 }

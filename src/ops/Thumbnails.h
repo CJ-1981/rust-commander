@@ -2,9 +2,13 @@
 
 #include <QCache>
 #include <QDateTime>
+#include <QHash>
 #include <QImage>
+#include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QThreadPool>
 
 #include <atomic>
 
@@ -109,4 +113,66 @@ private:
     bool m_diskBroken = false;
 
     static QString m_sharedRoot;
+};
+
+// The maker of thumbnails for one pane. The work runs on the provider's own
+// two worker threads — a disk hit is read and decoded there, never on the
+// GUI thread, and never on the threads that list a folder or measure one —
+// and every finished picture is handed to the GUI thread, inserted into the
+// store, and announced. The provider keeps nothing large: the pictures live
+// in the store, and the paths in flight are let go on a new showing.
+class ThumbnailProvider : public QObject {
+    Q_OBJECT
+
+public:
+    explicit ThumbnailProvider(ThumbnailStore &store, QObject *parent = nullptr);
+    // Stops its pool: no worker of it outlives the provider, and no result
+    // of it arrives after the provider is gone.
+    ~ThumbnailProvider() override;
+
+    // Asks for the picture of `request`. A key already in memory is
+    // answered with nothing (it is there); a key whose making is in flight
+    // is not asked twice; a change of the edge drops every ask of the old
+    // edge before it can be delivered.
+    void request(const Thumbnails::Request &request);
+    // The picture of `path` from the store's memory only; a null image when
+    // it is not there. The pane paints from this and nothing else.
+    QImage cached(const QString &path) const;
+    // A new showing: everything still in flight is stale.
+    void clear();
+
+    // The test seam (plan §E): while paused, a worker waits before it reads
+    // or decodes, so that a test can interpose — and no result slips past a
+    // closed gate. Nothing outside the tests sets it.
+    void setPaused(bool paused);
+    // The provider's own pool, never the global one. A test's view of
+    // REQ-006.
+    const QThreadPool *threadPool() const { return &m_pool; }
+
+signals:
+    // The picture is in the store; the pane repaints the row. Delivered on
+    // the GUI thread. Nothing is announced for a picture that cannot be
+    // decoded, and nothing for an ask that went stale.
+    void ready(const QString &path, int edge, const QImage &image);
+
+private:
+    struct Result {
+        QString path;
+        QString key;
+        int edge = 0;
+        quint64 generation = 0;
+        QImage image;
+    };
+
+    void deliver(const Result &result);
+
+    ThumbnailStore &m_store;
+    QThreadPool m_pool;
+    QSet<QString> m_inFlight;             // the keys being made; per provider
+    QHash<QString, QString> m_keyOfPath;  // path -> the key of its last ask
+    quint64 m_generation = 0;
+    int m_lastEdge = -1;
+    // The gate is read by the workers; the two below by them alone.
+    std::atomic<bool> m_paused{false};
+    std::atomic<bool> m_closing{false};
 };

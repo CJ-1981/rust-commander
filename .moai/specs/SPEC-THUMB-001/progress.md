@@ -288,6 +288,11 @@ the engine, viewer, previews, switch, wheel and CI.
 
 ### M1 — Engine: detection, store (REQ-001..005; AC-001..006) — DONE
 
+Committed on `WT-thumb-images` as **`710c834`** ("SPEC-THUMB-001: M1 —
+the thumbnail engine's detection, key and store …"), with the frontmatter
+flip `draft → in-progress` (`updated: 2026-12-05`) on `spec.md`, the one
+artifact of the four that carries frontmatter in this SPEC folder.
+
 Phase 4 mode: solo (`--solo`), serial, one implementer; worktree
 `WT-thumb-images` on top of M0 (`3896b61`).
 
@@ -380,6 +385,171 @@ asserted as written.
 &)` — AC-002a asks the detection with a suffix list the test hands in
 ("png, jpeg only"); without it the missing-plugin case of AC-002a has no
 seam. Additive; the one-argument form keeps its plan signature.
+
+### M2 — Engine: provider and decoding (REQ-006..008; AC-007..009) — DONE
+
+Solo, serial; on top of M1 (`710c834`).
+
+**Built.**
+
+- `ThumbnailProvider` (in `src/ops/Thumbnails.{h,cpp}`): its own
+  `QThreadPool` of 2 threads (never `FileModel`'s pools, never the global
+  one); `request()` coalesces by key (`QSet` in flight, one provider
+  never makes the same key twice), short-circuits a key already in
+  memory, and hands each job to the pool: the worker first waits at the
+  `setPaused(bool)` test gate (a 5 ms atomic-checked wait **before**
+  anything is read or decoded, so no result slips past a closed gate),
+  then tries the disk copy (`ThumbnailStore::readDisk`, on the pool) and
+  only then decodes (`Thumbnails::render`). Delivery: a per-job
+  `QFutureWatcher<Result>` child of the provider; on its `finished` (the
+  GUI thread) a stale generation is dropped **before delivery** —
+  generation is raised by `clear()` and by every edge change — and a
+  fresh result is inserted into the store and announced with `ready(path,
+  edge, image)`. `cached(path)` answers from the store's memory only.
+  A failed decode announces nothing. The destructor closes the gate,
+  tells the workers to stop without reading, and waits for the pool;
+  undelivered results die with the child watchers.
+- The decode of §E (`Thumbnails::render`): the header size guard first —
+  an invalid size (a reader that cannot size without decoding, or no
+  image at all) is undecodable, no second attempt; `w * h * 4 > 256 MiB`
+  is refused before any decode; then the square fit computed on the
+  **pre-rotation** size, `setScaledSize`, `read()` with
+  `setAutoTransform` (M0's measured sequence — the result comes out
+  upright), then the square-fitted picture drawn centred onto the
+  transparent `edge * ratio` canvas. An SVG (by the reader's detected
+  format, or the suffix) is loaded from the **bytes** — after a
+  `reset()` of the device, which the reader's size probe had advanced —
+  refused when the bytes name an outside resource (`href` /
+  `xlink:href` with a scheme or a leading slash; M0 measured that an
+  absolute-path href **is** followed), else rendered by `QSvgRenderer`
+  at the requested size, `defaultSize()` deciding only the aspect.
+- `tests/thumbnails.cpp`: three new slots
+  (`onlyVisibleRowsAreMadeAndStaleOnesDropped`,
+  `aListingDoesNotWaitForThumbnails`,
+  `picturesAreDecodedSmallUprightAndBounded`), one dedicated skip slot
+  (`webpAndTiffAreDecodedLikeTheOtherFormats`, AC-009b), and the
+  provider steps the ACs name inside `memoryStaysWithinItsBound` (the
+  evicted picture still arrives through a provider with its disk file
+  removed first) and `thumbnailsAreKeptOnDisk` (the second store's
+  answer through `ready` — the same `QImage == QImage`, from the disk
+  copy, with the source removed).
+
+**RED evidence** (captured before any implementation of the provider
+existed; a compile error is the plan's first RED for a new API):
+
+- `tests/thumbnails.cpp:302:5: error: unknown type name
+  'ThumbnailProvider'` — and the same error at `:303`, `:345`, `:346`,
+  `:485`, `:487`, `:570`, `:576`, plus `:623:18: error: variable has
+  incomplete type 'QPainter'` (a missing include in the test file
+  itself). 9 errors, `ninja: build stopped: subcommand failed`.
+
+**Test totals.** `test_thumbnails` 6 slots (M1: `Totals: 8 passed`) →
+**10 slots**: `Totals: 11 passed, 0 failed, 1 skipped, 0 blacklisted`
+(10 slots + the two fixtures pass; the skip is AC-009b's, which is
+expected on this machine — M0 recorded that the local Qt has no WebP
+and no TIFF plugin). The program is stable across repeated runs and
+takes about 1.2 s. Full suite:
+`RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120`
+→ `100% tests passed, 0 tests failed out of 18` (exit 0), green in
+seven consecutive runs, including two at `-j 4`.
+
+**Per-AC** (observed lines from `QT_QPA_PLATFORM=offscreen
+build/bin/test_thumbnails`):
+
+- AC-007 PASS — `PASS :
+  TestThumbnails::onlyVisibleRowsAreMadeAndStaleOnesDropped()` (exactly
+  five `ready`, all for rows 30..34, none for rows 0..9; `cached()` non-
+  null for exactly the five; the second ask of a now-cached path stays
+  silent with its source file removed; the edge change drops the old
+  generation's ask and delivers the new one)
+- AC-008 PASS — `PASS :
+  TestThumbnails::aListingDoesNotWaitForThumbnails()` (the listing of
+  300 files arrives with all 60 asks pending — `spy.count() == 0` when
+  `waitListed` returns — then `QTRY_COMPARE(spy.count(), 60)`; the
+  provider's pool is not the global one and holds 2 threads)
+- AC-009 PASS — `PASS :
+  TestThumbnails::picturesAreDecodedSmallUprightAndBounded()` (wide
+  400x100 → painted 48x12, tall 100x400 → painted 12x48, both on a
+  48x48 canvas with transparent margins; the orientation-6 JPEG comes
+  out upright; the viewBox-only SVG renders 48x48 green; the 9000x8000
+  PNG is refused in milliseconds; the cut PNG header opens but does not
+  decode; the SVG naming an outside file gives nothing)
+  - AC-009a documented, not asserted: `QINFO : … AC-009a (documented):
+    heic.heic detected = false | img.nef detected = false` (the local
+    reader knows neither; on a machine that did, the answer would follow
+    the reader — nothing else is promised)
+  - AC-009c PASS (inside the slot: `canRead` true, `size()` invalid,
+    `render` false, negligible elapsed)
+  - AC-009d PASS (inside the slot: absolute path + `http:` href →
+    false, null image)
+- AC-009b SKIP (expected locally) — `SKIP :
+  TestThumbnails::webpAndTiffAreDecodedLikeTheOtherFormats() the WebP
+  and TIFF image format plugin is not installed on this machine`; on a
+  machine with the plugins the slot renders both like the PNG cases
+  (R-8). On such a machine the program's line reads `12 passed, 0
+  skipped`.
+- AC-003 and AC-004 are now closed **in full**: both slots carry their
+  provider-based sub-assertions (`PASS :
+  TestThumbnails::memoryStaysWithinItsBound()`, `PASS :
+  TestThumbnails::thumbnailsAreKeptOnDisk()`), and AC-004a (a corrupt
+  cache file is a miss) holds through `readDisk`'s remove-and-correct
+  path exercised by the provider's disk-hit flow.
+
+**Measured.** The program runs in about 1.2 s wall (the 9000x8000
+one-bit PNG fixture writes in under a second — R-3's affordability
+question answered in favour of the real file). AC-007's drain and
+AC-008's listing are liveness bounds (`QTRY`), not timings; no sleep is
+raced against a worker — the `setPaused` gate orders everything.
+
+**Deviations and clarifications (with the plan/AC line).**
+
+- AC-009's parenthetical — "the pixel at the top centre is the colour
+  the file has on its right edge when unrotated" — names the edge
+  opposite to the one a correct orientation-6 transform puts on top:
+  EXIF 6 means rotate 90° **clockwise** to display, which brings the
+  file's **left** edge to the top. Measured twice: M0's probe (recorded
+  above: "top red, bottom blue for the orientation-6 fixture", with its
+  fixture's left half red) and a scratch probe kept outside the
+  repository (`/tmp/moai-thumb-run/ori-probe.cpp`, `transformation() ==
+  0x4 = Rotate90`, top = the file's left half). The test keeps the
+  substance — orientation applied, the long side upright (painted 12x48),
+  a deterministic colour mapping — and asserts the measured direction.
+  `acceptance.md` is untouched; no requirement wording changed.
+- AC-009b is its own slot (`webpAndTiffAreDecodedLikeTheOtherFormats`)
+  rather than part of `picturesAreDecodedSmallUprightAndBounded`: a
+  `QSKIP` inside that slot would have aborted the slot's other
+  assertions, and Qt Test has no mid-slot skip. The plan M2 line
+  "Expected `Totals: 9 passed`" therefore reads locally as `Totals: 11
+  passed, 1 skipped` (9 primary slots + the skip slot + the two
+  fixtures; on a machine with the plugins: 12 passed). The slot count
+  of the DoD ("test_thumbnails 9") counts the primary AC slots; the
+  tenth is AC-009b's skip seat.
+- The store API grew two test hooks beyond the §E sketch, each an AC's
+  only window onto an internal fact: `scanCount()` (AC-006's "the folder
+  is not scanned") and `memoryCost()` (AC-003's "totalCost() <= the
+  bound"), and the provider one: `threadPool()` (AC-008's "its own pool,
+  not the global one"). `setPaused` was already in the plan's §E.
+- AC-006's "files A, B, C inserted, each with a later mtime than the
+  last (QFile::setFileTime)" is applied to the **disk cache's own
+  files** (the ones the eviction sorts): the test staggers them with
+  `setModified` after each insert. Without it the slot is flaky —
+  `QDateTime` keeps whole milliseconds, and four fast writes can land
+  inside one, letting the name tie-break pick the "oldest" at random
+  (observed once before the fix; 20+ runs green after).
+- `file.reset()` before `readAll()` in the SVG branch: the reader's
+  `size()` probe advances the shared device, so the bytes must be read
+  from the front (found by AC-009's slot; an implementation bug, not a
+  design change).
+
+**Observation, not a blocker.** During repeated back-to-back full-suite
+runs, `operationrunner` segfaulted once and one run failed two tests
+(names not captured before the retry) under the load of consecutive
+runs; the failure never came back in nine subsequent runs — five
+standalone `test_operationrunner` runs (`Totals: 11 passed` each) and
+seven sequential plus two parallel full suites, all `100% tests passed,
+0 tests failed out of 18`. The test is outside this milestone's files,
+and nothing of the engine runs in its binary beyond a static QString
+initialiser.
 
 ## §E.3 Run-phase Audit-Ready Signal
 

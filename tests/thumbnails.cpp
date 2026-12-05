@@ -4,16 +4,24 @@
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QImageReader>
+#include <QImageWriter>
+#include <QPainter>
+#include <QSet>
+#include <QSignalSpy>
 #include <QTest>
+#include <QThreadPool>
 
 #include "helpers.h"
 #include "ops/Thumbnails.h"
+#include "panels/FileModel.h"
 
 // SPEC-THUMB-001, the thumbnail engine. M1: what makes a file an image, the
 // cache key, the decode of a broken file, and the store's memory bound, disk
-// copy and eviction (AC-001..AC-006). The provider and the decode of §E are
-// M2's. Everything runs on a redirected cache root: no test touches the
-// user's own cache.
+// copy and eviction (AC-001..AC-006). M2: the provider — its own two worker
+// threads, the visible rows only, stale asks dropped, a listing never held
+// up — and the decode of §E: scaled and upright, bounded, an SVG at the
+// requested size that names nothing outside itself (AC-007..AC-009). All of
+// it on a redirected cache root: no test touches the user's own cache.
 namespace {
 
 constexpr qint64 kMiB = 1024 * 1024;
@@ -71,6 +79,45 @@ QStringList baseNames(const QFileInfoList &files)
     return names;
 }
 
+// A JPEG with an EXIF orientation tag, built from a QImage-saved JPEG by
+// inserting an APP1 segment after its APP0 (QImage cannot write EXIF; the
+// bytes are hand-built, as M0's probe first did). Orientation 6: to display,
+// rotate 90 degrees clockwise, so the file's right edge becomes the top.
+QByteArray jpegWithOrientation(const QImage &image, int orientation)
+{
+    QByteArray jpg;
+    QBuffer buffer(&jpg);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "JPEG");
+    // TIFF, little endian, with one IFD0 entry: Orientation (0x0112), SHORT.
+    QByteArray tiff;
+    tiff.append("II");
+    tiff.append(char(0x2A)).append(char(0x00));
+    tiff.append(char(0x08)).append(char(0x00)).append(char(0x00)).append(char(0x00));
+    tiff.append(char(0x01)).append(char(0x00));  // one entry
+    tiff.append(char(0x12)).append(char(0x01));  // tag 0x0112
+    tiff.append(char(0x03)).append(char(0x00));  // SHORT
+    tiff.append(char(0x01)).append(char(0x00)).append(char(0x00)).append(char(0x00));
+    tiff.append(char(orientation)).append(char(0x00)).append(char(0x00)).append(char(0x00));
+    tiff.append(char(0x00)).append(char(0x00)).append(char(0x00)).append(char(0x00));
+    QByteArray app1;
+    app1.append("Exif");
+    app1.append(char(0));
+    app1.append(char(0));
+    app1.append(tiff);
+    QByteArray segment;
+    segment.append(char(0xFF)).append(char(0xE1));
+    const int length = app1.size() + 2;
+    segment.append(char((length >> 8) & 0xFF)).append(char(length & 0xFF));
+    segment.append(app1);
+    int after = 2;
+    if (quint8(jpg.at(2)) == 0xFF && quint8(jpg.at(3)) == 0xE0) {
+        const int app0 = (quint8(jpg.at(4)) << 8) | quint8(jpg.at(5));
+        after = 4 + app0;
+    }
+    return jpg.left(after) + segment + jpg.mid(after);
+}
+
 // A temporary folder for the pictures, with every store built under it. The
 // shared store is redirected too, so that even an accidental shared() never
 // reaches the user's cache.
@@ -92,6 +139,10 @@ private slots:
     void thumbnailsAreKeptOnDisk();
     void aChangedFileGetsANewThumbnail();
     void theDiskCacheShedsItsOldestFiles();
+    void onlyVisibleRowsAreMadeAndStaleOnesDropped();
+    void aListingDoesNotWaitForThumbnails();
+    void picturesAreDecodedSmallUprightAndBounded();
+    void webpAndTiffAreDecodedLikeTheOtherFormats();
 };
 
 // AC-001. Detection is what the image readers of this process report — not a
@@ -244,6 +295,20 @@ void TestThumbnails::memoryStaysWithinItsBound()
     QCOMPARE(store.memoryCost(), 3 * cost);  // every entry costs sizeInBytes
     // What left the memory is still had from the disk copy.
     QVERIFY(!store.readDisk(keys[2]).isNull());
+
+    // Through a provider, the eviction is told apart from a loss: C's disk
+    // file is removed first, so that no answer can come from it; find stays
+    // null (it is not in memory) and the ask still succeeds — the picture
+    // is decoded from the source again and kept once more.
+    ThumbnailProvider provider(store);
+    QSignalSpy spy(&provider, &ThumbnailProvider::ready);
+    const QString cPath = f.root.path() + "/f2.png";
+    QVERIFY(QFile::remove(f.cache() + "/" + keys[2] + ".png"));
+    QVERIFY(store.find(keys[2]).isNull());
+    provider.request(requestFor(cPath));
+    QTRY_COMPARE(spy.count(), 1);
+    QCOMPARE(spy.first().at(0).toString(), cPath);
+    QVERIFY(!provider.cached(cPath).isNull());
 }
 
 // AC-004 (and its edges AC-004a, AC-004b). The disk folder is made at the
@@ -261,7 +326,8 @@ void TestThumbnails::thumbnailsAreKeptOnDisk()
     const QImage red = solid(64, Qt::red);
     const QString path = f.root.path() + "/pic.png";
     writePng(path, red);
-    const QString key = Thumbnails::keyFor(requestFor(path));
+    const Thumbnails::Request original = requestFor(path);  // before the file goes
+    const QString key = Thumbnails::keyFor(original);
     store.insert(key, red);
 
     QFileInfoList files = QDir(root).entryInfoList(QDir::Files);
@@ -272,10 +338,19 @@ void TestThumbnails::thumbnailsAreKeptOnDisk()
     QCOMPARE(store.diskBytes(), files.first().size());
 
     // A second store on the same folder answers the same image from the disk
-    // file alone — the source picture is removed first.
+    // file alone — the source picture is removed first. The store level:
     ThumbnailStore second(root);
     QVERIFY(QFile::remove(path));
     QCOMPARE(second.readDisk(key), red);
+    // And through a provider, which reads the disk copy on its own pool and
+    // hands the same picture to the GUI thread. The ask is the one taken
+    // while the file was still there — its key is the stored key.
+    ThumbnailProvider provider(second);
+    QSignalSpy spy(&provider, &ThumbnailProvider::ready);
+    provider.request(original);
+    QTRY_COMPARE(spy.count(), 1);
+    QCOMPARE(spy.first().at(0).toString(), path);
+    QCOMPARE(spy.first().at(2).value<QImage>(), red);
 
     // AC-004b: the root under a regular file cannot be made. Memory works,
     // nothing is written, nothing is reported, and no second attempt is made.
@@ -348,6 +423,11 @@ void TestThumbnails::theDiskCacheShedsItsOldestFiles()
         setModified(path, base.addSecs(i + 1));  // each later than the last
         keys.append(Thumbnails::keyFor(requestFor(path)));
         store.insert(keys.last(), image);
+        // The disk cache's own files get their mtimes by hand — the AC's
+        // "each with a later mtime than the last (QFile::setFileTime)" — so
+        // that the eviction's oldest-first is exact: QDateTime keeps whole
+        // milliseconds, and four writes can land inside one of them.
+        setModified(f.cache() + "/" + keys.last() + ".png", base.addSecs(i + 1));
         const QFileInfoList files = QDir(f.cache()).entryInfoList(QDir::Files);
         if (i < 3) {
             // A, B, C: below the line, nothing is shed.
@@ -394,6 +474,298 @@ void TestThumbnails::theDiskCacheShedsItsOldestFiles()
     QCOMPARE(QDir(calmRoot).entryInfoList(QDir::Files).size(), 4);
     QCOMPARE(calm.diskBytes(), 4 * size);
     QCOMPARE(calm.scanCount(), 1);
+}
+
+// AC-007. Only the rows that are asked for are made; the asks of a showing
+// that is gone are dropped before they are delivered, whatever the machine's
+// speed; and a cached path is not read or decoded again.
+void TestThumbnails::onlyVisibleRowsAreMadeAndStaleOnesDropped()
+{
+    Fixture f;
+    const QImage red = solid(64, Qt::red);
+    QStringList paths;
+    for (int i = 0; i < 60; ++i) {
+        const QString path = f.root.path() + QString("/p%1.png").arg(i, 2, 10, QLatin1Char('0'));
+        writePng(path, red);
+        paths.append(path);
+    }
+    ThumbnailStore store(f.cache(), 200 * kMiB, 64 * int(kMiB));
+    ThumbnailProvider provider(store);
+    provider.setPaused(true);  // the gate holds every worker before it reads
+    QSignalSpy spy(&provider, &ThumbnailProvider::ready);
+
+    QList<Thumbnails::Request> requests;
+    for (const QString &path : paths) {
+        requests.append(requestFor(path));
+    }
+    // The visible rows of the first showing.
+    for (int i = 0; i < 10; ++i) {
+        provider.request(requests[i]);
+    }
+    QVERIFY(spy.isEmpty());  // none started, none delivered
+
+    // A new showing: the ten asks of before are no longer current.
+    provider.clear();
+    for (int i = 30; i < 35; ++i) {
+        provider.request(requests[i]);
+    }
+    QVERIFY(spy.isEmpty());
+
+    provider.setPaused(false);  // the gate opens and the queue drains
+    QTRY_COMPARE(spy.count(), 5);
+    QTest::qWait(300);          // and nothing more arrives
+    QCOMPARE(spy.count(), 5);
+    QSet<QString> delivered;
+    for (const QList<QVariant> &args : spy) {
+        delivered.insert(args.at(0).toString());
+        QCOMPARE(args.at(1).toInt(), 48);
+    }
+    QCOMPARE(delivered.size(), 5);
+    for (int i = 30; i < 35; ++i) {
+        QVERIFY2(delivered.contains(paths[i]), qPrintable(paths[i]));
+        QVERIFY(!provider.cached(paths[i]).isNull());
+    }
+    for (int i = 0; i < 10; ++i) {
+        QVERIFY2(provider.cached(paths[i]).isNull(), qPrintable(paths[i]));
+    }
+    int withPicture = 0;
+    for (const QString &path : paths) {
+        if (!provider.cached(path).isNull()) {
+            ++withPicture;
+        }
+    }
+    QCOMPARE(withPicture, 5);
+
+    // A path already cached: no signal and no read — the file is removed
+    // before the second ask, which stays silent and keeps its picture.
+    QVERIFY(QFile::remove(paths[30]));
+    spy.clear();
+    provider.request(requests[30]);
+    QTest::qWait(200);
+    QCOMPARE(spy.count(), 0);
+    QVERIFY(!provider.cached(paths[30]).isNull());
+
+    // A change of edge raises the generation too: the ask made before it is
+    // dropped, the one made after it arrives.
+    provider.setPaused(true);
+    provider.request(requestFor(paths[31], 96));
+    provider.clear();
+    provider.request(requestFor(paths[32], 96));
+    provider.setPaused(false);
+    QTRY_COMPARE(spy.count(), 1);
+    QCOMPARE(spy.first().at(0).toString(), paths[32]);
+    QCOMPARE(spy.first().at(1).toInt(), 96);
+    QVERIFY(provider.cached(paths[31]).isNull());
+    QVERIFY(!provider.cached(paths[32]).isNull());
+}
+
+// AC-008. A listing runs on FileModel's own pools and is never held up by
+// thumbnail work, which runs on the provider's own two threads.
+void TestThumbnails::aListingDoesNotWaitForThumbnails()
+{
+    Fixture f;
+    const QImage red = solid(64, Qt::red);
+    makeFolder(f.root.path() + "/pics");
+    makeFolder(f.root.path() + "/many");
+    for (int i = 0; i < 60; ++i) {
+        writePng(f.root.path() + QString("/pics/p%1.png").arg(i, 2, 10, QLatin1Char('0')), red);
+    }
+    for (int i = 0; i < 300; ++i) {
+        writeFile(f.root.path() + QString("/many/t%1.txt").arg(i, 3, 10, QLatin1Char('0')), "x");
+    }
+
+    ThumbnailStore store(f.cache(), 200 * kMiB, 64 * int(kMiB));
+    ThumbnailProvider provider(store);
+    // Its own pool, not the global one, two threads at most (REQ-006).
+    QVERIFY(provider.threadPool() != QThreadPool::globalInstance());
+    QCOMPARE(provider.threadPool()->maxThreadCount(), 2);
+
+    provider.setPaused(true);  // all sixty asks sit unserved, no thread decodes
+    QSignalSpy spy(&provider, &ThumbnailProvider::ready);
+    for (int i = 0; i < 60; ++i) {
+        provider.request(requestFor(f.root.path() + QString("/pics/p%1.png").arg(i, 2, 10, QLatin1Char('0'))));
+    }
+
+    // The listing of three hundred files arrives while every thumbnail is
+    // still pending.
+    FileModel model;
+    model.setPath(f.root.path() + "/many");
+    QVERIFY(waitListed(model));
+    QVERIFY(!model.isLoading());
+    QCOMPARE(model.rowCount(), 300);
+    QCOMPARE(spy.count(), 0);
+
+    provider.setPaused(false);
+    QTRY_COMPARE(spy.count(), 60);
+}
+
+// AC-009 (with its edges AC-009a, AC-009c, AC-009d): decoded at the
+// requested size, upright, and bounded — a picture too big to decode is
+// refused before a pixel is asked for, a file the reader cannot size is not
+// decoded at all, and an SVG that names something outside itself is not
+// followed.
+void TestThumbnails::picturesAreDecodedSmallUprightAndBounded()
+{
+    Fixture f;
+    // AC-009a is documented, not asserted: whatever the readers say about a
+    // camera format is the answer, and nothing else is promised (spec §G).
+    writeFile(f.root.path() + "/heic.heic", "camera bytes");
+    writeFile(f.root.path() + "/img.nef", "raw bytes");
+    qInfo() << "AC-009a (documented): heic.heic detected ="
+            << Thumbnails::isImagePath(f.root.path() + "/heic.heic")
+            << "| img.nef detected =" << Thumbnails::isImagePath(f.root.path() + "/img.nef");
+
+    QImage wide(400, 100, QImage::Format_RGB32);
+    wide.fill(Qt::red);
+    const QString widePath = f.root.path() + "/wide.png";
+    writePng(widePath, wide);
+    QImage tall(100, 400, QImage::Format_RGB32);
+    tall.fill(Qt::blue);
+    const QString tallPath = f.root.path() + "/tall.png";
+    writePng(tallPath, tall);
+    // The orientation-6 JPEG: its left half red, its right half blue. The
+    // stored rotation (90 degrees clockwise to display) brings the file's
+    // left edge to the top — measured twice: M0's probe and today's, both
+    // of which read `transformation() == Rotate90` for these bytes.
+    QImage ori(400, 100, QImage::Format_ARGB32);
+    ori.fill(Qt::blue);
+    {
+        QPainter painter(&ori);
+        painter.fillRect(0, 0, 200, 100, Qt::red);
+    }
+    const QString oriPath = f.root.path() + "/ori.jpg";
+    writeFile(oriPath, jpegWithOrientation(ori, 6));
+    const QString svgPath = f.root.path() + "/tiny.svg";
+    writeFile(svgPath,
+              "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'>"
+              "<rect width='1' height='1' fill='#00ff00'/></svg>");
+    // A real header of a picture too big to decode: 9000 x 8000 as a
+    // one-bit PNG — cheap to write, and its header alone answers the guard.
+    QImage huge(9000, 8000, QImage::Format_Mono);
+    huge.fill(0);
+    const QString hugePath = f.root.path() + "/huge.png";
+    QVERIFY2(huge.save(hugePath, "PNG"), "the 9000 x 8000 fixture is written");
+
+    // The wide picture: square-fitted, painted 48 x 12, transparent elsewhere.
+    QImage out;
+    QVERIFY(Thumbnails::render(requestFor(widePath), &out));
+    QCOMPARE(out.size(), QSize(48, 48));
+    QCOMPARE(out.pixelColor(24, 24), QColor(Qt::red));
+    QCOMPARE(out.pixelColor(0, 24), QColor(Qt::red));
+    QCOMPARE(out.pixelColor(24, 24).alpha(), 255);
+    QCOMPARE(out.pixelColor(24, 2).alpha(), 0);
+    QCOMPARE(out.pixelColor(24, 45).alpha(), 0);
+
+    // The tall picture: painted 12 x 48.
+    QVERIFY(Thumbnails::render(requestFor(tallPath), &out));
+    QCOMPARE(out.size(), QSize(48, 48));
+    QCOMPARE(out.pixelColor(24, 24), QColor(Qt::blue));
+    QCOMPARE(out.pixelColor(2, 24).alpha(), 0);
+    QCOMPARE(out.pixelColor(45, 24).alpha(), 0);
+
+    // The camera picture comes out upright: the file's left-edge colour on
+    // top, its right-edge colour at the bottom — the 90-degrees-clockwise
+    // display rotation of EXIF orientation 6 (the AC's parenthetical names
+    // the opposite edge; the measured direction is recorded in progress.md).
+    QVERIFY(Thumbnails::render(requestFor(oriPath), &out));
+    QCOMPARE(out.size(), QSize(48, 48));
+    const QColor top = out.pixelColor(24, 2);
+    const QColor bottom = out.pixelColor(24, 45);
+    QVERIFY2(top.red() > 200 && top.green() < 60 && top.blue() < 60,
+             qPrintable(QStringLiteral("top is %1, want the file's left edge (red)").arg(top.name())));
+    QVERIFY2(bottom.red() < 60 && bottom.green() < 60 && bottom.blue() > 200,
+             qPrintable(QStringLiteral("bottom is %1, want the file's right edge (blue)").arg(bottom.name())));
+    QCOMPARE(top.alpha(), 255);
+
+    // The SVG without a size of its own is rendered at the requested size.
+    QVERIFY(Thumbnails::render(requestFor(svgPath), &out));
+    QCOMPARE(out.size(), QSize(48, 48));
+    QCOMPARE(out.pixelColor(24, 24), QColor(0, 255, 0));
+    QCOMPARE(out.pixelColor(24, 24).alpha(), 255);
+
+    // The big picture is refused, and refused before it decodes.
+    QElapsedTimer timer;
+    timer.start();
+    QImage none;
+    QCOMPARE(Thumbnails::render(requestFor(hugePath), &none), false);
+    QVERIFY(none.isNull());
+    QVERIFY2(timer.elapsed() < 1000,
+             qPrintable(QStringLiteral("the refusal took %1 ms").arg(timer.elapsed())));
+
+    // AC-009c: a file the reader opens but cannot size — the signature of a
+    // PNG, cut short of its header. Not decoded, nothing read beyond it.
+    const QString noSizePath = f.root.path() + "/nosize.png";
+    writeFile(noSizePath, pngBytes(wide).left(12));
+    {
+        QImageReader probe(noSizePath);
+        QVERIFY(probe.canRead());
+        QVERIFY2(!probe.size().isValid(), "the cut header leaves the reader without a size");
+    }
+    timer.restart();
+    QCOMPARE(Thumbnails::render(requestFor(noSizePath), &none), false);
+    QVERIFY(none.isNull());
+    QVERIFY2(timer.elapsed() < 250,
+             qPrintable(QStringLiteral("the sizeless file took %1 ms").arg(timer.elapsed())));
+
+    // AC-009d: an SVG naming a file outside itself — by absolute path, and
+    // one by a scheme — is not followed, and gives no picture.
+    writePng(f.root.path() + "/outside.png", solid(20, QColor(0, 255, 0)));
+    const QString refPath = f.root.path() + "/ref.svg";
+    writeFile(refPath, QStringLiteral(
+                           "<svg xmlns='http://www.w3.org/2000/svg' "
+                           "xmlns:xlink='http://www.w3.org/1999/xlink' viewBox='0 0 10 10'>"
+                           "<rect width='10' height='10' fill='#ff0000'/>"
+                           "<image x='2' y='2' width='6' height='6' xlink:href='%1'/>"
+                           "<image x='2' y='2' width='6' height='6' "
+                           "xlink:href='http://127.0.0.1:9/outside.png'/></svg>")
+                           .arg(f.root.path() + "/outside.png")
+                           .toUtf8());
+    QImage refused;
+    QCOMPARE(Thumbnails::render(requestFor(refPath), &refused), false);
+    QVERIFY(refused.isNull());
+}
+
+// AC-009b: a WebP and a TIFF decode like the PNG cases do. Where the
+// machine's Qt cannot read one of them, the case is skipped with the
+// reason — the test is honest on every install (R-8).
+void TestThumbnails::webpAndTiffAreDecodedLikeTheOtherFormats()
+{
+    Fixture f;
+    const QStringList suffixes = Thumbnails::readableSuffixes();
+    QStringList missing;
+    if (!suffixes.contains("webp")) {
+        missing.append("WebP");
+    }
+    if (!suffixes.contains("tiff")) {
+        missing.append("TIFF");
+    }
+    if (!missing.isEmpty()) {
+        QSKIP(qPrintable(QStringLiteral("the %1 image format plugin is not installed on this machine")
+                             .arg(missing.join(QStringLiteral(" and ")))));
+    }
+
+    QImage wide(400, 100, QImage::Format_RGB32);
+    wide.fill(Qt::red);
+    QImage tall(100, 400, QImage::Format_RGB32);
+    tall.fill(Qt::blue);
+    const QString webpPath = f.root.path() + "/wide.webp";
+    const QString tiffPath = f.root.path() + "/tall.tiff";
+    QImageWriter webp(webpPath, "webp");
+    QImageWriter tiff(tiffPath, "tiff");
+    QVERIFY2(webp.canWrite(), qPrintable(webp.errorString()));
+    QVERIFY2(tiff.canWrite(), qPrintable(tiff.errorString()));
+    QVERIFY(webp.write(wide));
+    QVERIFY(tiff.write(tall));
+
+    QImage out;
+    QVERIFY(Thumbnails::render(requestFor(webpPath), &out));
+    QCOMPARE(out.size(), QSize(48, 48));
+    QCOMPARE(out.pixelColor(24, 24), QColor(Qt::red));
+    QCOMPARE(out.pixelColor(24, 2).alpha(), 0);
+    QVERIFY(Thumbnails::render(requestFor(tiffPath), &out));
+    QCOMPARE(out.size(), QSize(48, 48));
+    QCOMPARE(out.pixelColor(24, 24), QColor(Qt::blue));
+    QCOMPARE(out.pixelColor(2, 24).alpha(), 0);
 }
 
 QTEST_MAIN(TestThumbnails)
