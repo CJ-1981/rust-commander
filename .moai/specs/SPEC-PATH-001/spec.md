@@ -2,9 +2,9 @@
 id: SPEC-PATH-001
 title: "Copy path and name, Copy name, Copy path"
 version: "0.1.0"
-status: draft
+status: implemented
 created: 2026-11-29
-updated: 2026-11-29
+updated: 2026-12-05
 author: MoAI (manager-spec, Route A main-direct)
 priority: P2
 phase: "v0.3.1 target"
@@ -22,6 +22,7 @@ depends_on: SPEC-CLIP-001
 | Date | Author | Change |
 |---|---|---|
 | 2026-11-29 | MoAI (manager-spec) | Initial draft (plan-phase) |
+| 2026-12-05 | MoAI (sync) | Implemented on `WT-path-copies`; the context menu shape decided (a submenu) |
 
 ## §A Overview
 

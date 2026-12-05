@@ -29,7 +29,7 @@ rust-commander/
 │   ├── panels/                 # file panes (model/view, tabs, navigation)
 │   ├── ops/                    # file operations and system integration (UI-free)
 │   ├── tools/                  # built-in tools and their windows
-│   └── viewer/                 # text viewer / editor
+│   └── viewer/                 # text viewer / editor and syntax highlighting
 └── tests/                      # Qt Test programs (one per CTest entry) + helpers.h
 ```
 
@@ -84,7 +84,7 @@ Test programs (`APP_TESTS`): `filemodel fileview fileops shell operationrunner p
 | `panels/FileView.cpp`, `panels/PathBar.cpp` | `app/Theme.h`; `PathBar` also `ops/Shell.h` (volumes, free space) |
 | `tools/SearchWindow.cpp`, `MultiRenameWindow.cpp`, `DuplicatesWindow.cpp`, `ChecksumWindow.cpp`, `CompareWindow.cpp` | `app/Dialogs.h`; `app/Theme.h` in Compare, MultiRename and Duplicates only; `ops/FileOps.h` (MultiRename, Duplicates) or `ops/Shell.h` (Search); `panels/FileModel.h` (Checksums, Duplicates); their own engine header, either directly or through their window header (`ChecksumWindow.h` includes `tools/Checksums.h`) |
 | `tools/PropertiesWindow.cpp` | Only `PropertiesWindow.h` and `panels/FileModel.h`; no `Dialogs`, `Theme`, `ops/` or engine header (it has no engine) |
-| `viewer/ViewerWindow.cpp` | `app/Dialogs.h`, `ops/Shell.h` |
+| `viewer/ViewerWindow.cpp` | `app/Dialogs.h`, `ops/Shell.h`, `viewer/Highlighter.h` |
 | `ops/OperationRunner.cpp` | `app/Dialogs.h` (the one place `ops` reaches into `app`) |
 | `ops/FileOps.*`, `ops/Shell.*` | Qt + standard library only |
 
@@ -105,9 +105,9 @@ Rules that hold today:
 | File | Role |
 |---|---|
 | `MainWindow.{h,cpp}` | `QMainWindow` owning the `QSplitter`, two `PaneWidget`s, `Dialogs`, `OperationRunner`, `Updater`, `CommandLine`; builds all `QAction`s (`MainWindow::Actions`), menus, key row, volumes and favourites menus, theme menu; tracks the active pane (`Tab` switches panes); `transfer()` copies/moves to the other pane; macOS Command-key shortcuts live in `MainWindow.cpp` ~192–285. |
-| `Dialogs.{h,cpp}` | Abstract `Dialogs` (askText / ask / tell / askOverwrite) and `GuiDialogs` implementation. Injected into `MainWindow`, `PaneWidget`, `OperationRunner` and every tool window so tests can answer from a script. |
+| `Dialogs.{h,cpp}` | Abstract `Dialogs` (askText / ask / tell / askOverwrite / askMerge) and `GuiDialogs` implementation. Injected into `MainWindow`, `PaneWidget`, `OperationRunner` and every tool window so tests can answer from a script. |
 | `Settings.{h,cpp}` | Static wrapper over `QSettings`; see §State Persistence. |
-| `Theme.{h,cpp}` | Colour schemes (`kSchemes`: default, default-dark, solarized-light, solarized-dark, monokai, gruvbox-dark, dracula, nord, one-dark), `Mode` (System/Light/Dark), palette construction, `refreshSystem()`. |
+| `Theme.{h,cpp}` | Colour schemes (`kSchemes`: default, default-dark, solarized-light, solarized-dark, monokai, gruvbox-dark, dracula, nord, one-dark), `Mode` (System/Light/Dark), the five syntax colors (`SyntaxColors`, `syntaxColors()`, one set per scheme darkness), palette construction, `refreshSystem()`. |
 | `Updater.{h,cpp}` | GitHub Releases self-update; see tech.md. |
 | `CommandLine.{h,cpp}` | `QLineEdit`-based command line with completer and history. |
 | `AboutDialog.{h,cpp}` | About box. |
@@ -126,7 +126,7 @@ Rules that hold today:
 ### `src/ops` — operations and system integration (UI-free)
 | File | Role |
 |---|---|
-| `FileOps.{h,cpp}` | `namespace FileOps`: `copy`, `move` (rename on same volume or copy+delete), `remove` (permanent), `trash`, `makeFolder`, `makeFile`, `rename`, `sizeOf`, `isAllowedName` (strictest cross-platform name rules), `isProtected` (home and ancestors are never deleted). Long operations block and report through the `Progress` interface (return false to stop) and ask about overwrites through `OverwritePrompt` (`Existing` enum: Cancel / Skip / Overwrite / SkipAll / OverwriteAll). Platform code: macOS `copyfile` with xattrs; Windows wide paths and case-insensitive comparison. |
+| `FileOps.{h,cpp}` | `namespace FileOps`: `copy`, `move` (rename on same volume or copy+delete), `remove` (permanent), `trash`, `makeFolder`, `makeFile`, `rename`, `sizeOf`, `isAllowedName` (strictest cross-platform name rules), `nextFreeName` (the numbered name of Keep both, `report 2.pdf`), `isProtected` (home and ancestors are never deleted). Long operations block and report through the `Progress` interface (return false to stop) and ask about overwrites through `OverwritePrompt` (`Existing` enum: Cancel / Skip / Overwrite / SkipAll / OverwriteAll / KeepBoth / Rename / Merge; `ask` returns an `Answer` of choice plus an optional typed name, `askMerge` is the folder question). Platform code: macOS `copyfile` with xattrs; Windows wide paths and case-insensitive comparison. |
 | `Clipboard.{h,cpp}` | `class FileClipboard : QObject` (one per window, shared by both panes through `PaneWidget::setFileClipboard`): holds paths as a copy or a cut (`copy`, `cut`, `clear`, `paths`, `isCut`), publishes a copy to the system clipboard as local-file URLs, takes the sources of a paste from its own paths or else from the system clipboard (`pasteSources`, `hasSomethingToPaste`), drops a copy that another program has replaced on the system clipboard (`QClipboard::dataChanged`), and ends a cut after its move (`takeCut`, `cutId`, `clearCut`). Signal `changed()`. GUI thread only; no widget dependency. |
 | `OperationRunner.{h,cpp}` | The threading wrapper around `FileOps`; see §Threading Model. |
 | `Shell.{h,cpp}` | `namespace Shell`: `open`, `openTerminal` / `terminalCommand`, `volumes`, `freeBytes`, `volumeName`. Terminal choice is per OS. |
@@ -147,6 +147,7 @@ The engines are plain data-in/data-out code and are what `tests/filesearch.cpp`,
 
 ### `src/viewer`
 - `ViewerWindow.{h,cpp}` — `QWidget` around `QPlainTextEdit`; view or edit mode; saves through `Dialogs` for confirmation. Opened by `MainWindow::showViewer(path, edit)`.
+- `Highlighter.{h,cpp}` — a rule-based `QSyntaxHighlighter` that `ViewerWindow` attaches when a text file's type is known: the file name is matched first (`CMakeLists.txt`, `Makefile`, `Dockerfile`), then the extension, both without regard to case; ordered regular expressions per language, five token kinds, colors from `Theme::syntaxColors()`.
 
 ## Threading Model
 
@@ -156,8 +157,10 @@ All widget code runs on the GUI thread. Work that can take long is moved off it 
    - Jobs go into a FIFO `QList<Job>`; **one job runs at a time**; `isBusy()` is true while a `QFutureWatcher<QString>` exists.
    - The job body is a `std::function<bool(Progress&, OverwritePrompt&, QString*)>` run with `QtConcurrent::run` on the global thread pool; the result string is the error (empty on success or user stop).
    - A nested `Bridge` class implements both `FileOps::Progress` and `FileOps::OverwritePrompt` on the worker thread. Progress is throttled (steady-clock based) and posted to the GUI thread with `QMetaObject::invokeMethod` to update a `QProgressDialog`.
-   - An overwrite question (`askOnGuiThread`) is posted to the GUI thread and the worker **blocks** on `std::mutex` + `std::condition_variable` until `m_answered` or `m_abandoned`. When the runner is destroyed the question is abandoned and answered with `Existing::Cancel` so the worker can finish.
+   - An overwrite question (`askOnGuiThread`) is posted to the GUI thread and the worker **blocks** on `std::mutex` + `std::condition_variable` until `m_answered` or `m_abandoned`. When the runner is destroyed the question is abandoned and answered with `Existing::Cancel` so the worker can finish. The answer slot holds a `FileOps::Answer`, so a typed name crosses the same hand-off; the folder question goes over it too (`askGuiThreadQuestion`).
    - Cancellation is a `std::atomic<bool>` set by `cancel()` or the Stop button; `FileOps` sees `tick()` return false and stops, leaving `error` empty. The destructor sets `m_closing`, waits for the watcher (`waitForFinished`), then emits nothing.
+   - Pause (`pause()`, `pauseAll()`, `resume()`, `resumeAll()`) is two flags under a second mutex, `m_holdMutex`: `m_held` for the running job and `m_holdAll` for the queue. At each report, before the cancel check, `Bridge::tick` calls `holdIfHeld()`, which posts one update that shows the window at once and then waits on `m_released` until the job is released, stopped or the runner is closing; `FileOps` never learns of it. `run()` starts a job held when `m_holdAll` is set; the end of the last queued job clears both. A job without reports (trash) cannot be held.
+   - The progress window is a `QProgressDialog` subclass, `PauseProgressDialog`, in `OperationRunner.cpp`: on Qt 6.10 the stock dialog has no layout, so the label, the bar, the row with the two pause buttons and the Stop button are placed by hand (`placeRow()`) after each stock layout pass.
    - Callbacks: `Done` (per job, GUI thread) and the `finished()` signal (any job).
 2. **`QtConcurrent::run` + `QFutureWatcher`** — for search, duplicate scan and removal, checksum hashing (own `QThreadPool`), folder listings and folder sizes (`FileModel`), and properties sizes. Results arrive in the watcher's `finished` signal on the GUI thread; search and duplicate scans take a stop flag (atomic / shared) so the window can cancel.
 
@@ -187,7 +190,7 @@ In-memory state not persisted: the active pane, the current tab index, per-tab h
 
 - `tests/<name>.cpp` — one Qt Test program per CTest entry (`QTEST_MAIN`), run with `QT_QPA_PLATFORM=offscreen`, `CTEST_TEST_TIMEOUT` 60.
 - `tests/helpers.h` — shared helpers, including a scripted `Dialogs` implementation.
-- Coverage by area: `app` (`mainwindow`, `dialogs`, `commandline`), `panels` (`filemodel`, `fileview`, `panewidget`, `pathbar`), `ops` (`fileops`, `shell`, `operationrunner`, `clipboard`), `tools` (`filesearch`, `multirename`, `duplicates`, `checksum`, `compare`), `viewer` (`viewer`). `Settings` and `Updater` are exercised indirectly by `tests/mainwindow.cpp` (settings round-trips, `Updater::isNewer`). No dedicated tests for `Updater`'s network/install path, `Theme`, `Icons`, `AboutDialog`, `SelectGroupDialog`, `PropertiesWindow`.
+- Coverage by area: `app` (`mainwindow`, `dialogs`, `commandline`), `panels` (`filemodel`, `fileview`, `panewidget`, `pathbar`), `ops` (`fileops`, `shell`, `operationrunner`, `clipboard`), `tools` (`filesearch`, `multirename`, `duplicates`, `checksum`, `compare`), `viewer` (`viewer`). `Settings` and `Updater` are exercised indirectly by `tests/mainwindow.cpp` (settings round-trips, `Updater::isNewer`). No dedicated tests for `Updater`'s network/install path, `Icons`, `AboutDialog`, `SelectGroupDialog`, `PropertiesWindow`; `Theme` is exercised only through its syntax colors, by `tests/viewer.cpp`.
 - `tests/panewidget.cpp` keeps `QTemporaryDir m_settings` in a trailing `private:` after all test slots (the pattern of `tests/mainwindow.cpp`); putting such a member before the declarations silently turns them into non-slot functions. The folder tree is a `QTreeView` over `FolderTreeModel` (a `QFileSystemModel` that always includes hidden folders) behind a `FolderTreeProxy` that hides rows unless they are on the path to the folder shown.
 - `tests/fileops.cpp:412` skips the Trash test unless `RC_TEST_TRASH=1`; 18 other `QSKIP` statements guard platform or environment conditions (links, folder permissions, firmlinks, Windows file locking).
 

@@ -1,11 +1,21 @@
 #include <QApplication>
+#include <QElapsedTimer>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPointer>
+#include <QSyntaxHighlighter>
 #include <QTest>
+#include <QTextBlock>
 #include <QTextCursor>
+#include <QTextDocument>
+#include <QTextLayout>
 
+#include <algorithm>
+#include <cmath>
+
+#include "app/Theme.h"
 #include "helpers.h"
+#include "viewer/Highlighter.h"
 #include "viewer/ViewerWindow.h"
 
 namespace {
@@ -32,6 +42,67 @@ struct Fixture {
     }
 };
 
+// Applies a color scheme for the scope it lives in; every test that changes
+// the theme leaves "default" and System behind, also when a check in the
+// middle fails.
+struct TempTheme {
+    TempTheme(Theme::Mode mode, const QString &scheme) { Theme::apply(mode, scheme); }
+    ~TempTheme() { Theme::apply(Theme::Mode::System, QStringLiteral("default")); }
+};
+
+// WCAG relative luminance, and the contrast of two colors on its scale.
+double luminanceOf(const QColor &color)
+{
+    const auto channel = [](double c) {
+        return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * channel(color.redF()) + 0.7152 * channel(color.greenF())
+           + 0.0722 * channel(color.blueF());
+}
+
+double contrastOf(const QColor &a, const QColor &b)
+{
+    return (std::max(luminanceOf(a), luminanceOf(b)) + 0.05)
+           / (std::min(luminanceOf(a), luminanceOf(b)) + 0.05);
+}
+
+// The nine named schemes, and the mode each is applied with in the tests.
+const struct {
+    const char *name;
+    Theme::Mode mode;
+    bool dark;
+} kSchemes[] = {
+    {"default", Theme::Mode::Light, false},         {"default-dark", Theme::Mode::Dark, true},
+    {"solarized-light", Theme::Mode::Light, false}, {"solarized-dark", Theme::Mode::Dark, true},
+    {"monokai", Theme::Mode::Dark, true},           {"gruvbox-dark", Theme::Mode::Dark, true},
+    {"dracula", Theme::Mode::Dark, true},           {"nord", Theme::Mode::Dark, true},
+    {"one-dark", Theme::Mode::Dark, true},
+};
+
+// The texts of the colored ranges of one line, with the color of each.
+QList<QPair<QString, QColor>> coloredTexts(const QTextDocument *document, int line)
+{
+    QList<QPair<QString, QColor>> result;
+    const QTextBlock block = document->findBlockByNumber(line);
+    const QString text = block.text();
+    for (const QTextLayout::FormatRange &range : block.layout()->formats()) {
+        result.append({text.mid(range.start, range.length), range.format.foreground().color()});
+    }
+    return result;
+}
+
+// The texts painted in exactly `color` on that line.
+QStringList rangesOf(const QTextDocument *document, int line, const QColor &color)
+{
+    QStringList result;
+    for (const auto &range : coloredTexts(document, line)) {
+        if (range.second == color) {
+            result.append(range.first);
+        }
+    }
+    return result;
+}
+
 }  // namespace
 
 class TestViewer : public QObject {
@@ -51,6 +122,22 @@ private slots:
     // ---- Esc ----
     void escapeClosesTheViewer();
     void escapeOnAnEditorWithChangesAsksFirst();
+
+    // ---- SPEC-VIEW-001: syntax highlighting ----
+    void lightAndDarkGiveDifferentSyntaxColors();
+    void syntaxColorsAreReadableOnEveryScheme();
+    void aKeywordInsideAStringStaysAString();
+    void anUnknownTypeHasNoColoredRanges();
+    void everyKnownTypeResolvesToItsLanguage();
+    void aBlockCommentIsColoredAcrossLines();
+    void malformedInputIsColoredWithoutHarm();
+    void aPythonTripleQuoteStringSpansLines();
+    void anHtmlCommentSpansLines();
+    void markdownHeadingsCodeAndLinksAreColored();
+    void keywordsAndCommentsAreColoredInCppInViewAndEdit();
+    void aLargeFileOpensAndIsColoredInTime();
+    void aHighlightedFileSavesTheSameBytes();
+    void aFileThatIsNotTextGetsNoHighlighter();
 };
 
 void TestViewer::escapeClosesTheViewer()
@@ -241,6 +328,482 @@ void TestViewer::reviewSavingKeepsTheBlankLinesAtTheEnd()
     QVERIFY(viewer.save());
     qInfo() << "on disk before:" << f.original.toHex() << "| after:" << f.onDisk().toHex();
     QCOMPARE(f.onDisk(), QByteArray("ba\n\n\n"));
+}
+
+// ---- SPEC-VIEW-001: syntax highlighting ----
+
+void TestViewer::lightAndDarkGiveDifferentSyntaxColors()
+{
+    Theme::SyntaxColors lightColors;
+    Theme::SyntaxColors darkColors;
+    {
+        TempTheme light(Theme::Mode::Light, QStringLiteral("default"));
+        lightColors = Theme::syntaxColors();
+    }
+    {
+        TempTheme dark(Theme::Mode::Dark, QStringLiteral("default-dark"));
+        darkColors = Theme::syntaxColors();
+    }
+    // The kinds that must not be confused across the two sets.
+    QVERIFY(lightColors.keyword != darkColors.keyword);
+    QVERIFY(lightColors.comment != darkColors.comment);
+    QVERIFY(lightColors.string != darkColors.string);
+
+    // Every known scheme takes the light or the dark set, by its own darkness.
+    for (const auto &scheme : kSchemes) {
+        TempTheme guard(scheme.mode, QLatin1String(scheme.name));
+        const Theme::SyntaxColors colors = Theme::syntaxColors();
+        const Theme::SyntaxColors &expected = scheme.dark ? darkColors : lightColors;
+        QCOMPARE(colors.keyword, expected.keyword);
+        QCOMPARE(colors.string, expected.string);
+        QCOMPARE(colors.comment, expected.comment);
+        QCOMPARE(colors.number, expected.number);
+        QCOMPARE(colors.preprocessor, expected.preprocessor);
+    }
+}
+
+void TestViewer::syntaxColorsAreReadableOnEveryScheme()
+{
+    for (const auto &scheme : kSchemes) {
+        TempTheme guard(scheme.mode, QLatin1String(scheme.name));
+        const Theme::SyntaxColors colors = Theme::syntaxColors();
+        const QColor base = QApplication::palette().base().color();
+        // Body text readable, on this scheme's background.
+        QVERIFY(contrastOf(colors.keyword, base) >= 4.5);
+        QVERIFY(contrastOf(colors.string, base) >= 4.5);
+        QVERIFY(contrastOf(colors.comment, base) >= 4.5);
+        QVERIFY(contrastOf(colors.number, base) >= 4.5);
+        QVERIFY(contrastOf(colors.preprocessor, base) >= 4.5);
+        // Five kinds, five colors.
+        QVERIFY(colors.keyword != colors.string);
+        QVERIFY(colors.string != colors.comment);
+        QVERIFY(colors.comment != colors.number);
+        QVERIFY(colors.number != colors.preprocessor);
+    }
+}
+
+void TestViewer::aKeywordInsideAStringStaysAString()
+{
+    QTextDocument doc;
+    doc.setPlainText(QStringLiteral("const char *s = \"if (x) return\";"));
+    const Highlighter::Language *cpp = Highlighter::languageFor(QStringLiteral("a.cpp"));
+    QVERIFY(cpp != nullptr);
+    Highlighter highlighter(*cpp, Theme::syntaxColors(), &doc);
+    highlighter.rehighlight();
+
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+    // One string range, and the keywords inside stay inside it.
+    const QStringList strings = rangesOf(&doc, 0, colors.string);
+    QCOMPARE(strings.size(), 1);
+    QVERIFY(strings.first().contains(QStringLiteral("if")));
+    QVERIFY(strings.first().contains(QStringLiteral("return")));
+    // The words outside the quotes are keywords, in the order they come.
+    QCOMPARE(rangesOf(&doc, 0, colors.keyword), QStringList({"const", "char"}));
+}
+
+void TestViewer::anUnknownTypeHasNoColoredRanges()
+{
+    Fixture f("int main() { return 0; } // c\n");
+    ViewerWindow viewer(f.path, ViewerWindow::Mode::Edit, f.dialogs);
+    QVERIFY(viewer.isText());
+    // Not one colored range anywhere: .txt is a type the app doesn't know.
+    for (int line = 0; line < viewer.editor()->document()->blockCount(); ++line) {
+        QVERIFY2(coloredTexts(viewer.editor()->document(), line).isEmpty(),
+                 qPrintable(QStringLiteral("line %1").arg(line)));
+    }
+    QVERIFY(viewer.editor()->document()->findChildren<QSyntaxHighlighter *>().isEmpty());
+    QCOMPARE(viewer.editor()->toPlainText(), readFile(f.path));
+    QVERIFY(!viewer.isModified());
+
+    // The resolver agrees: a .txt gets no highlighter.
+    QTextDocument doc;
+    QVERIFY(Highlighter::forFile(f.path, &doc) == nullptr);
+    QVERIFY(doc.findChildren<QSyntaxHighlighter *>().isEmpty());
+
+    // A window on a known type, on the other hand, has exactly one.
+    const QString codePath = f.root.path() + QStringLiteral("/code.cpp");
+    writeFile(codePath, "int main() { return 0; } // c\n");
+    ViewerWindow code(codePath, ViewerWindow::Mode::Edit, f.dialogs);
+    QTRY_VERIFY(!coloredTexts(code.editor()->document(), 0).isEmpty());
+    QCOMPARE(code.editor()->document()->findChildren<QSyntaxHighlighter *>().size(), 1);
+}
+
+void TestViewer::everyKnownTypeResolvesToItsLanguage()
+{
+    const struct {
+        const char *path;
+        const char *language;
+    } known[] = {
+        {"a.c", "C/C++"},         {"a.cpp", "C/C++"},
+        {"a.cc", "C/C++"},        {"a.cxx", "C/C++"},
+        {"a.h", "C/C++"},         {"a.hpp", "C/C++"},
+        {"a.hh", "C/C++"},        {"CMakeLists.txt", "CMake"},
+        {"a.cmake", "CMake"},     {"a.md", "Markdown"},
+        {"a.json", "JSON"},       {"a.ini", "INI/TOML"},
+        {"a.toml", "INI/TOML"},   {"a.cfg", "INI/TOML"},
+        {"a.conf", "INI/TOML"},   {"a.properties", "INI/TOML"},
+        {"a.sh", "shell"},        {"a.bash", "shell"},
+        {"a.zsh", "shell"},       {"Makefile", "shell"},
+        {"MAKEFILE", "shell"},    {"a.py", "Python"},
+        {"a.js", "JavaScript/TypeScript"},
+        {"a.jsx", "JavaScript/TypeScript"},
+        {"a.ts", "JavaScript/TypeScript"},
+        {"a.tsx", "JavaScript/TypeScript"},
+        {"a.mjs", "JavaScript/TypeScript"},
+        {"a.rs", "Rust"},         {"a.html", "HTML"},
+        {"a.htm", "HTML"},        {"a.css", "CSS"},
+        {"a.xml", "XML"},         {"a.yml", "YAML"},
+        {"a.yaml", "YAML"},       {"Dockerfile", "Dockerfile"},
+        // Names are matched without regard to case.
+        {"MAIN.CPP", "C/C++"},    {"CMAKELISTS.TXT", "CMake"},
+    };
+    for (const auto &entry : known) {
+        const Highlighter::Language *language = Highlighter::languageFor(QLatin1String(entry.path));
+        QVERIFY2(language != nullptr, entry.path);
+        QCOMPARE(QLatin1String(language->name), QLatin1String(entry.language));
+    }
+
+    // And nothing is known about these.
+    for (const char *path : {"a.txt", "noext", "CMakeLists.txt.bak", "README"}) {
+        QVERIFY2(Highlighter::languageFor(QLatin1String(path)) == nullptr, path);
+    }
+}
+
+void TestViewer::aBlockCommentIsColoredAcrossLines()
+{
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+
+    // A comment over three lines: opened after code, closed before code.
+    {
+        QTextDocument doc;
+        doc.setPlainText(QStringLiteral("int a; /* starts\nstill inside\nends */ int b;"));
+        Highlighter highlighter(*Highlighter::languageFor(QStringLiteral("a.cpp")), colors, &doc);
+        highlighter.rehighlight();
+        // Line 0 is code up to the comment.
+        QCOMPARE(rangesOf(&doc, 0, colors.keyword), QStringList({"int"}));
+        QCOMPARE(rangesOf(&doc, 0, colors.comment), QStringList({QStringLiteral("/* starts")}));
+        // Line 1 is nothing but comment, from column 0 to its end.
+        using Colored = QList<QPair<QString, QColor>>;
+        QCOMPARE(coloredTexts(&doc, 1),
+                 Colored({{QStringLiteral("still inside"), colors.comment}}));
+        // On line 2 the comment ends and the code after it colors again.
+        QCOMPARE(rangesOf(&doc, 2, colors.comment), QStringList({QStringLiteral("ends */")}));
+        QCOMPARE(rangesOf(&doc, 2, colors.keyword), QStringList({"int"}));
+    }
+
+    // A change on line 0 recolors the lines after it, and back again.
+    {
+        QTextDocument doc;
+        // The edit-driven rehighlight runs over the document's layout; a plain
+        // document makes one only when it is first asked for. A widget's
+        // document always has one.
+        doc.documentLayout();
+        doc.setPlainText(QStringLiteral("int a;\nint b;\n"));
+        Highlighter highlighter(*Highlighter::languageFor(QStringLiteral("a.cpp")), colors, &doc);
+        highlighter.rehighlight();
+        QCOMPARE(rangesOf(&doc, 1, colors.keyword), QStringList({"int"}));
+
+        QTextCursor cursor(&doc);
+        cursor.movePosition(QTextCursor::EndOfBlock);
+        cursor.insertText(QStringLiteral(" /*"));
+        QCoreApplication::processEvents();
+        QCOMPARE(coloredTexts(&doc, 1).size(), 1);
+        QCOMPARE(coloredTexts(&doc, 1).first().first, QStringLiteral("int b;"));
+        QCOMPARE(coloredTexts(&doc, 1).first().second, colors.comment);
+
+        doc.undo();
+        QCoreApplication::processEvents();
+        QCOMPARE(rangesOf(&doc, 1, colors.keyword), QStringList({"int"}));
+        QCOMPARE(coloredTexts(&doc, 1).size(), 1);
+    }
+}
+
+void TestViewer::malformedInputIsColoredWithoutHarm()
+{
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+    const Highlighter::Language *cpp = Highlighter::languageFor(QStringLiteral("a.cpp"));
+    QVERIFY(cpp != nullptr);
+
+    // A block comment that never closes colors the rest of the document.
+    {
+        const QString text = QStringLiteral("int a; /* never closes\nint b;\n");
+        QTextDocument doc;
+        doc.setPlainText(text);
+        Highlighter highlighter(*cpp, colors, &doc);
+        highlighter.rehighlight();
+        QCOMPARE(rangesOf(&doc, 1, colors.comment),
+                 QStringList({QStringLiteral("int b;")}));
+        // And whatever it colored, the text is the text it was given.
+        QCOMPARE(doc.toPlainText(), text);
+    }
+
+    // A quote that never closes ends at the end of its line.
+    {
+        const QString text = QStringLiteral("const char *s = \"unterminated\nint c;\n");
+        QTextDocument doc;
+        doc.setPlainText(text);
+        Highlighter highlighter(*cpp, colors, &doc);
+        highlighter.rehighlight();
+        QCOMPARE(rangesOf(&doc, 0, colors.string),
+                 QStringList({QStringLiteral("\"unterminated")}));
+        QCOMPARE(rangesOf(&doc, 1, colors.keyword), QStringList({"int"}));
+        QCOMPARE(coloredTexts(&doc, 1).size(), 1);
+        QCOMPARE(doc.toPlainText(), text);
+    }
+
+    // The empty, the very long, and the every-byte document all come back.
+    {
+        QTextDocument doc;
+        doc.setPlainText(QString());
+        Highlighter highlighter(*cpp, colors, &doc);
+        highlighter.rehighlight();
+        QCOMPARE(doc.toPlainText(), QString());
+
+        QTextDocument longLine;
+        longLine.setPlainText(QStringLiteral("x").repeated(100000));
+        Highlighter longHighlighter(*cpp, colors, &longLine);
+        longHighlighter.rehighlight();
+        QCOMPARE(longLine.toPlainText().size(), 100000);
+
+        QByteArray bytes;
+        for (int value = 0; value < 256; ++value) {
+            bytes.append(char(value));
+        }
+        QTextDocument everyByte;
+        everyByte.setPlainText(QString::fromLatin1(bytes));
+        // The document folds \r\n into \n; what must not change is the text
+        // the highlighter was given.
+        const QString shown = everyByte.toPlainText();
+        Highlighter everyByteHighlighter(*cpp, colors, &everyByte);
+        everyByteHighlighter.rehighlight();
+        QCOMPARE(everyByte.toPlainText(), shown);
+    }
+
+    // A shell line that ends in a lone backslash, and one with an odd number
+    // of quotes: nothing in shell reaches over the line, so the lines after
+    // them are colored by their own text.
+    {
+        const QString text = QStringLiteral("echo one \\\necho two\necho \"odd\necho three\n");
+        QTextDocument doc;
+        doc.setPlainText(text);
+        Highlighter highlighter(*Highlighter::languageFor(QStringLiteral("a.sh")), colors, &doc);
+        highlighter.rehighlight();
+        QCOMPARE(rangesOf(&doc, 1, colors.keyword), QStringList({"echo"}));
+        QCOMPARE(coloredTexts(&doc, 1).size(), 1);
+        // The odd quote colors to the end of its own line, and no further.
+        QCOMPARE(rangesOf(&doc, 2, colors.string), QStringList({QStringLiteral("\"odd")}));
+        QVERIFY(rangesOf(&doc, 3, colors.string).isEmpty());
+        QCOMPARE(rangesOf(&doc, 3, colors.keyword), QStringList({"echo"}));
+        QCOMPARE(doc.toPlainText(), text);
+    }
+}
+
+void TestViewer::aPythonTripleQuoteStringSpansLines()
+{
+    QTextDocument doc;
+    doc.setPlainText(QStringLiteral("s = \"\"\"line one\nline two # x\"\"\" + 1"));
+    Highlighter highlighter(*Highlighter::languageFor(QStringLiteral("a.py")),
+                            Theme::syntaxColors(), &doc);
+    highlighter.rehighlight();
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+    // The string runs from the triple quotes over the line end, the # with it.
+    QCOMPARE(rangesOf(&doc, 0, colors.string), QStringList({QStringLiteral("\"\"\"line one")}));
+    QCOMPARE(rangesOf(&doc, 1, colors.string), QStringList({QStringLiteral("line two # x\"\"\"")}));
+    QVERIFY(rangesOf(&doc, 1, colors.comment).isEmpty());
+    // After the closing quotes the line is code again.
+    QCOMPARE(rangesOf(&doc, 1, colors.number), QStringList({QStringLiteral("1")}));
+}
+
+void TestViewer::anHtmlCommentSpansLines()
+{
+    QTextDocument doc;
+    doc.setPlainText(QStringLiteral("<p>a</p> <!-- starts\nends --> <b>x</b>"));
+    Highlighter highlighter(*Highlighter::languageFor(QStringLiteral("a.html")),
+                            Theme::syntaxColors(), &doc);
+    highlighter.rehighlight();
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+    QCOMPARE(rangesOf(&doc, 0, colors.comment), QStringList({QStringLiteral("<!-- starts")}));
+    QCOMPARE(rangesOf(&doc, 1, colors.comment), QStringList({QStringLiteral("ends -->")}));
+    // The tag names are keywords, the text between them is plain.
+    QCOMPARE(rangesOf(&doc, 0, colors.keyword), QStringList({"p", "p"}));
+    QCOMPARE(rangesOf(&doc, 1, colors.keyword), QStringList({"b", "b"}));
+}
+
+void TestViewer::markdownHeadingsCodeAndLinksAreColored()
+{
+    QTextDocument doc;
+    doc.setPlainText(QStringLiteral("# Title\n\nSome *em* and `code` and [link](http://x).\n\n"
+                                    "```cpp\nint y;\n```\n"));
+    Highlighter highlighter(*Highlighter::languageFor(QStringLiteral("a.md")),
+                            Theme::syntaxColors(), &doc);
+    highlighter.rehighlight();
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+    QCOMPARE(rangesOf(&doc, 0, colors.keyword), QStringList({QStringLiteral("# Title")}));
+    // The fenced lines are colored, the code inside the fence is not.
+    QCOMPARE(rangesOf(&doc, 4, colors.comment), QStringList({QStringLiteral("```cpp")}));
+    QCOMPARE(rangesOf(&doc, 6, colors.comment), QStringList({QStringLiteral("```")}));
+    QVERIFY(coloredTexts(&doc, 5).isEmpty());
+    // On the text line: the link as a whole, the code span, the markers only.
+    QCOMPARE(rangesOf(&doc, 2, colors.string), QStringList({QStringLiteral("[link](http://x)")}));
+    QVERIFY(rangesOf(&doc, 2, colors.comment).contains(QStringLiteral("`code`")));
+    QCOMPARE(rangesOf(&doc, 2, colors.keyword), QStringList({"*", "*"}));
+}
+
+void TestViewer::keywordsAndCommentsAreColoredInCppInViewAndEdit()
+{
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/code.cpp");
+    writeFile(path, "int main() {\n    // say it\n    return 0;\n}\n");
+
+    // The viewer (F3).
+    {
+        ViewerWindow viewer(path, ViewerWindow::Mode::View, f.dialogs);
+        QVERIFY(viewer.isText());
+        QVERIFY(viewer.editor()->isReadOnly());
+        // The coloring arrives with the first pass over the document.
+        QTRY_VERIFY(!coloredTexts(viewer.editor()->document(), 0).isEmpty());
+        // Line 0: the keyword, and nothing over main or the parentheses.
+        QCOMPARE(rangesOf(viewer.editor()->document(), 0, colors.keyword),
+                 QStringList({"int"}));
+        QCOMPARE(coloredTexts(viewer.editor()->document(), 0).size(), 1);
+        // Line 1 is one comment range.
+        QCOMPARE(rangesOf(viewer.editor()->document(), 1, colors.comment),
+                 QStringList({QStringLiteral("// say it")}));
+        // Line 2: return and the 0 after it.
+        QCOMPARE(rangesOf(viewer.editor()->document(), 2, colors.keyword),
+                 QStringList({"return"}));
+        QCOMPARE(rangesOf(viewer.editor()->document(), 2, colors.number),
+                 QStringList({"0"}));
+        QVERIFY(!viewer.isModified());
+    }
+
+    // The editor (F4), in a fresh window.
+    {
+        ViewerWindow editor(path, ViewerWindow::Mode::Edit, f.dialogs);
+        QVERIFY(editor.isText());
+        QVERIFY(!editor.editor()->isReadOnly());
+        QTRY_VERIFY(!coloredTexts(editor.editor()->document(), 0).isEmpty());
+        QCOMPARE(rangesOf(editor.editor()->document(), 0, colors.keyword),
+                 QStringList({"int"}));
+        QCOMPARE(rangesOf(editor.editor()->document(), 1, colors.comment),
+                 QStringList({QStringLiteral("// say it")}));
+        QCOMPARE(rangesOf(editor.editor()->document(), 2, colors.keyword),
+                 QStringList({"return"}));
+        QVERIFY(!editor.isModified());
+    }
+}
+
+void TestViewer::aLargeFileOpensAndIsColoredInTime()
+{
+    // 10,000 lines of the same shape.
+    QString text;
+    text.reserve(10000 * 32);
+    for (int line = 0; line < 10000; ++line) {
+        text += QStringLiteral("int i%1 = %1; // line %1\n").arg(line);
+    }
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/big.cpp");
+    writeFile(path, text.toUtf8());
+
+    QElapsedTimer timer;
+    timer.start();
+    ViewerWindow viewer(path, ViewerWindow::Mode::View, f.dialogs);
+    QVERIFY(viewer.isText());
+
+    // The 5 s is a liveness bound: Qt colors the whole document in one pass.
+    QTRY_VERIFY_WITH_TIMEOUT(!coloredTexts(viewer.editor()->document(), 0).isEmpty(), 5000);
+    qInfo() << "big.cpp open and line 0 colored in" << timer.elapsed() << "ms";
+
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+    QCOMPARE(rangesOf(viewer.editor()->document(), 0, colors.keyword),
+             QStringList({"int"}));
+    QVERIFY(!rangesOf(viewer.editor()->document(), 0, colors.comment).isEmpty());
+    QCOMPARE(rangesOf(viewer.editor()->document(), 9999, colors.keyword),
+             QStringList({"int"}));
+    QVERIFY(!rangesOf(viewer.editor()->document(), 9999, colors.comment).isEmpty());
+}
+
+void TestViewer::aHighlightedFileSavesTheSameBytes()
+{
+    const QByteArray content = "int a;\nint b;\n";
+    Fixture f;
+    const QString cppPath = f.root.path() + QStringLiteral("/code.cpp");
+    const QString txtPath = f.root.path() + QStringLiteral("/code.txt");
+    writeFile(cppPath, content);
+    writeFile(txtPath, content);
+
+    // The same edit on both, at the same cursor position.
+    {
+        ViewerWindow viewer(cppPath, ViewerWindow::Mode::Edit, f.dialogs);
+        QTRY_VERIFY(!coloredTexts(viewer.editor()->document(), 0).isEmpty());
+        QTextCursor cursor(viewer.editor()->document());
+        cursor.setPosition(5);
+        viewer.editor()->setTextCursor(cursor);
+        viewer.editor()->insertPlainText(QStringLiteral("x"));
+        QVERIFY(viewer.save());
+        QFile saved(cppPath);
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QCOMPARE(saved.readAll(), QByteArray("int ax;\nint b;\n"));
+    }
+    {
+        ViewerWindow viewer(txtPath, ViewerWindow::Mode::Edit, f.dialogs);
+        QVERIFY(coloredTexts(viewer.editor()->document(), 0).isEmpty());
+        QTextCursor cursor(viewer.editor()->document());
+        cursor.setPosition(5);
+        viewer.editor()->setTextCursor(cursor);
+        viewer.editor()->insertPlainText(QStringLiteral("x"));
+        QVERIFY(viewer.save());
+        QFile saved(txtPath);
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QCOMPARE(saved.readAll(), QByteArray("int ax;\nint b;\n"));
+    }
+
+    // A Latin-1 file with \r\n: the letters survive, the endings too.
+    {
+        const QByteArray latin = "caf\xE9\r\nx\r\n";
+        const QString latinCpp = f.root.path() + QStringLiteral("/latin.cpp");
+        const QString latinTxt = f.root.path() + QStringLiteral("/latin.txt");
+        writeFile(latinCpp, latin);
+        writeFile(latinTxt, latin);
+        ViewerWindow viewer(latinCpp, ViewerWindow::Mode::Edit, f.dialogs);
+        ViewerWindow plain(latinTxt, ViewerWindow::Mode::Edit, f.dialogs);
+        viewer.editor()->moveCursor(QTextCursor::End);
+        viewer.editor()->insertPlainText(QStringLiteral("x"));
+        plain.editor()->moveCursor(QTextCursor::End);
+        plain.editor()->insertPlainText(QStringLiteral("x"));
+        QVERIFY(viewer.save());
+        QVERIFY(plain.save());
+
+        QFile one(latinCpp);
+        QVERIFY(one.open(QIODevice::ReadOnly));
+        const QByteArray savedCpp = one.readAll();
+        QFile two(latinTxt);
+        QVERIFY(two.open(QIODevice::ReadOnly));
+        const QByteArray savedTxt = two.readAll();
+        QCOMPARE(savedCpp, savedTxt);
+        QCOMPARE(savedCpp, QByteArray("caf\xE9\r\nx\r\nx"));
+        QVERIFY(savedCpp.contains('\xE9'));
+        QVERIFY(!savedCpp.contains('\xEF'));
+    }
+}
+
+void TestViewer::aFileThatIsNotTextGetsNoHighlighter()
+{
+    // A known type by name, but not text: it keeps the placeholder and is
+    // left alone.
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/photo.cpp");
+    const QByteArray bytes("text first\x00 then not", 20);
+    writeFile(path, bytes);
+
+    ViewerWindow viewer(path, ViewerWindow::Mode::View, f.dialogs);
+    QVERIFY(!viewer.isText());
+    QVERIFY(viewer.editor()->document()->findChildren<QSyntaxHighlighter *>().isEmpty());
+    QVERIFY(viewer.editor()->toPlainText().contains(QStringLiteral("Not a text file")));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), bytes);
 }
 
 QTEST_MAIN(TestViewer)

@@ -56,6 +56,28 @@ Colors colorsFor(bool dark)
     };
 }
 
+// The two sets the five syntax colors come in. Each one is checked to be
+// readable on the base of every scheme it serves (contrast 4.5:1 or more).
+Theme::SyntaxColors syntaxFor(bool dark)
+{
+    if (dark) {
+        return {
+            QColor(0xc678dd),  // keyword
+            QColor(0x98c379),  // string
+            QColor(0x9aa1ab),  // comment
+            QColor(0xd19a66),  // number
+            QColor(0x56b6c2),  // preprocessor
+        };
+    }
+    return {
+        QColor(0xa626a4),
+        QColor(0x2f7d32),
+        QColor(0x59626e),
+        QColor(0x986801),
+        QColor(0x0b7285),
+    };
+}
+
 QPalette makePalette(const Colors &c)
 {
     QPalette p;
@@ -363,6 +385,14 @@ QColor muted()
 QColor hover()
 {
     return g_colors.hover;
+}
+
+// @MX:NOTE: [SPEC-VIEW-001] chosen by the scheme's darkness only; a window that
+// is open keeps the set it was opened with (a theme change recolors nothing).
+// Readable on every scheme's base is checked by the tests, not promised here.
+SyntaxColors syntaxColors()
+{
+    return syntaxFor(g_dark);
 }
 
 }  // namespace Theme

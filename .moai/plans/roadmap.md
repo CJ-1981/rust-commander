@@ -29,10 +29,11 @@ work sits in the main checkout.
 
 | SPEC | Phase | Started | Branch | Session note |
 |---|---|---|---|---|
-| SPEC-VIEW-001 | run | 2026-12-05 | WT-view-highlight | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-view-001` |
-| SPEC-OPS-001 | run | 2026-12-05 | WT-ops-pause | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-ops-001` |
-| CLASH-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet |
-| SPEC-WORK-001 | run | 2026-12-05 | WT-work-spaces | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-work-001`, cut from `main` (not from PATH-001's branch, by the owner's choice) |
+| SPEC-OPS-002 | run | 2026-12-05 | WT-ops-window | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-ops-002`, cut from `main` after SPEC-OPS-001 was merged |
+| SPEC-THUMB-001 | run | 2026-12-05 | WT-thumb-images | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-thumb-001`, cut from `main` by the owner's request while SPEC-VIEW-001 (also on the F3/F4 path) is still being run |
+| UNDO-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. Its dependencies `SPEC-OPS-001` and `SPEC-CLASH-001` are still being run in their worktrees, so the plan reads their branches |
+| TABS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout. Planned as `SPEC-TABS-001` (Tier M by the owner's choice; 18 files, over the L line by count), plan audit PASS at 1.0 on iteration 3. The row stays until the run is ordered |
+| COLS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. The first roadmap item without a SPEC or a row when the session started (after TABS-001, which already had a row) |
 
 ## State when this was written
 
@@ -70,8 +71,8 @@ comments, iCloud sync of connections, the license).
 | Getting around | Back, forward, up with the same selection; typed path with completion; auto-refresh | — | Single-click open, move to the nearest existing folder when one disappears, cloud badges, Download Now and Free Up Space |
 | Views and sorting | Four columns, sort by column, live filter, folder sizes, nine colour schemes, text size | Tile view with thumbnails, tile zoom | Date created, kind, extension, tags and other columns; choose and reorder columns; in-list tree; column view; pin to top; flat view; find big files; natural sort and folders-first as settings; empty-folder message; fonts; custom theme |
 | Previews | Text viewer | Image viewer with fit and zoom, more image formats | Quick Look, a preview in the other pane, a preview pane, hover preview, folder preview, hex viewer, slideshow |
-| Working with files | Copy, cut, paste, F5 and F6, new folder and file, trash, delete for good, checksums, duplicates, multi-rename, compare, keyboard marking | Copy path and name | Undo, Duplicate, Keep both and Rename on a clash, Move To and Copy To with recent folders, new folder with selection, paste text as a file, hide or unhide, permissions, Put Back, folder tree as text, Open With several files |
-| Copying | Progress window with Stop, jobs queued one at a time | — | Pause and resume, speed graph and time left, a visible queue, close the window and keep copying, instant same-disk copies |
+| Working with files | Copy, cut, paste, F5 and F6, new folder and file, trash, delete for good, checksums, duplicates, multi-rename, compare, keyboard marking, Keep both and Rename on a clash, Merge or Replace when a folder meets a folder of the same name | Copy path and name | Undo, Duplicate, Move To and Copy To with recent folders, new folder with selection, paste text as a file, hide or unhide, permissions, Put Back, folder tree as text, Open With several files |
+| Copying | Progress window with Stop, Pause, Pause all and Resume, jobs queued one at a time | Speed and time left, a visible queue, close the window and keep copying (OPS-002) | Speed graph, instant same-disk copies |
 | Clipboard history | — | — | All of it |
 | Organize Automatically | — | — | All of it |
 | Batch Rename | Masks, counters, dates, find and replace with regex, case, preview | — | Swap names, all-or-nothing on error, undo, saved settings |
@@ -83,7 +84,7 @@ comments, iCloud sync of connections, the license).
 | Workspaces and sidebar places | Favorites in a Go menu and a hotlist | — | Workspaces, favorites with shortcuts, drives with eject, tags |
 | Search and Recents | Find Files with wildcards and regex | — | Whole-machine search, Recents |
 | Get Info | Properties window | — | Media details, app version, disk usage, copy as text |
-| Markdown and text editor | Editor with encoding-preserving save | Syntax colours for 14 language groups | Line numbers, find and replace, Markdown styled view, CSV as a table, reload on external change, spell check, export PDF |
+| Markdown and text editor | Editor with encoding-preserving save; syntax colours for 14 language groups (`SPEC-VIEW-001`) | — | Line numbers, find and replace, Markdown styled view, CSV as a table, reload on external change, spell check, export PDF |
 | Notes | — | — | All of it |
 | Command line and terminal | Command line with completion and history, `cd` follows the panel, external terminal | — | Embedded terminal, choice of terminal app |
 | Made to fit you | Themes, text size | — | Command palette, shortcut editor, settings search, tool bar and context menu customization |
@@ -121,7 +122,8 @@ to be decided or checked first.
 
 #### OPS-001 — Pause and resume for file operations (S)
 
-Planned on 2026-12-05 as `SPEC-OPS-001` (Tier S). Not run yet.
+Planned, run and merged on 2026-12-05 as `SPEC-OPS-001` (Tier S),
+`main` at `9f479c0`.
 
 - **Closes:** Pause and Resume for the running job, and Pause all, which
   also starts the waiting jobs held.
@@ -137,6 +139,10 @@ Planned on 2026-12-05 as `SPEC-OPS-001` (Tier S). Not run yet.
   job cannot be paused and shows no window today.
 
 #### OPS-002 — Operations window: the queue, speed and time left (M)
+
+Planned on 2026-12-05 as `SPEC-OPS-002` (Tier M). Audit passed on
+iteration 2 (0.94). Not run: it waits for `SPEC-OPS-001` to reach
+`main`.
 
 - **Closes:** speed and time left, a visible list of the waiting jobs,
   cancelling one waiting job without stopping the running one, a progress
@@ -154,6 +160,10 @@ Planned on 2026-12-05 as `SPEC-OPS-001` (Tier S). Not run yet.
   Whether trash should report progress.
 
 #### CLASH-001 — Keep both, Rename, and a Merge choice on a clash (S–M)
+
+Planned, run and merged on 2026-12-05 as `SPEC-CLASH-001` (Tier M),
+`main` at `afbe4ec`; a follow-up the same day (`66617ad`) hides Replace
+all and Skip all when a single plain file is copied.
 
 - **Closes:** Keep both (a number added to the new name), Rename, and an
   explicit Merge or Replace when a folder meets a folder of the same name.
@@ -194,6 +204,17 @@ Planned on 2026-12-05 as `SPEC-OPS-001` (Tier S). Not run yet.
   state).
 - **Depends on:** stage A (`SPEC-UI-001` and `SPEC-THUMB-001` both change
   `PaneWidget`).
+
+Planned on 2026-12-05 as `SPEC-TABS-001` (Tier M, the owner's choice at
+the plan review: eighteen files is over the Tier L line by count, about
+450 lines is under it). Plan audit passed on iteration 3 (1.0). **Not
+run: it waits for three SPECs to reach `main`** — `SPEC-WORK-001`
+(committed on `WT-work-spaces`, not merged), `SPEC-SESS-001` (a draft
+there, which sets how tab names are stored) and `SPEC-THUMB-001`
+(running; it rewrites the drop code in `FileView`). The plan adds what
+the brief did not spell out: a context menu on the tab, and a drag of a
+tab into the other pane that is probed first because it rests on Qt
+behaviour nobody has tried (`SPEC-TABS-001/plan.md` §J-1).
 
 #### COLS-001 — Column chooser (M)
 
@@ -390,3 +411,10 @@ When a SPEC is planned, add its real ID and folder name here if they differ
 from the proposal, so later sessions do not plan the same work twice. When
 it is committed, move its line from the roadmap to the gap table's "Have"
 column.
+
+- `WORK-001` is planned and run as `SPEC-WORK-001` (workspaces; commits
+  `29e0572`, `127ae9a` on `WT-work-spaces`, not merged). Its plan left
+  "tab names do not survive a restart" out, as a candidate for TABS-001.
+  The owner asked for it after trying the workspaces; it is planned and
+  run as `SPEC-SESS-001`, a follow-up on the same branch (`17b8d31`).
+  TABS-001 does not need to take it on again.

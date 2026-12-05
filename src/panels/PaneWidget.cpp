@@ -13,6 +13,7 @@
 #include "ops/Shell.h"
 
 #include <QAction>
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QCursor>
 #include <QDir>
@@ -20,6 +21,7 @@
 #include <QFileInfo>
 #include <QFileSystemModel>
 #include <QFileSystemWatcher>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QItemSelectionModel>
@@ -1316,6 +1318,48 @@ void PaneWidget::cutSelected()
     }
     if (!paths.isEmpty() && m_clipboard) {
         m_clipboard->cut(paths);
+    }
+}
+
+// The text copies: the paths, or the names, of what Copy and Cut would take.
+// They write the system clipboard and hand nothing to the file clipboard.
+void PaneWidget::copyPaths()
+{
+    QStringList paths = selectedPaths();
+    if (paths.isEmpty() && hasCursor()) {
+        paths = {cursorPath()};
+    }
+    putTextOnClipboard(paths.join(QLatin1Char('\n')));
+}
+
+void PaneWidget::copyNames()
+{
+    QStringList paths = selectedPaths();
+    if (paths.isEmpty() && hasCursor()) {
+        paths = {cursorPath()};
+    }
+    QStringList names;
+    for (const QString &path : paths) {
+        names.append(QDir(path).dirName());
+    }
+    putTextOnClipboard(names.join(QLatin1Char('\n')));
+}
+
+void PaneWidget::copyDirectoryPath()
+{
+    putTextOnClipboard(directory());
+}
+
+// @MX:NOTE: [SPEC-PATH-001] a write by another ends a copy of files on the file clipboard
+// (REQ-CLIP-013), a cut stays; nothing here touches the file clipboard on purpose, it hears
+// of the write through QClipboard::dataChanged by itself.
+void PaneWidget::putTextOnClipboard(const QString &text)
+{
+    if (text.isEmpty()) {
+        return;
+    }
+    if (QClipboard *clipboard = QGuiApplication::clipboard()) {
+        clipboard->setText(text);
     }
 }
 
