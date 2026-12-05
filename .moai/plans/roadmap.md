@@ -33,7 +33,7 @@ work sits in the main checkout.
 | SPEC-THUMB-001 | run | 2026-12-05 | WT-thumb-images | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-thumb-001`, cut from `main` by the owner's request while SPEC-VIEW-001 (also on the F3/F4 path) is still being run |
 | UNDO-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. Its dependencies `SPEC-OPS-001` and `SPEC-CLASH-001` are still being run in their worktrees, so the plan reads their branches |
 | TABS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout. Planned as `SPEC-TABS-001` (Tier M by the owner's choice; 18 files, over the L line by count), plan audit PASS at 1.0 on iteration 3. The row stays until the run is ordered |
-| COLS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. The first roadmap item without a SPEC or a row when the session started (after TABS-001, which already had a row) |
+| COLS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout. Planned as `SPEC-COLS-001` (Tier S, the owner's choice against the M estimate), plan audit PASS at 1.0 in one round. Not run: it depends on `SPEC-THUMB-001` being merged first. The row stays until the run is ordered. The brief's premise that the list is built on `QFileSystemModel` is wrong: the list is the custom `FileModel`, and the existing Type column is the kind column |
 
 ## State when this was written
 
