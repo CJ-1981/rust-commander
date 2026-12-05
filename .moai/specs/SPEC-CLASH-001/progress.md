@@ -348,7 +348,7 @@ merge_commit_sha: afbe4ec
 sync_docs_commit_sha: 9b7dbbc
 status: completed
 docs_updated: README.md, .moai/project/product.md, .moai/project/structure.md
-independent_sync_audit: not run (the owner asked for resolve, sync and merge; the orchestrator verified instead)
+independent_sync_audit: PASS, 98/100 (Functionality 100, Security 100, Craft 90, Consistency 100), on the code as merged at afbe4ec; report .moai/reports/quality/SPEC-CLASH-001-sync-review-1.md
 ```
 
 - **Merge with `main`:** `main` had moved on and held the merged
@@ -366,6 +366,35 @@ independent_sync_audit: not run (the owner asked for resolve, sync and merge; th
   of them SPEC-OPS-001's; its trash test skips outside the suite run);
   `test_panewidget` `Totals: 44 passed, 0 failed, 0 skipped`; suite
   `100% tests passed, 0 tests failed out of 17`.
+
+## §E.5 Follow-up after the owner tried the app
+
+The owner copied one file and saw *Replace all* and *Skip all* on a
+question that can be asked once. Asked, they chose to hide the two
+buttons for a single plain file. Done outside the SPEC's scope, as its
+own branch `WT-clash-single-file` off `main`, tests first.
+
+- **Change:** the engine tells the question whether the job can ask
+  again (`OverwritePrompt::ask(target, canAskAgain)`, false when the job
+  is one plain file: not several items and no folder among them); the
+  question crosses the same hand-off with that flag, and
+  `GuiDialogs::askOverwrite` leaves the two buttons out when it is
+  false. Both new methods have defaults, so the scripted prompt classes
+  of the tests and the checksum window's call site are unchanged.
+- **RED:** a compile error, the first RED of a new interface:
+  `tests/dialogs.cpp: too many arguments to function call` and
+  `tests/fileops.cpp: only virtual member functions can be marked
+  'override'`.
+- **GREEN:** `test_fileops` `Totals: 46 passed, 0 failed, 1 skipped`
+  (three new: `aSingleFileIsAskedWithoutAll`,
+  `severalFilesAreAskedWithAll`, `aSingleFolderIsAskedWithAll`);
+  `test_dialogs` `Totals: 10 passed, 0 failed, 0 skipped`
+  (`aSingleFileIsNotOfferedAll`).
+- **Commits:** `0ba85eb` on the branch; merged into `main` at
+  `66617ad`. Verified on `main` after the merge: build exit 0, suite
+  `100% tests passed, 0 tests failed out of 17`.
+- **Not audited independently:** the audit of §E.4 ran on the code as
+  merged at `afbe4ec`, before this change.
 
 ## Plan audit
 

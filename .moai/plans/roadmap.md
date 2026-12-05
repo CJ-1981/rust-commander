@@ -162,7 +162,8 @@ iteration 2 (0.94). Not run: it waits for `SPEC-OPS-001` to reach
 #### CLASH-001 — Keep both, Rename, and a Merge choice on a clash (S–M)
 
 Planned, run and merged on 2026-12-05 as `SPEC-CLASH-001` (Tier M),
-`main` at `afbe4ec`.
+`main` at `afbe4ec`; a follow-up the same day (`66617ad`) hides Replace
+all and Skip all when a single plain file is copied.
 
 - **Closes:** Keep both (a number added to the new name), Rename, and an
   explicit Merge or Replace when a folder meets a folder of the same name.
