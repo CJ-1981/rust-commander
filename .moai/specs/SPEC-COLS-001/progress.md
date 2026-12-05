@@ -308,7 +308,35 @@ review_fixes: "F1 Name-forced-first in both normalisers (RED x2 legs -> GREEN, s
 
 ## §E.4 Sync-phase Audit-Ready Signal
 
-_<pending sync-phase>_
+```yaml
+sync_complete_at: 2026-12-05
+sync_commit_sha: pending (the sync commit is the orchestrator's; this phase changed documents only)
+sync_status: complete
+documents_changed:
+  - "README.md (worktree): the columns sentence names all six columns, the header menu and the per-pane memory; the tests paragraph says eighteen programs and names the operations window"
+  - ".moai/project/product.md (worktree): the file-list options line carries the per-pane column choice and the hiding of extensions"
+  - ".moai/project/structure.md (worktree): the FileModel and FileView rows mention created / extension, fileExtension() and the column ids, the view's column choice and the FileDelegate trim; panes/<n>/columns and panes/<n>/hideExtensions added to the State Persistence table"
+facts_checked_against_code:
+  - "header titles Name / Size / Type / Modified / Created / Extension (FileModel.cpp headerData)"
+  - "Extension cell: the part after the last dot in the name's own spelling, empty for folders and for names like .gitignore (fileExtension + data, FileModel.cpp)"
+  - "menu wording Move left / Move right / Hide extensions; a tick per column, none for Name, which stays first (buildHeaderMenu, FileView.cpp)"
+  - "hide-extensions cuts only the painted text in FileDelegate (FileView.cpp); quick search, Select group, the filter, sort, rename and copy keep the full name"
+  - "keys panes/<n>/columns and panes/<n>/hideExtensions, written at once on columnsChanged and read back at startup (Settings.cpp, MainWindow.cpp); column widths not saved"
+  - "narrow pane: room is given in Size, Modified, Type, Created, Extension order, so the new columns give way first (updateColumns, FileView.cpp)"
+  - "a header click sorts by that column, folders first (FileView.cpp setFileModel, FileProxyModel.cpp lessThan)"
+test_totals:
+  measured_by: "the orchestrator, in the worktree, after the merge of main (0939116); the later merge b4532ce brought documents only"
+  test_fileview: "24 passed"
+  test_mainwindow: "55 passed"
+  test_filemodel: "13 passed"
+  test_panewidget: "48 passed"
+  suite: "18 of 18 programs"
+```
+
+Correction note: the §E.2/§E.3 figures above (54 for `test_mainwindow`, a
+17-program suite) were measured before SPEC-OPS-002 merged into the
+branch; they stand as written, and the counts in this section are the
+current ones.
 
 ## Run-phase Plan Audit Gate (2026-12-05)
 

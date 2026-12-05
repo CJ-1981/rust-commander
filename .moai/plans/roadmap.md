@@ -29,9 +29,10 @@ work sits in the main checkout.
 
 | SPEC | Phase | Started | Branch | Session note |
 |---|---|---|---|---|
-| SPEC-HEX-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `HEX-001` |
-| SPEC-BARS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `BARS-001` |
-| SPEC-SETTINGS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `SETTINGS-001` |
+| SPEC-THUMB-001 | run | 2026-12-05 | WT-thumb-images | ZCode session, solo; a follow-up fix on the run's branch, in the worktree `rust-commander-spec-thumb-001`: the owner found by hand that `Ctrl+1` does nothing in the main window and the Show menu has no item for the tile view |
+| SPEC-HEX-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `HEX-001`. Plan committed (`5a80b96`), self-reviewed only. Depends on THUMB-001; runs in any order beside EDIT-001. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
+| SPEC-BARS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `BARS-001`. Plan committed (`05a3cca`), self-reviewed only. Depends on THUMB-001 and TABS-001. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
+| SPEC-SETTINGS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `SETTINGS-001`. Plan committed (`461e2ba`), self-reviewed only. Depends on PALETTE-001, and so on THUMB-001. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
 | SPEC-SORT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `SORT-001`. Plan committed (`6e03442`), self-reviewed only. Tier M, not the S of its brief; depends on THUMB-001 and COLS-001. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
 | SPEC-PANELS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PANELS-001`. Plan committed (`fdff40e`), self-reviewed only. Depends on THUMB-001, TABS-001 and COLS-001, and runs last of the four. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
 | SPEC-EDIT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `EDIT-001`. Plan committed (`12c50f7`), self-reviewed only. No dependency on a running SPEC. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
@@ -242,6 +243,14 @@ tab into the other pane that is probed first because it rests on Qt
 behaviour nobody has tried (`SPEC-TABS-001/plan.md` §J-1).
 
 #### COLS-001 — Column chooser (M)
+
+Run on 2026-12-05 as `SPEC-COLS-001` (Tier S, the owner's choice
+against the M estimate), plan audit PASS at 1.0, run review PASS at 89.
+The run is complete and the documentation is synced on the branch
+`WT-cols-columns`; the merge into `main` is not done yet. The "Check
+first" below was answered: the list is the custom `FileModel`, not
+`QFileSystemModel`, and the existing Type column is the kind column,
+so the SPEC adds Created and Extension only.
 
 - **Closes:** columns for date created, kind and extension (with names
   shown without their extension, as Total Commander does); choosing and
