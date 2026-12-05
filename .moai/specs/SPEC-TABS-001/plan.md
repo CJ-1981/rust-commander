@@ -356,7 +356,7 @@ M5 2, M6 3. Every new test is written first and seen to fail
 
 | M | Does | Ends with |
 |---|---|---|
-| M0 | The probe (§J-1): a throwaway check, on the run's branch, deleted before the first commit. Re-reads every line number on the new `main`; fixes the keys of §E | A yes/no for REQ-007, written into `progress.md` |
+| M0 | The probe (§J-1): a throwaway check, on the run's branch, deleted before the first commit. Re-reads every line number on the new `main`; fixes the keys of §E; checks the lock button on a tab's left side (`QTabBar::LeftSide`) beside the pane's own "×" and the new pin | A yes/no for REQ-007, written into `progress.md` |
 | M1 | Flags on `Tab`, `insertTab`, `setTabLocked` / `setTabKept`, the lock branch in `showFolder`, `closeTab`'s refusal, the two icons | 3 tests green |
 | M2 | `TabBar` with the context menu, `closeOtherTabs`, the closed list, `reopenClosedTab`, the File-menu item | 7 tests green |
 | M3 | `Settings::tabFlags`, save at quit, apply at start | 2 tests green |

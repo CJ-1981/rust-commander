@@ -133,3 +133,18 @@
     that the SPEC "has fourteen" and "is Tier M by the rule". Rewritten.
   - **N-3** — `spec.md` §F had the four sub-headings as prose; now each
     has `-` bullets, the house form.
+- **Plan audit, iteration 3** (`.moai/reports/plan-audit/`\
+  `SPEC-TABS-001-review-3.md`, at HEAD `f7925be`, scoped to N-1 to N-3):
+  **PASS**, 1.0 against the 0.80 a Tier M SPEC needs. N-1, N-2 and N-3
+  resolved; D2 withdrawn; D4-D9 and J-5 resolved. Two optional findings
+  stay open with no verdict weight: **D10** — code identifiers in the
+  requirement layer of `spec.md` (a house-style point, left as written,
+  because the requirements name the functions the tests call);
+  **D11** — taken: M0's row in `plan.md` §I now names the left-side
+  button layout.
+- **Plan complete.** Three audit iterations; the auditor was a
+  `general-purpose` agent working from the `plan-auditor` definition,
+  not the catalog's own agent type. Reports 1 to 3 are in
+  `.moai/reports/plan-audit/`.
+- plan_complete_at: 2026-12-05T11:18:18Z
+- plan_status: audit-ready
