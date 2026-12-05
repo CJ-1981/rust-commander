@@ -19,6 +19,7 @@ struct FileEntry {
     QString suffix;    // lower-case, files only
     qint64 size = 0;   // files only; a folder's size is computed on request
     QDateTime modified;
+    QDateTime created; // when the item came into being, as the storage tells it
     bool isDir = false;
     bool isSymLink = false;
     bool isHidden = false;
@@ -27,14 +28,26 @@ struct FileEntry {
 // Human-readable size, e.g. "1.4 MB".
 QString humanSize(qint64 bytes);
 
+// The part of `name` after its last dot, spelled as the name spells it. A
+// dot at the start or at the end, and a name without a dot, have no
+// extension; a folder's name never gets one decided here.
+QString fileExtension(const QString &name);
+
+// The stable ids the columns are known by in the settings ("name", "size",
+// "type", "modified", "created", "extension"), in enum order; and the column
+// an id names, or -1. A pane's stored column list is spelled in these, so
+// the enum can grow without corrupting stored files.
+QStringList fileColumnIds();
+int fileColumnFromId(const QString &id);
+
 // Extra mime format on drags that start in this app. A drop can tell them
 // from files dragged in from another app; the data is the folder the items
 // were dragged from.
 inline constexpr auto dragSourceFormat = "application/x-rust-commander-source";
 
-// The contents of one folder, as a table (name, size, type, modified).
-// The folder is read on a worker thread; the model is empty until the listing
-// arrives.
+// The contents of one folder, as a table (name, size, type, modified, and
+// the created and extension columns a pane can choose to show). The folder
+// is read on a worker thread; the model is empty until the listing arrives.
 class FileModel : public QAbstractTableModel {
     Q_OBJECT
 
@@ -44,6 +57,8 @@ public:
         SizeColumn,
         TypeColumn,
         ModifiedColumn,
+        CreatedColumn,
+        ExtensionColumn,
         ColumnCount,
     };
     enum Role {

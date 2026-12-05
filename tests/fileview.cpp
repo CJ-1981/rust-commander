@@ -2,6 +2,7 @@
 #include <QDragLeaveEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
+#include <QLocale>
 #include <QMimeData>
 #include <QPixmap>
 #include <QSignalSpy>
@@ -103,6 +104,53 @@ struct Fixture {
     bool listed = false;
 };
 
+// A folder laid out for the column tests: two plain folders and one whose
+// name carries a dot, then the files written one by one with a breath
+// between them, so their birth times follow the order of the list below.
+// The names carry the extension cases the Extension column must tell apart.
+struct ColumnsFixture {
+    ColumnsFixture()
+        : dir(root.path())
+    {
+        created = makeFolder(dir + "/folder-a") && makeFolder(dir + "/folder-z")
+                  && makeFolder(dir + "/pack.zip");
+        const QStringList written = {
+            "zeta.jpg",       // created first: by moment it sorts before alpha
+            "alpha.txt",
+            "Photo.JPG",      // the name's own spelling, not lower-cased
+            "archive.tar.gz", // the last dot only
+            "point.",         // a dot with nothing after it: no extension
+            ".gitignore",     // a dot at the start: no extension
+            "README",         // no dot at all
+            "beta.txt",       // created last
+        };
+        for (const QString &name : written) {
+            created = writeFile(dir + "/" + name, "x") && created;
+            QTest::qWait(20);  // keep the birth times apart
+        }
+        proxy.setShowHidden(true);  // .gitignore is one of the cases
+        proxy.setSourceModel(&model);
+        view.setFileModel(&proxy);
+        model.setPath(dir);
+        listed = created && waitListed(model);
+
+        view.resize(900, 470);
+        view.show();
+        listed = QTest::qWaitForWindowExposed(&view) && listed;
+        QTest::qWait(20);
+    }
+
+    int rowOf(const QString &name) const { return rowOfName(proxy, name); }
+
+    QTemporaryDir root;
+    QString dir;
+    FileModel model;
+    FileProxyModel proxy;
+    FileView view;
+    bool created = false;
+    bool listed = false;
+};
+
 // Press, move in a straight line, release.
 void dragMouse(QWidget *widget, const QPoint &from, const QPoint &to, int steps = 6)
 {
@@ -180,6 +228,11 @@ private slots:
     void impossibleDropsAreRejected();
     void dragOverHighlightsFolderRow();
     void narrowPanesDropColumns();
+
+    // ---- the column chooser (SPEC-COLS-001) ----
+    void theNewColumnsSortThroughTheProxy();
+    void theCreatedColumnShowsTheBirthTimes();
+    void theExtensionColumnAnswersToTheName();
 };
 
 void TestFileView::clickSelectsShiftExtendsCtrlToggles()
@@ -695,6 +748,87 @@ void TestFileView::narrowPanesDropColumns()
     f.view.resize(900, 470);
     QCOMPARE(shown(), QStringList({"Name", "Size", "Type", "Modified"}));
     QCOMPARE(f.proxy.columnCount(), FileModel::ColumnCount);
+}
+
+void TestFileView::theNewColumnsSortThroughTheProxy()
+{
+    ColumnsFixture f;
+    QVERIFY(f.listed);
+
+    // By creation: the folders first in name order, the files oldest first.
+    f.proxy.sort(FileModel::CreatedColumn, Qt::AscendingOrder);
+    QCOMPARE(names(f.proxy), QStringList({
+            "folder-a", "folder-z", "pack.zip",
+            "zeta.jpg", "alpha.txt", "Photo.JPG", "archive.tar.gz", "point.",
+            ".gitignore", "README", "beta.txt",
+    }));
+
+    // Descending flips the files; the folders stay first, their names
+    // falling with the order, as today's name order does.
+    f.proxy.sort(FileModel::CreatedColumn, Qt::DescendingOrder);
+    QCOMPARE(names(f.proxy), QStringList({
+            "pack.zip", "folder-z", "folder-a",
+            "beta.txt", "README", ".gitignore", "point.", "archive.tar.gz",
+            "Photo.JPG", "alpha.txt", "zeta.jpg",
+    }));
+
+    // By extension: the ones without one come first in name order, then the
+    // rest grouped; "jpg" and "JPG" sit together, and a group falls back to
+    // name order.
+    f.proxy.sort(FileModel::ExtensionColumn, Qt::AscendingOrder);
+    QCOMPARE(names(f.proxy), QStringList({
+            "folder-a", "folder-z", "pack.zip",
+            ".gitignore", "point.", "README",
+            "archive.tar.gz",
+            "Photo.JPG", "zeta.jpg",
+            "alpha.txt", "beta.txt",
+    }));
+}
+
+void TestFileView::theCreatedColumnShowsTheBirthTimes()
+{
+    ColumnsFixture f;
+    QVERIFY(f.listed);
+
+    // As it came: the four columns of today; the new ones stay hidden.
+    QCOMPARE(f.view.columnsShown(), QStringList({"name", "size", "type", "modified"}));
+    QVERIFY(f.view.isColumnHidden(FileModel::CreatedColumn));
+    QVERIFY(f.view.isColumnHidden(FileModel::ExtensionColumn));
+
+    // Choosing the Created column shows it, and every row reads the item's
+    // birth time in the shape the Modified column uses.
+    f.view.setColumnsShown({"name", "size", "type", "modified", "created"});
+    QCOMPARE(f.view.columnsShown(),
+             QStringList({"name", "size", "type", "modified", "created"}));
+    QVERIFY(!f.view.isColumnHidden(FileModel::CreatedColumn));
+
+    const QLocale &locale = QLocale::system();
+    for (int row = 0; row < f.proxy.rowCount(); ++row) {
+        const QModelIndex created = f.proxy.index(row, FileModel::CreatedColumn);
+        const QDateTime moment = created.data(FileModel::SortRole).toDateTime();
+        QCOMPARE(moment, QFileInfo(created.data(FileModel::PathRole).toString()).birthTime());
+        QCOMPARE(created.data().toString(),
+                 locale.toString(moment, QStringLiteral("yyyy-MM-dd HH:mm")));
+    }
+}
+
+void TestFileView::theExtensionColumnAnswersToTheName()
+{
+    ColumnsFixture f;
+    QVERIFY(f.listed);
+
+    f.view.setColumnsShown({"name", "extension"});
+    QVERIFY(!f.view.isColumnHidden(FileModel::ExtensionColumn));
+    const auto cell = [&f](const QString &name) {
+        return f.proxy.index(f.rowOf(name), FileModel::ExtensionColumn).data().toString();
+    };
+    QCOMPARE(cell("Photo.JPG"), QStringLiteral("JPG"));
+    QCOMPARE(cell("archive.tar.gz"), QStringLiteral("gz"));
+    QCOMPARE(cell("point."), QString());
+    QCOMPARE(cell(".gitignore"), QString());
+    QCOMPARE(cell("README"), QString());
+    // The dot in a folder's name is not an extension.
+    QCOMPARE(cell("pack.zip"), QString());
 }
 
 QTEST_MAIN(TestFileView)

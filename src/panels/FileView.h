@@ -41,6 +41,17 @@ public:
     void setFileModel(FileProxyModel *model);
     FileProxyModel *fileModel() const { return m_model; }
 
+    // The columns shown and their order, spelled as the settings spell them
+    // ("name", "size", "type", "modified", "created", "extension"). The Name
+    // column is always among them and always first; unknown names and
+    // repeats are dropped.
+    void setColumnsShown(const QStringList &ids);
+    QStringList columnsShown() const;
+    // Whether the names are painted without their extensions. What the model
+    // hands out stays the full name.
+    void setHideExtensions(bool hide);
+    bool hideExtensions() const { return m_hideExtensions; }
+
     // Paths of the selected rows, top to bottom.
     QStringList selectedPaths() const;
     // Path of the row under the cursor; if there is none, of the first
@@ -87,6 +98,9 @@ signals:
     void activated();
     // Esc was pressed here with no quick search open.
     void escapePressed();
+    // One of the pane's column choices changed: the shown set, their order,
+    // or the hide-extensions choice.
+    void columnsChanged();
 
 protected:
     void mousePressEvent(QMouseEvent *event) override;
@@ -156,6 +170,8 @@ private:
     static bool quickMatches(const QString &name, const QString &pattern);
 
     FileProxyModel *m_model = nullptr;
+    QStringList m_chosenColumns;  // the columns shown and their order, by stable id
+    bool m_hideExtensions = false;
     Press m_press = Press::None;
     QPoint m_pressPos;
     QItemSelection m_pressedSelection;  // what was marked when a plain click landed

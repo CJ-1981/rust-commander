@@ -160,6 +160,10 @@ QString FileView::realPath(const QString &path)
 FileView::FileView(QWidget *parent)
     : QTableView(parent)
 {
+    // A pane that has not chosen anything shows today's four, in today's
+    // order, extensions shown.
+    m_chosenColumns = fileColumnIds().mid(0, 4);
+
     setSelectionBehavior(QAbstractItemView::SelectRows);
     setSelectionMode(QAbstractItemView::ExtendedSelection);
     setDragDropMode(QAbstractItemView::DragDrop);
@@ -200,12 +204,58 @@ void FileView::setFileModel(FileProxyModel *model)
     header->resizeSection(FileModel::SizeColumn, 92);
     header->resizeSection(FileModel::TypeColumn, 196);
     header->resizeSection(FileModel::ModifiedColumn, 136);
+    header->resizeSection(FileModel::CreatedColumn, 136);
+    header->resizeSection(FileModel::ExtensionColumn, 72);
     // Clicking a header sorts by that column. A new header indicates
     // "descending", so say "ascending" first or the list would start upside
     // down.
     header->setSortIndicator(FileModel::NameColumn, Qt::AscendingOrder);
     setSortingEnabled(true);
     updateColumns();
+}
+
+void FileView::setColumnsShown(const QStringList &ids)
+{
+    // The same normalisation a stored list gets: unknown names and repeats
+    // are dropped, and the Name column cannot be hidden by anybody.
+    QStringList chosen;
+    for (const QString &id : ids) {
+        if (fileColumnFromId(id) >= 0 && !chosen.contains(id)) {
+            chosen.append(id);
+        }
+    }
+    if (!chosen.contains(fileColumnIds().at(FileModel::NameColumn))) {
+        chosen.prepend(fileColumnIds().at(FileModel::NameColumn));
+    }
+    m_chosenColumns = chosen;
+
+    // The list is the display order: move each section to its place, Name
+    // first.
+    QHeaderView *header = horizontalHeader();
+    for (int target = 1; target < chosen.size(); ++target) {
+        const int column = fileColumnFromId(chosen.at(target));
+        const int current = header->visualIndex(column);
+        if (current >= 0 && current != target) {
+            header->moveSection(current, target);
+        }
+    }
+    updateColumns();
+    emit columnsChanged();
+}
+
+QStringList FileView::columnsShown() const
+{
+    return m_chosenColumns;
+}
+
+void FileView::setHideExtensions(bool hide)
+{
+    if (m_hideExtensions == hide) {
+        return;
+    }
+    m_hideExtensions = hide;
+    viewport()->update();
+    emit columnsChanged();
 }
 
 QStringList FileView::selectedPaths() const
@@ -257,9 +307,19 @@ bool FileView::dropIsPossible(const QMimeData &mime, const QString &targetFolder
 QRect FileView::rowRect(const QModelIndex &index) const
 {
     // Cell rects, as the delegate paints them, are scrolled by the offsets
-    // of the headers.
+    // of the headers. The rect ends at the visually last section, which a
+    // reordered header may put anywhere among the logical columns; the Name
+    // column is pinned to the front, so the left edge stays where it is.
     const int left = columnViewportPosition(0) - horizontalOffset();
-    const int last = FileModel::ColumnCount - 1;
+    int last = 0;
+    int lastVisual = 0;
+    for (int column = 1; column < FileModel::ColumnCount; ++column) {
+        const int visual = horizontalHeader()->visualIndex(column);
+        if (visual > lastVisual) {
+            lastVisual = visual;
+            last = column;
+        }
+    }
     const int right = columnViewportPosition(last) - horizontalOffset() + columnWidth(last);
     return QRect(left, rowViewportPosition(index.row()) - verticalOffset(), right - left,
                  rowHeight(index.row()));
@@ -297,9 +357,17 @@ void FileView::paintEvent(QPaintEvent *event)
     }
 }
 
+// @MX:WARN: [SPEC-COLS-001] the give-away chain below is pinned by
+// narrowPanesDropColumns; the chosen set layers on top of it, and a column
+// hidden by choice must never be shown by the width rule.
+// @MX:REASON: changing which column gives way first or letting the width rule
+// resurrect a chosen-away column is a visible regression in every narrow pane.
 // The name is what matters; the other columns give way, the type first, when
 // the pane is too narrow for all of them. Decided by the view's own width so
-// that a scrollbar appearing can't make a column flicker on and off.
+// that a scrollbar appearing can't make a column flicker on and off. Only
+// the chosen columns walk the chain, in keep-priority order (Size keeps its
+// room longest, the newest columns give way first); a column not chosen is
+// hidden by choice.
 void FileView::updateColumns()
 {
     int room = width() - 2 * frameWidth() - kScrollBarWidth - kMinNameWidth;
@@ -310,12 +378,18 @@ void FileView::updateColumns()
         room -= columnWidth(column);
         return true;
     };
-    const bool size = fits(FileModel::SizeColumn);
-    const bool modified = size && fits(FileModel::ModifiedColumn);
-    const bool type = modified && fits(FileModel::TypeColumn);
-    setColumnHidden(FileModel::SizeColumn, !size);
-    setColumnHidden(FileModel::ModifiedColumn, !modified);
-    setColumnHidden(FileModel::TypeColumn, !type);
+    bool previous = true;  // the Name column always keeps room to be read
+    for (const int column :
+         {FileModel::SizeColumn, FileModel::ModifiedColumn, FileModel::TypeColumn,
+          FileModel::CreatedColumn, FileModel::ExtensionColumn}) {
+        if (!m_chosenColumns.contains(fileColumnIds().at(column))) {
+            setColumnHidden(column, true);  // hidden by choice, off the chain
+            continue;
+        }
+        const bool shown = previous && fits(column);
+        setColumnHidden(column, !shown);
+        previous = shown;
+    }
 }
 
 void FileView::resizeEvent(QResizeEvent *event)
