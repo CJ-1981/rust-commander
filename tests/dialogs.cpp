@@ -77,6 +77,7 @@ private slots:
     void aTakenNameIsAskedForAgain();
     void anInvalidNameIsAskedForAgain();
     void theFolderQuestionKeysSitOnItsButtons();
+    void aSingleFileIsNotOfferedAll();
 };
 
 void TestDialogs::returnIsYes()
@@ -275,6 +276,27 @@ void TestDialogs::theFolderQuestionKeysSitOnItsButtons()
         QTest::keyClick(box, Qt::Key_Escape);
     });
     QCOMPARE(dialogs.askMerge(QStringLiteral("/tmp/some-folder")), FileOps::Existing::Cancel);
+}
+
+// A job that can ask once has no use for Replace all or Skip all: with
+// `canAskAgain` false the question leaves the two buttons out.
+void TestDialogs::aSingleFileIsNotOfferedAll()
+{
+    GuiDialogs dialogs(nullptr);
+    QTimer::singleShot(0, [] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        Q_ASSERT(box);
+        QVERIFY(buttonOf(box, QStringLiteral("Replace")));
+        QVERIFY(buttonOf(box, QStringLiteral("Skip")));
+        QVERIFY(buttonOf(box, QStringLiteral("Keep both")));
+        QVERIFY(buttonOf(box, QStringLiteral("Rename…")));
+        QVERIFY(!buttonOf(box, QStringLiteral("Replace all")));
+        QVERIFY(!buttonOf(box, QStringLiteral("Skip all")));
+        QTest::keyClick(box, Qt::Key_Escape);
+    });
+    const FileOps::Answer answer =
+            dialogs.askOverwrite(QStringLiteral("/tmp/some-file.txt"), false);
+    QCOMPARE(answer.choice, FileOps::Existing::Cancel);
 }
 
 QTEST_MAIN(TestDialogs)

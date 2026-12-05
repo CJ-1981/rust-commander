@@ -74,7 +74,7 @@ private:
     // Called on the worker thread; waits for the GUI thread to answer.
     // @MX:WARN: [AUTO] askOnGuiThread — the question and its answer cross m_mutex and m_answerGiven between the worker and the GUI thread
     // @MX:REASON: the mutex guards only the two short store and wait sections and is never held while a dialog is up; a change here must keep it that way and keep the destructor's abandon path yielding Cancel
-    FileOps::Answer askOnGuiThread(const QString &target);
+    FileOps::Answer askOnGuiThread(const QString &target, bool canAskAgain = true);
     // The folder question, over the same hand-off: Merge, Overwrite
     // (Replace), Skip or Cancel.
     FileOps::Existing askMergeOnGuiThread(const QString &folder);
@@ -119,5 +119,5 @@ private:
     // Both questions cross this one hand-off; which question it is decides
     // which dialog the GUI thread puts up. Declared after the group above so
     // that a parallel SPEC's second group merges cleanly beside it.
-    FileOps::Answer askGuiThreadQuestion(bool merge, const QString &path);
+    FileOps::Answer askGuiThreadQuestion(bool merge, const QString &path, bool canAskAgain);
 };

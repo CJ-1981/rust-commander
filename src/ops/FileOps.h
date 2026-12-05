@@ -60,6 +60,14 @@ public:
     virtual ~OverwritePrompt() = default;
 
     virtual Answer ask(const QString &target) = 0;
+    // `canAskAgain` is false when the job is one plain file, which can clash
+    // once, so Replace all and Skip all have nothing to apply to. Asks as
+    // above by default.
+    virtual Answer ask(const QString &target, bool canAskAgain)
+    {
+        Q_UNUSED(canAskAgain)
+        return ask(target);
+    }
     // A folder meeting a folder of the same name: Merge, Overwrite (Replace),
     // Skip or Cancel.
     virtual Existing askMerge(const QString &folder) = 0;

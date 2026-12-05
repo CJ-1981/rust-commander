@@ -79,6 +79,13 @@ void GuiDialogs::tell(const QString &title, const QString &text)
 
 FileOps::Answer GuiDialogs::askOverwrite(const QString &target)
 {
+    return askOverwrite(target, true);
+}
+
+// `canAskAgain` false: the job is one plain file, so Replace all and Skip
+// all are left out; they could only ever apply to this one question.
+FileOps::Answer GuiDialogs::askOverwrite(const QString &target, bool canAskAgain)
+{
     QMessageBox box(m_parent);
     box.setIcon(QMessageBox::Question);
     box.setWindowTitle(tr("Already there"));
@@ -89,16 +96,22 @@ FileOps::Answer GuiDialogs::askOverwrite(const QString &target)
     QAbstractButton *skip = box.addButton(tr("Skip"), QMessageBox::ActionRole);
     QAbstractButton *keepBoth = box.addButton(tr("Keep both"), QMessageBox::ActionRole);
     QAbstractButton *rename = box.addButton(tr("Rename…"), QMessageBox::ActionRole);
-    QAbstractButton *replaceAll = box.addButton(tr("Replace all"), QMessageBox::ActionRole);
-    QAbstractButton *skipAll = box.addButton(tr("Skip all"), QMessageBox::ActionRole);
+    QAbstractButton *replaceAll = nullptr;
+    QAbstractButton *skipAll = nullptr;
+    if (canAskAgain) {
+        replaceAll = box.addButton(tr("Replace all"), QMessageBox::ActionRole);
+        skipAll = box.addButton(tr("Skip all"), QMessageBox::ActionRole);
+    }
     // One letter per answer, Esc for Cancel; the shortcuts live only while
     // the question is up.
     replace->setShortcut(QKeySequence(QStringLiteral("R, Ctrl+R")));
     skip->setShortcut(QKeySequence(QStringLiteral("S, Ctrl+S")));
     keepBoth->setShortcut(QKeySequence(QStringLiteral("K, Ctrl+K")));
     rename->setShortcut(QKeySequence(QStringLiteral("N, Ctrl+N")));
-    replaceAll->setShortcut(QKeySequence(QStringLiteral("A, Ctrl+A")));
-    skipAll->setShortcut(QKeySequence(QStringLiteral("L, Ctrl+L")));
+    if (replaceAll && skipAll) {
+        replaceAll->setShortcut(QKeySequence(QStringLiteral("A, Ctrl+A")));
+        skipAll->setShortcut(QKeySequence(QStringLiteral("L, Ctrl+L")));
+    }
     if (auto *pushReplace = qobject_cast<QPushButton *>(replace)) {
         box.setDefaultButton(pushReplace);
     }
