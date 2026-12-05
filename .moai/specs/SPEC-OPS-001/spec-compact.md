@@ -29,8 +29,9 @@ Nine new test slots. Full Given-When-Then text: `plan.md` §F.
 | AC-007 | REQ-OPS-001, REQ-OPS-004 | `goingAwayWhileHeldDoesNotHang` (edge case) |
 | AC-008 | REQ-OPS-001 | `aPauseAskedDuringTheOverwriteQuestionTakesEffectAfterIt` (edge case) |
 
-Expected totals: `17 passed, 0 failed, 1 skipped` (`18 passed, 0 failed,
-0 skipped` with `RC_TEST_TRASH=1`).
+Expected totals: `19 passed, 0 failed, 1 skipped` (`20 passed, 0 failed,
+0 skipped` with `RC_TEST_TRASH=1`); Qt's test framework counts two
+cases beyond the slots.
 
 ## Files to modify
 

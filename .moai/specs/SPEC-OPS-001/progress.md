@@ -79,8 +79,31 @@ _<pending sync-phase>_
 ## Plan audit
 
 - plan-audit iteration 1: FAIL, 0.81 (`.moai/reports/plan-audit/SPEC-OPS-001-review-1.md`);
-  the five blocking defects applied in spec.md 0.2.0 and plan.md
+  the six blocking defects applied in spec.md 0.2.0 and plan.md
+- plan-audit iteration 3 (delta, run-phase gate): PASS, 1.00
+  (`.moai/reports/plan-audit/SPEC-OPS-001-review-3.md`) on the two
+  reworded scenarios; it still confirmed the totals below as they were
+- **Correction after the audits (by the orchestrator, from the baseline
+  run in the worktree, 2026-12-05):** `test_operationrunner` prints
+  `11 passed` before any change, not 9: Qt's test framework counts
+  `initTestCase` and `cleanupTestCase`. The expected totals in plan.md
+  §F, §G and spec-compact.md were therefore 2 low and are corrected to
+  `19 passed, 0 failed, 1 skipped` (`20 passed, 0 failed, 0 skipped`
+  with `RC_TEST_TRASH=1`). No audit has seen this correction.
+- Baseline at run start (Release, offscreen): `test_operationrunner`
+  11/0/0, `test_panewidget` 41/0/0, `test_mainwindow` 38/0/0,
+  `test_fileops` 24/0/1 (passed/failed/skipped)
 - plan-audit iteration 2: PASS, 1.00 (`.moai/reports/plan-audit/SPEC-OPS-001-review-2.md`)
 - Phase 12 (GitHub issue): skipped, no `--issue` flag
 - Phase 13 (git): late-branch, no branch created, nothing pushed
 - Phase 14 (MX tags): lightweight plan in plan.md §K
+
+## Run-phase gate
+
+- audit_verdict: PASS
+- audit_report: .moai/reports/plan-audit/SPEC-OPS-001-review-3.md
+- audit_at: 2026-12-05
+- auditor_version: plan-auditor (run by a general-purpose agent reading `.claude/agents/moai/plan-auditor.md`; no plan-auditor agent type in this runtime)
+- Tier S: one audit pass at the gate; the PASS is final
+- Worktree: `../rust-commander-spec-ops-001`, branch `WT-ops-pause`, from `main` at `f601198`
+- Build: Release, `CMAKE_PREFIX_PATH=/Users/chimin/Qt/6.10.3/macos` (the first configure without it found no Qt)

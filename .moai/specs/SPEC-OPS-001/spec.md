@@ -1,7 +1,7 @@
 ---
 id: SPEC-OPS-001
 title: "Pause and resume for file operations"
-version: "0.2.0"
+version: "0.2.1"
 status: draft
 created: 2026-12-05
 updated: 2026-12-05
@@ -22,6 +22,7 @@ tier: S
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase) |
 | 2026-12-05 | MoAI (orchestrator) | Plan audit iteration 1 (0.81, FAIL) applied: 10 requirements and 11 criteria merged into the Tier S budget (8 and 8, plus one edge case); the CTest timeout line corrected; citations widened (0.2.0) |
+| 2026-12-05 | MoAI (orchestrator) | Run-phase start: the expected test totals in plan.md and spec-compact.md corrected (Qt's test framework counts two cases beyond the slots), found by the baseline run and not by an audit (0.2.1) |
 
 ## §A Overview
 

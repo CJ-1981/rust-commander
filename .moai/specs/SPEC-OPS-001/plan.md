@@ -177,9 +177,11 @@ on the missing members. For AC-001, AC-004 and AC-007 the declarations
 are added first so that a failing assertion is recorded before the body
 is written. GREEN: `OperationRunner` per §B-§E.
 
-Expected: `test_operationrunner` `Totals: 17 passed, 0 failed, 1 skipped`
-(9 existing and 8 new pass; AC-004a is the one skipped). With
-`RC_TEST_TRASH=1`: `18 passed, 0 failed, 0 skipped`. The other 16
+Expected: `test_operationrunner` `Totals: 19 passed, 0 failed, 1 skipped`
+(9 existing and 8 new test slots, plus the two cases Qt's test framework
+counts on its own, `initTestCase` and `cleanupTestCase`; the baseline
+run printed 11 for the 9 existing slots. AC-004a is the one skipped).
+With `RC_TEST_TRASH=1`: `20 passed, 0 failed, 0 skipped`. The other 16
 programs keep their totals: none of them changes, and the window's
 behaviour for a user who never presses Pause is the same as before
 (`test_panewidget` 41 at the last run of `SPEC-CLIP-001`; re-read at the
@@ -190,8 +192,8 @@ start of the run).
 | Check | Command | Expected |
 |---|---|---|
 | Build | `cmake --build build` | exit 0 |
-| Runner | `QT_QPA_PLATFORM=offscreen ./build/bin/test_operationrunner 2>&1 \| grep Totals` | `17 passed, 0 failed, 1 skipped` |
-| Runner, trash | `RC_TEST_TRASH=1 QT_QPA_PLATFORM=offscreen ./build/bin/test_operationrunner 2>&1 \| grep Totals` | `18 passed, 0 failed, 0 skipped` |
+| Runner | `QT_QPA_PLATFORM=offscreen ./build/bin/test_operationrunner 2>&1 \| grep Totals` | `19 passed, 0 failed, 1 skipped` |
+| Runner, trash | `RC_TEST_TRASH=1 QT_QPA_PLATFORM=offscreen ./build/bin/test_operationrunner 2>&1 \| grep Totals` | `20 passed, 0 failed, 0 skipped` |
 | Stability | five runs of `test_operationrunner` | exit 0 each |
 | Suite | `RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120` | `0 tests failed out of 17` |
 | Scope | `git diff --name-only -- src tests CMakeLists.txt resources` | exactly the three files of §J |
