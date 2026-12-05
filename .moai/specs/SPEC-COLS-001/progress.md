@@ -96,3 +96,20 @@ _<pending run-phase>_
 ## §E.4 Sync-phase Audit-Ready Signal
 
 _<pending sync-phase>_
+
+## Run-phase Plan Audit Gate (2026-12-05)
+
+- Run location: the worktree `rust-commander-spec-cols-001`, branch
+  `WT-cols-columns`, cut from `main` at `320b4c5` and fast-forwarded to
+  `3daebc6` (the code is the same as `main` at `46cf3fd`).
+- Gate audit, iteration 2: FAIL at 1.0 (Tier S threshold 0.75) on one
+  blocking defect, the stale `test_mainwindow` count; 17 citations had
+  moved with the `e0bd1f5` merge. Both fixed against the current `main`.
+- Gate audit, iteration 3 (delta-scoped): **PASS** at 1.0; no new
+  defects. Report:
+  `.moai/reports/plan-audit/SPEC-COLS-001-review-3.md`; the gate record
+  is `.moai/reports/plan-audit/SPEC-COLS-001-2026-12-05.md`.
+- audit_verdict: PASS
+- audit_report: .moai/reports/plan-audit/SPEC-COLS-001-review-3.md
+- audit_at: 2026-12-05T12:13:17Z
+- auditor_version: plan-auditor (a general-purpose agent standing in)
