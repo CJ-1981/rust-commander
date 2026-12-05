@@ -30,6 +30,7 @@
 
 #include "app/Dialogs.h"
 #include "app/Settings.h"
+#include "app/Theme.h"
 #include "helpers.h"
 #include "ops/Clipboard.h"
 #include "ops/OperationRunner.h"
@@ -480,6 +481,9 @@ private slots:
     // ---- a drag held over a tab switches to it (SPEC-TABS-001) ----
     void aDragHeldOverATabSwitchesToIt();
     void aDragMovingToAnotherTabRestartsTheWait();
+
+    // ---- the tab under a file drag is highlighted (SPEC-TABS-001) ----
+    void aFileDragHighlightsTheTabUnderIt();
 
     // ---- a tab dragged to the other pane (SPEC-TABS-001) ----
     void aTabDroppedOnTheOtherPaneMovesThere();
@@ -2179,6 +2183,68 @@ void TestPaneWidget::aDragMovingToAnotherTabRestartsTheWait()
     QTest::qWait(400);  // more than two waits: nothing further
     QCOMPARE(bar->currentIndex(), 2);
     QCOMPARE(switched.count(), 1);
+}
+
+// ---------------------------------------------------------------------------
+// The tab under a file drag is highlighted (SPEC-TABS-001).
+// ---------------------------------------------------------------------------
+
+// AC-013, the look: the tab a file drag sits on is highlighted — read in the
+// pixels off a grab() of the bar, not in properties. Tab 2's background takes
+// the hover wash and gives it back when the drag leaves; tab 3's pixel does
+// not move.
+void TestPaneWidget::aFileDragHighlightsTheTabUnderIt()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    // The app's sheet, as the window applies it: an unselected tab is
+    // transparent in it, so the wash shows through. Without the sheet the
+    // platform style paints every tab opaque, which is not what users see.
+    Theme::apply(Theme::Mode::Light);
+    f.pane.addTab(f.path("a/b"));    // tab 2
+    f.pane.addTab(f.path("other"));  // tab 3
+    QVERIFY(f.settle());
+    auto *bar = qobject_cast<TabBar *>(f.pane.findChild<QTabBar *>());
+    QVERIFY(bar);
+    bar->setCurrentIndex(0);  // neither of the two under the test is selected
+
+    // A spot of bare background: inside the tab's top edge, over no text and
+    // no side button.
+    const QPoint onTab = bar->tabRect(1).topLeft() + QPoint(10, 3);
+    const QPoint onOther = bar->tabRect(2).topLeft() + QPoint(10, 3);
+    const QImage before = bar->grab().toImage();
+    const QColor tabBefore = before.pixelColor(onTab);
+    const QColor otherBefore = before.pixelColor(onOther);
+
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(f.path("other/dropped.txt"))});
+    QVERIFY(dragOverTab(f, mime, 1, true));
+
+    const QImage during = bar->grab().toImage();
+    const QColor tabDuring = during.pixelColor(onTab);
+    const QColor otherDuring = during.pixelColor(onOther);
+    QVERIFY(tabDuring != tabBefore);     // the tab under the drag changed
+    QCOMPARE(otherDuring, otherBefore);  // the tab beside it did not
+    // The change is the hover wash over what was there (a faint color drawn
+    // over the tab, so one blending step; a rounding step is allowed).
+    const QColor wash = Theme::hover();
+    const int base[3] = {tabBefore.red(), tabBefore.green(), tabBefore.blue()};
+    const int over[3] = {wash.red(), wash.green(), wash.blue()};
+    const int duringC[3] = {tabDuring.red(), tabDuring.green(), tabDuring.blue()};
+    for (int channel = 0; channel < 3; ++channel) {
+        const int expected = (over[channel] * wash.alpha()
+                              + base[channel] * (255 - wash.alpha())) / 255;
+        QVERIFY2(qAbs(duringC[channel] - expected) <= 1,
+                 QString("channel %1: %2 is not the hover wash over %3 (expected %4)")
+                     .arg(channel).arg(duringC[channel]).arg(base[channel]).arg(expected)
+                     .toUtf8().constData());
+    }
+
+    // The drag leaves: the wash goes with it.
+    QDragLeaveEvent leave;
+    QCoreApplication::sendEvent(bar, &leave);
+    const QImage after = bar->grab().toImage();
+    QCOMPARE(after.pixelColor(onTab), tabBefore);
 }
 
 // ---------------------------------------------------------------------------

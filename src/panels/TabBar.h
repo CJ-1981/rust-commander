@@ -66,6 +66,11 @@ private:
     // bar's: a QTabBar has no per-tab widget to carry one.
     void markDropping(bool dropping);
 
+    // The tab a file drag sits on is highlighted by painting, not by a style
+    // rule: the bar draws its tabs itself, so a `QTabBar::tab[...]` selector
+    // reads the bar's properties alone and cannot tell one tab from the next.
+    void paintEvent(QPaintEvent *event) override;
+
     int m_pressed = -1;      // the tab under the last press, -1 when over none
     QPoint m_pressPos;       // where that press landed
     QWidget *m_pressButton = nullptr;  // the pressed tab's close or pin

@@ -1,6 +1,7 @@
 #include "TabBar.h"
 
 #include "FileView.h"
+#include "app/Theme.h"
 
 #include <QApplication>
 #include <QCoreApplication>
@@ -11,6 +12,8 @@
 #include <QDropEvent>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
 #include <QStyle>
 
 TabBar::TabBar(QWidget *parent)
@@ -151,11 +154,40 @@ void TabBar::hoverOver(int index)
     }
     m_hovered = index;
     markDropping(index >= 0);
+    update();  // the highlight follows the tab, also from one tab to the next
     if (index >= 0) {
         m_hover.start(int(m_hoverInterval.count()));
     } else {
         m_hover.stop();
     }
+}
+
+// The tab a file drag sits on is washed with the theme's hover colour, in the
+// tab's own shape: the sheet rounds a tab's top corners by 6 px
+// (Theme.cpp, `QTabBar::tab`), so the wash does too. It is painted under the
+// bar's own tabs and shows because the sheet leaves an unselected tab
+// transparent. @MX:REASON: a
+// `QTabBar::tab[dropping="true"]` rule reads the bar's properties, not a
+// tab's, and matched nothing — no tab was highlighted.
+// @MX:NOTE: [SPEC-TABS-001] the base paints afterwards, so a selected tab's own
+// background covers the wash: it shows no second highlight
+void TabBar::paintEvent(QPaintEvent *event)
+{
+    if (m_hovered >= 0) {
+        const QRectF tab = tabRect(m_hovered);
+        QPainterPath shape;
+        const qreal radius = 6;
+        shape.moveTo(tab.left(), tab.bottom());
+        shape.lineTo(tab.left(), tab.top() + radius);
+        shape.arcTo(QRectF(tab.left(), tab.top(), 2 * radius, 2 * radius), 180, -90);
+        shape.lineTo(tab.right() - radius, tab.top());
+        shape.arcTo(QRectF(tab.right() - 2 * radius, tab.top(), 2 * radius, 2 * radius), 90, -90);
+        shape.lineTo(tab.right(), tab.bottom());
+        shape.closeSubpath();
+        QPainter painter(this);
+        painter.fillPath(shape, Theme::hover());
+    }
+    QTabBar::paintEvent(event);
 }
 
 void TabBar::markDropping(bool dropping)

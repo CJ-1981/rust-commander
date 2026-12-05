@@ -143,7 +143,6 @@ QTabBar::tab { background: transparent; color: @muted@; padding: 5px 10px; margi
                border: 1px solid transparent; border-bottom: none;
                border-top-left-radius: 6px; border-top-right-radius: 6px; }
 QTabBar::tab:hover { background: @hover@; }
-QTabBar::tab[dropping="true"] { background: @hover@; }
 QTabBar::tab:selected { background: @base@; border-color: @border@; color: @text@; }
 #paneMark { background: transparent; }
 #paneMark[active="true"] { background: @accent@; }
