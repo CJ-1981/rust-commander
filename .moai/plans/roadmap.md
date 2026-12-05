@@ -51,7 +51,7 @@ work sits in the main checkout.
   hand checks named in its `progress.md` (`Ctrl+1` and `Ctrl+wheel` on a
   real Mac, the on-screen look).
 | SPEC-COLS-001 | run | 2026-12-05 | WT-cols-columns | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-cols-001`, cut from `main` at `320b4c5`. Tier S (the owner's choice), plan audit PASS at 1.0. The row was closed by mistake in `f65e0a2`, which also set the SPEC's status to implemented: nothing of this SPEC is on `main`. Restored here, status back to the run's. Started before `SPEC-THUMB-001` merged, by the owner's choice: both change `FileView.{h,cpp}` and `tests/fileview.cpp`, so the second to merge resolves that conflict. The brief's premise that the list is built on `QFileSystemModel` is wrong: the list is the custom `FileModel` |
-| UNDO-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. Its dependencies `SPEC-OPS-001` and `SPEC-CLASH-001` are still being run in their worktrees, so the plan reads their branches |
+| SPEC-UNDO-001 | run | 2026-12-05 | WT-undo-history | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-undo-001`, cut from `main` after `SPEC-OPS-001` and `SPEC-CLASH-001` were merged. Planned as `SPEC-UNDO-001` (Tier L), plan audit PASS at 0.87 on iteration 2; the owner started the run on the plan without a review round |
 
 ## State when this was written
 
@@ -193,6 +193,13 @@ all and Skip all when a single plain file is copied.
   folder of the same name merges.
 
 #### UNDO-001 — Undo for trash, copy, move, rename, new folder (L)
+
+Planned on 2026-12-05 as `SPEC-UNDO-001` (Tier L). Plan audit passed on
+iteration 2 (0.87; iteration 1 failed at 0.68). Taken on for its run the
+same day, in the worktree `rust-commander-spec-undo-001` on
+`WT-undo-history`. The owner's decisions shaped it to: ten steps, in
+memory for the session only; a replaced file goes to the Trash and comes
+back on Undo; Undo of a copy moves the copied files to the Trash.
 
 - **Closes:** undo of the last N operations (Ferry keeps 30 steps), redo.
 - **Where:** a new journal beside `OperationRunner`; every operation has to
