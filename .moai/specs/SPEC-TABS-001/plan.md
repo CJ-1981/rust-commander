@@ -1,12 +1,14 @@
 # SPEC-TABS-001 — Implementation Plan
 
-Tier M, by the table of `spec-workflow.md` and by the owner's decision
-at the plan review (2026-12-05). The table: M is 5 to 15 files and 300
-to 1000 lines, L is more than 15 files. This plan touches fourteen
-files (§L) and writes about 450 source lines and 500 test lines, in two
-modules — `PaneWidget` and the new `TabBar`. An earlier draft of this
-paragraph cited a "three milestones and ten files" rule for L; no such
-rule is in the table, and the count was never over it.
+Tier M by the owner's decision at the plan review (2026-12-05), and the
+roadmap's own sizing. **The file count is over the Tier L line**: the
+table of `spec-workflow.md` makes L "more than 15 files", and §L lists
+sixteen files, seventeen with `README.md`. The lines are not: about 450
+source lines and 500 test lines, against L's 1000. Two drafts of this
+paragraph counted a `{h,cpp}` pair as one file and said fourteen; plan
+audit 1 (D1) counted them apart. Tier M stands as the owner's recorded
+choice: the owner was told at the plan review that the count was over
+the line and kept M, and is told again in the plan-phase report.
 
 A Tier M SPEC carries at most 16 acceptance criteria; `acceptance.md`
 has sixteen, over 21 tests. The Tier M pass mark of the plan audit is
@@ -122,9 +124,13 @@ Recommended:
 - **Restart state.** The two ticks follow the index-for-index list form
   `SPEC-SESS-001` uses for the tab names: two more lists beside
   `panes/<n>/tabs`, working names `panes/<n>/locked` and
-  `panes/<n>/kept`, each entry `1` or empty. An old file has neither
+  `panes/<n>/kept`, each entry `1` or empty. SESS-001 names its own key
+  `panes/<n>/tabNames`; the three lists sit side by side. An old file has
+  neither
   key and reads as nothing locked, nothing kept. **The key names are
-  whatever SESS-001 ships**; they are fixed at M0, not here.
+  whatever SESS-001 ships**; they are fixed at M0, not here. SESS-001
+  is a draft in the `WT-work-spaces` worktree and has no folder on
+  `main` yet (plan audit 1, D9) — another reason the run waits.
 - **Closed list: in memory, per pane.** `QList<ClosedTab>` in
   `PaneWidget`, newest last, cut to ten on insert. Not in `QSettings`:
   the restart opens what was open, and a list of closed tabs that
@@ -295,7 +301,7 @@ re-reads it first and takes the helper out of THUMB's version.
 ### G.5 `[MODIFY]` `src/app/Theme.cpp`, `resources/resources.qrc`, two SVGs
 
 - `QTabBar::tab[dropping="true"]` gets the hover background (`@hover@`),
-  `Theme.cpp:144-151`, the same look a folder row gets under a drag.
+  `Theme.cpp:142-149`, the same look a folder row gets under a drag.
 - Lucide `lock` and `pin` (ISC, as the other 37) as
   `resources/icons/lock.svg` and `pin.svg`, each an entry in
   `resources.qrc`. Loaded through `Icons::icon` like the rest
@@ -390,7 +396,7 @@ M1-M3 are the first half of §D and are valuable without M4-M6.
    today (`:687-705`). Checked at M0 for the new buttons.
 7. **THUMB-001's rewrite of `FileView`**: merge order, §0.
 8. **Offscreen platform**: a drag held over a tab is tested with
-   synthesized `QDragMoveEvent`s and an interval of 0, not with a real
+   synthesized `QDragMoveEvent`s and an interval of a few milliseconds, not with a real
    drag; a real one is checked once by hand on macOS at M7 and said so in
    `progress.md`.
 9. **Mac keys**: `Ctrl+Shift+W` arrives as Cmd+Shift+W there; the test
