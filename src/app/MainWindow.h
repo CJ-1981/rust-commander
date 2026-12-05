@@ -56,6 +56,7 @@ public:
         QAction *closeTab = nullptr;
         QAction *swapPanes = nullptr;
         QAction *addFavorite = nullptr;
+        QAction *saveWorkspace = nullptr;
         QAction *multiRename = nullptr;
         QAction *search = nullptr;
         QAction *duplicates = nullptr;
@@ -86,6 +87,7 @@ public:
     FileClipboard *fileClipboard() const { return m_clipboard; }
     QMenu *volumesMenu() const { return m_volumes; }
     QMenu *favoritesMenu() const { return m_favorites; }
+    QMenu *workspacesMenu() const { return m_workspaces; }
     QActionGroup *themeActions() const { return m_theme; }
     QSplitter *splitter() const { return m_splitter; }
 
@@ -113,6 +115,10 @@ private:
     void fillVolumes();
     void fillFavorites();
     void removeFavorite(const QString &path);
+    void fillWorkspaces();
+    void saveWorkspace();
+    void applyWorkspace(const QString &name);
+    void removeWorkspace(const QString &name);
 
     QSplitter *m_splitter = nullptr;
     PaneWidget *m_left = nullptr;
@@ -125,6 +131,7 @@ private:
     Actions m_actions;
     QMenu *m_volumes = nullptr;
     QMenu *m_favorites = nullptr;
+    QMenu *m_workspaces = nullptr;
     QActionGroup *m_theme = nullptr;
     QMenu *m_themeMenu = nullptr;
     Updater *m_updater = nullptr;

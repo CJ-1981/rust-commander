@@ -50,6 +50,13 @@ public:
     bool isActive() const { return m_active; }
     // The folders of the tabs, for the next start.
     QStringList tabPaths() const;
+    // The folder and the name of a tab, as a workspace stores them.
+    struct TabState {
+        QString path;   // the folder the tab shows
+        QString title;  // the name the user gave the tab; empty: the folder's name
+    };
+    // The folder and the name of every tab, left to right.
+    QVector<TabState> tabStates() const;
     bool canGoBack() const;
     bool canGoForward() const;
     bool hasSelection() const { return !selectedPaths().isEmpty(); }
@@ -104,6 +111,9 @@ public:
     // Tabs
     void addTab(const QString &path = {});
     void closeTab(int index);
+    // Replaces the whole tab set in one step: the bar is rebuilt, the new
+    // first tab is shown, and the folder is loaded once in all.
+    void setTabStates(const QVector<TabState> &tabs);
 
     // Going places
     // A folder; a file is selected in its folder.

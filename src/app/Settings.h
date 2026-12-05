@@ -18,6 +18,19 @@ public:
         QString path;
     };
 
+    // The folder and the name of one tab, as a workspace stores it.
+    struct WorkspaceTab {
+        QString path;
+        QString title;  // empty: the folder's name
+    };
+
+    // The tabs of both panes under a name.
+    struct Workspace {
+        QString name;
+        QVector<WorkspaceTab> left;
+        QVector<WorkspaceTab> right;
+    };
+
     // The store itself.
     static QSettings &values();
 
@@ -53,6 +66,10 @@ public:
 
     static QVector<Bookmark> bookmarks();
     static void setBookmarks(const QVector<Bookmark> &bookmarks);
+
+    // The saved workspaces, in list order.
+    static QVector<Workspace> workspaces();
+    static void setWorkspaces(const QVector<Workspace> &workspaces);
 
     // Window size, position and the position of the divider between the panes.
     static void saveLayout(QMainWindow *window, const QByteArray &splitterState);

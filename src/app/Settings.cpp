@@ -3,6 +3,39 @@
 #include <QDir>
 #include <QMainWindow>
 
+namespace {
+
+// The counted list of one pane inside a workspace entry: <side>/count, then
+// <side>/1/path, <side>/1/title, <side>/2/path, ... counted from 1.
+QVector<Settings::WorkspaceTab> readWorkspaceTabs(QSettings &s, const char *side)
+{
+    const QString prefix = QString::fromLatin1(side) + QLatin1Char('/');
+    QVector<Settings::WorkspaceTab> tabs;
+    const int count = s.value(prefix + "count").toInt();
+    tabs.reserve(count);
+    for (int j = 1; j <= count; ++j) {
+        const QString key = prefix + QString::number(j);
+        Settings::WorkspaceTab tab;
+        tab.path = s.value(key + "/path").toString();
+        tab.title = s.value(key + "/title").toString();
+        tabs.append(tab);
+    }
+    return tabs;
+}
+
+void writeWorkspaceTabs(QSettings &s, const char *side, const QVector<Settings::WorkspaceTab> &tabs)
+{
+    const QString prefix = QString::fromLatin1(side) + QLatin1Char('/');
+    s.setValue(prefix + "count", tabs.size());
+    for (int j = 0; j < tabs.size(); ++j) {
+        const QString key = prefix + QString::number(j + 1);
+        s.setValue(key + "/path", tabs.at(j).path);
+        s.setValue(key + "/title", tabs.at(j).title);
+    }
+}
+
+}  // namespace
+
 void Settings::storeIn(const QString &folder)
 {
     QDir().mkpath(folder);
@@ -123,6 +156,50 @@ void Settings::setBookmarks(const QVector<Bookmark> &bookmarks)
         s.setArrayIndex(i);
         s.setValue("name", bookmarks[i].name);
         s.setValue("path", bookmarks[i].path);
+    }
+    s.endArray();
+    s.endGroup();
+}
+
+// @MX:ANCHOR: [SPEC-WORK-001] the workspaces/items key layout written here is the SSOT of the storage shape: a
+// name, then left/count with left/<j>/path and left/<j>/title, and the same under right/ — the inner lists are
+// counted scalar keys, not nested arrays, because QSettings arrays do not nest. TABS-001 grows the same entries
+// (per-tab history and friends) and must read this shape first; missing sub-keys read as defaults, so entries
+// written before stay valid.
+QVector<Settings::Workspace> Settings::workspaces()
+{
+    QSettings &s = values();
+    s.beginGroup("workspaces");
+    QVector<Workspace> result;
+    const int count = s.beginReadArray("items");
+    result.reserve(count);
+    for (int i = 0; i < count; ++i) {
+        s.setArrayIndex(i);
+        Workspace workspace;
+        workspace.name = s.value("name").toString();
+        workspace.left = readWorkspaceTabs(s, "left");
+        workspace.right = readWorkspaceTabs(s, "right");
+        result.append(workspace);
+    }
+    s.endArray();
+    s.endGroup();
+    return result;
+}
+
+// @MX:NOTE: [SPEC-WORK-001] the whole array is rewritten on every save, as setBookmarks does: two app instances
+// share the store and the last whole-list write wins, so a workspace saved in the other instance can be lost
+// by a save here. No locking exists to reuse.
+void Settings::setWorkspaces(const QVector<Workspace> &workspaces)
+{
+    QSettings &s = values();
+    s.beginGroup("workspaces");
+    s.remove("items");
+    s.beginWriteArray("items", workspaces.size());
+    for (int i = 0; i < workspaces.size(); ++i) {
+        s.setArrayIndex(i);
+        s.setValue("name", workspaces[i].name);
+        writeWorkspaceTabs(s, "left", workspaces[i].left);
+        writeWorkspaceTabs(s, "right", workspaces[i].right);
     }
     s.endArray();
     s.endGroup();
