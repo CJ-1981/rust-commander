@@ -244,6 +244,14 @@ behaviour nobody has tried (`SPEC-TABS-001/plan.md` §J-1).
 
 #### COLS-001 — Column chooser (M)
 
+Run on 2026-12-05 as `SPEC-COLS-001` (Tier S, the owner's choice
+against the M estimate), plan audit PASS at 1.0, run review PASS at 89.
+The run is complete and the documentation is synced on the branch
+`WT-cols-columns`; the merge into `main` is not done yet. The "Check
+first" below was answered: the list is the custom `FileModel`, not
+`QFileSystemModel`, and the existing Type column is the kind column,
+so the SPEC adds Created and Extension only.
+
 - **Closes:** columns for date created, kind and extension (with names
   shown without their extension, as Total Commander does); choosing and
   reordering the columns per pane.
