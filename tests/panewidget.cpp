@@ -271,6 +271,7 @@ private slots:
 
     // ---- the thumbnails switch (SPEC-THUMB-001, M4) ----
     void everyPaneStartsWithoutThumbnails();
+    void aRefreshedFolderShowsTheNewPicture();
 
     // ---- the tile view (SPEC-THUMB-001, M5) ----
     void ctrl1SwapsListAndTilesAndKeepsTheCursor();
@@ -1432,6 +1433,70 @@ void TestPaneWidget::everyPaneStartsWithoutThumbnails()
     QCOMPARE(f.pane.files()->rowHeight(0), height);
     QCOMPARE(redPixels(f.pane), 0);
     QCOMPARE(f.pane.cursorPath(), cursor);
+}
+
+// AC-011a (SPEC-THUMB-001, REQ-005's refresh edge): a file rewritten after
+// its thumbnail arrived is never answered from the old picture — the
+// refresh re-asks with the new size and modification time, whose key the
+// store has never seen, and the row shows the new picture.
+void TestPaneWidget::aRefreshedFolderShowsTheNewPicture()
+{
+    ThumbnailStore::setSharedRoot(m_settings.path() + "/cache-root");
+    Fixture f;
+    QVERIFY(f.ready);
+
+    // A picture in the folder, the store warmed with its old self under the
+    // request the view makes (32 logical pixels, the file as it is now).
+    QImage red(48, 32, QImage::Format_RGB32);
+    red.fill(QColor(200, 0, 0));
+    QVERIFY(red.save(f.path("a/pic.png"), "PNG"));
+    const QFileInfo oldInfo(f.path("a/pic.png"));
+    Thumbnails::Request oldRequest;
+    oldRequest.path = f.path("a/pic.png");
+    oldRequest.size = oldInfo.size();
+    oldRequest.modified = oldInfo.lastModified();
+    oldRequest.edge = 32;
+    oldRequest.ratio = f.pane.files()->devicePixelRatioF();
+    ThumbnailStore::shared().insert(Thumbnails::keyFor(oldRequest), red);
+
+    // The switch on: the row paints the old picture.
+    f.pane.setShowsThumbnails(true);
+    const auto pixels = [&](int r, int g, int b) -> int {
+        const int row = rowOfName(*f.pane.files()->model(), QStringLiteral("pic.png"));
+        if (row < 0) {
+            return -1;
+        }
+        const QModelIndex index = f.pane.files()->model()->index(row, FileModel::NameColumn);
+        const QRect rect = f.pane.files()->visualRect(index);
+        QImage image(rect.size(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::white);
+        f.pane.files()->viewport()->render(&image, QPoint(), QRegion(rect));
+        int count = 0;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < qMin(64, image.width()); ++x) {
+                const QColor pixel = image.pixelColor(x, y);
+                if (qAbs(pixel.red() - r) <= 40 && qAbs(pixel.green() - g) <= 40
+                    && qAbs(pixel.blue() - b) <= 40) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(pixels(200, 0, 0) > 100, 10000);
+
+    // The file rewritten: bigger, blue, one second later. The old request's
+    // key can never answer for it again.
+    QImage blue(96, 64, QImage::Format_RGB32);
+    blue.fill(QColor(0, 60, 200));
+    QVERIFY(blue.save(f.path("a/pic.png"), "PNG"));
+    setModified(f.path("a/pic.png"), QDateTime::currentDateTime().addSecs(1));
+
+    // The folder refreshed: the row shows the new picture.
+    f.pane.refresh();
+    QVERIFY(f.settle());
+    QTRY_VERIFY_WITH_TIMEOUT(pixels(0, 60, 200) > 100, 10000);
+    QCOMPARE(pixels(200, 0, 0), 0);
 }
 
 // AC-014, with the tiles half of AC-012 (SPEC-THUMB-001, M5). While the

@@ -604,9 +604,11 @@ void FileView::requestVisibleThumbnails()
         if (!entry || entry->isDir || !Thumbnails::isImagePath(entry->path)) {
             continue;
         }
-        if (!m_thumbnails->cached(entry->path).isNull()) {
-            continue;  // in the store: it is already on the screen
-        }
+        // Always asked, never pre-filtered by what cached() holds: the ask
+        // itself is what ties the path to the key of the file as it is NOW,
+        // so a changed file's old picture can neither stop the new ask nor
+        // be painted for it again (REQ-005). A picture already in the
+        // store's memory costs the provider a key lookup, nothing more.
         Thumbnails::Request request;
         request.path = entry->path;
         request.size = entry->size;
