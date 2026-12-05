@@ -57,6 +57,8 @@ add_library(app_core STATIC
     src/ops/OperationsWindow.h
     src/ops/Shell.cpp
     src/ops/Shell.h
+    src/ops/UndoJournal.cpp
+    src/ops/UndoJournal.h
     src/viewer/Highlighter.cpp
     src/viewer/Highlighter.h
     src/viewer/ViewerWindow.cpp
@@ -146,7 +148,7 @@ if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     set(APP_TESTS filemodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer
                   multirename duplicates checksum clipboard filesearch compare dialogs commandline
-                  operationswindow)
+                  operationswindow undojournal)
     foreach(test IN LISTS APP_TESTS)
         add_executable(test_${test} tests/${test}.cpp)
         target_link_libraries(test_${test} PRIVATE app_core Qt6::Test)
