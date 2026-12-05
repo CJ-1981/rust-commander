@@ -137,6 +137,14 @@ public:
     // to be copied or to be moved by a paste.
     void copySelected();
     void cutSelected();
+    // The paths of what is marked (or the row under the cursor) as text on
+    // the system clipboard, one to a line.
+    void copyPaths();
+    // The names of the same rows as text.
+    void copyNames();
+    // The folder shown in the current tab as text, whether or not a row is
+    // marked or under the cursor.
+    void copyDirectoryPath();
     // Brings what the clipboard holds into this pane: a copy is copied, a
     // cut is moved.
     void paste();
@@ -215,6 +223,9 @@ private:
     void clipboardChanged();
     // Whether the rows shown are those of the folder shown.
     bool showsTheFoldersRows() const;
+    // Writes `text` to the system clipboard. The file clipboard follows a
+    // write by another on its own: a copy of files is dropped, a cut stays.
+    void putTextOnClipboard(const QString &text);
 
     Dialogs &m_dialogs;
     OperationRunner &m_runner;

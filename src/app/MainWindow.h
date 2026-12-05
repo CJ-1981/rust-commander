@@ -34,6 +34,9 @@ public:
         QAction *cut = nullptr;             // to the clipboard, for a move
         QAction *copyToClipboard = nullptr;  // to the clipboard, for a copy
         QAction *paste = nullptr;
+        QAction *copyPathAndName = nullptr;  // the paths of the marks, as text
+        QAction *copyName = nullptr;         // their names, as text
+        QAction *copyPath = nullptr;         // the folder shown, as text
         QAction *trash = nullptr;
         QAction *erase = nullptr;  // for good
         QAction *terminal = nullptr;
@@ -127,6 +130,7 @@ private:
     QMenu *m_favorites = nullptr;
     QActionGroup *m_theme = nullptr;
     QMenu *m_themeMenu = nullptr;
+    QMenu *m_copyTextMenu = nullptr;  // the three text copies, shown in the panes' context menus
     Updater *m_updater = nullptr;
     CommandLine *m_commandLine = nullptr;
     QAction *m_biggerText = nullptr;
