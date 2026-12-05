@@ -2649,6 +2649,8 @@ void TestPaneWidget::theLastTabIsNotMovedToTheOtherPane()
     QVERIFY(!deliverTabDrop(g, g.window, g.window.rect().center(), Qt::MoveAction));  // neither pane
     QCOMPARE(g.left.tabPaths().size(), 2);
     QCOMPARE(g.right.tabPaths().size(), 1);
+}
+
 // SPEC-UNDO-001. The pane's quick ops record into the journal; the tests
 // drive the journal directly — stepForUndo(), the executor, commitUndo() —
 // because a pane test has no MainWindow to run the app-level undo for them.

@@ -2461,6 +2461,8 @@ void TestMainWindow::aHandEditedColumnListCannotPutNameSecond()
     f.right()->files()->setColumnsShown(QStringList());
     QCOMPARE(f.right()->files()->columnsShown(),
              QStringList({"name", "size", "type", "modified"}));
+}
+
 // AC-020: the Edit menu opens with Undo and Redo, a separator under them, and
 // the clipboard three and the text copies after; both carry the platform keys
 // and sit in the panes' file lists, where the keys belong to the list.
@@ -2652,9 +2654,6 @@ void TestMainWindow::deleteForGoodLeavesNoStep()
     QVERIFY(!QFileInfo::exists(f.a + "/two.txt"));  // the erased file stays gone
 }
 
-QTEST_MAIN(TestMainWindow)
-#include "mainwindow.moc"
-
 // The owner found it by hand: after leaving the tiles, the rows of the list
 // kept the height of the tiles. Back from the tiles the list has its own rows
 // again: 40 with the previews on, what they were with the previews off.
@@ -2708,3 +2707,6 @@ void TestMainWindow::ctrlShift1TurnsTheThumbnailsOfTheActivePane()
     QVERIFY(!f.window->actions().thumbnails->isChecked());
     QVERIFY(!f.window->actions().tiles->isEnabled());
 }
+
+QTEST_MAIN(TestMainWindow)
+#include "mainwindow.moc"
