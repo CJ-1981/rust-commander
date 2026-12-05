@@ -30,6 +30,7 @@ work sits in the main checkout.
 | SPEC | Phase | Started | Branch | Session note |
 |---|---|---|---|---|
 | SPEC-VIEW-001 | run | 2026-12-05 | WT-view-highlight | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-view-001` |
+| SPEC-OPS-001 | run | 2026-12-05 | WT-ops-pause | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-ops-001` |
 | CLASH-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet |
 | WORK-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; SPEC-WORK-001 written (0.1.0, draft), plan review by the owner pending; audit 1 scored 0.875 and FAIL on the open clarification |
 
