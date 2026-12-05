@@ -114,3 +114,13 @@ _<pending sync-phase>_
   (`.moai/reports/plan-audit/SPEC-OPS-002-review-1.md`); the blocking
   defect D1 and the optional findings D2-D6 applied in 0.2.0 by
   manager-spec on the orchestrator's re-delegation.
+
+## Run-phase plan audit gate (2026-12-05)
+
+- audit_cache_hit: true
+- audit_verdict: PASS
+- audit_report: .moai/reports/plan-audit/SPEC-OPS-002-review-2.md
+- cached_audit_at: 2026-12-05T10:58:54Z
+- auditor_version: plan-auditor (stand-in)
+- run_branch: WT-ops-window (worktree `rust-commander-spec-ops-002`), cut from `main` at `82429f3`, after SPEC-OPS-001 was merged (`9f479c0`)
+- run_mode: solo (one writer at a time)
