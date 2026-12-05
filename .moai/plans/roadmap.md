@@ -32,7 +32,9 @@ work sits in the main checkout.
 | SPEC-DIRCMP-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `DIRCMP-001` |
 | SPEC-CLIPHIST-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `CLIPHIST-001` |
 | SPEC-FLAT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `FLAT-001` |
-| SPEC-PALETTE-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PALETTE-001` |
+| SPEC-PALETTE-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PALETTE-001`. Plan committed (`2e3bac5`), self-reviewed only: it waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
+| SPEC-OPS-002 | run | 2026-12-05 | WT-ops-window | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-ops-002`, cut from `main` after SPEC-OPS-001 was merged. Its row was closed by mistake in `f65e0a2`, which also set the SPEC's status to implemented: nothing of this SPEC is on `main`, the work is uncommitted in the worktree. Restored here, status back to the run's |
+| SPEC-TABS-001 | run | 2026-12-05 | WT-tab-menus | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-tabs-001`, cut from `main` at `a8dfc2c` by the owner's request while SPEC-THUMB-001 (which edits `addTab`, `closeTab` and `showFolder` too) is still being run. Planned as Tier M (the owner's choice), plan audit PASS at 1.0 on iteration 3. Its row was closed by mistake in `f65e0a2`, which also set the SPEC's status to implemented: nothing of this SPEC is on `main`, the work is uncommitted in the worktree. Restored here, status back to the run's |
 | SPEC-THUMB-001 | run | 2026-12-05 | WT-thumb-images | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-thumb-001`, cut from `main` by the owner's request while SPEC-VIEW-001 (also on the F3/F4 path) is still being run |
 | SPEC-COLS-001 | run | 2026-12-05 | WT-cols-columns | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-cols-001`, cut from `main` at `320b4c5`. Tier S (the owner's choice), plan audit PASS at 1.0. The row was closed by mistake in `f65e0a2`, which also set the SPEC's status to implemented: nothing of this SPEC is on `main`. Restored here, status back to the run's. Started before `SPEC-THUMB-001` merged, by the owner's choice: both change `FileView.{h,cpp}` and `tests/fileview.cpp`, so the second to merge resolves that conflict. The brief's premise that the list is built on `QFileSystemModel` is wrong: the list is the custom `FileModel` |
 | UNDO-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. Its dependencies `SPEC-OPS-001` and `SPEC-CLASH-001` are still being run in their worktrees, so the plan reads their branches |
@@ -420,18 +422,21 @@ column.
   The owner asked for it after trying the workspaces; it is planned and
   run as `SPEC-SESS-001`, a follow-up on the same branch (`17b8d31`).
   TABS-001 does not need to take it on again.
-- `TABS-001` is planned, run and merged as `SPEC-TABS-001` (`WT-tab-menus`,
-  merged into `main` on 2026-12-05). Status `implemented`: the sync phase
-  is still pending.
-- `COLS-001` is planned, run and merged as `SPEC-COLS-001` (`WT-cols-columns`,
-  merged into `main` on 2026-12-05). It was cut down to the Created and
-  Extension columns (Tier S); choosing and reordering the other columns is
-  still open. The list is the custom `FileModel`, not `QFileSystemModel`.
-  Status `implemented`: the sync phase is still pending.
+- `TABS-001` is planned as `SPEC-TABS-001` (`WT-tab-menus`, Tier M). Its
+  run is in progress and nothing of it is on `main`. (An earlier line
+  here said it was merged: wrong, from `f65e0a2`, which took a branch
+  with no commits yet for a merged one.)
+- `COLS-001` is planned as `SPEC-COLS-001` (`WT-cols-columns`). It was
+  cut down to the Created and Extension columns (Tier S); choosing and
+  reordering the other columns is still open. The list is the custom
+  `FileModel`, not `QFileSystemModel`. Its run is in progress and nothing
+  of it is on `main`. (An earlier line here said it was merged: wrong,
+  from `f65e0a2`.)
 - `OPS-001` is planned and merged as `SPEC-OPS-001` (pause and resume only,
   Tier S, `completed`); the queue, speed and time left of its brief were
-  split into `SPEC-OPS-002` (`WT-ops-window`, merged into `main` on
-  2026-12-05, status `implemented`, sync phase pending).
+  split into `SPEC-OPS-002` (`WT-ops-window`, Tier M, status `planned`).
+  Its run is in progress and nothing of it is on `main`. (An earlier line
+  here said it was merged: wrong, from `f65e0a2`.)
 - `CLASH-001` is planned and merged as `SPEC-CLASH-001` (`completed`).
 - `SESS-001` (tab names survive a restart) was not in the roadmap; it is
   planned and merged as `SPEC-SESS-001` on `WT-work-spaces`, status

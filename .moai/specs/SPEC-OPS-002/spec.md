@@ -2,7 +2,7 @@
 id: SPEC-OPS-002
 title: "Operations window: the queue, speed and time left"
 version: "0.2.0"
-status: implemented
+status: planned
 created: 2026-12-05
 updated: 2026-12-05
 author: MoAI (orchestrator)
