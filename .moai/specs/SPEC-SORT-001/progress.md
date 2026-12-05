@@ -35,7 +35,10 @@
   (§D); the message wording and its silent states — "This folder is
   empty", silent while loading and on error (§E). The owner may
   overrule each at the plan review; the tests read keys and states by
-  name, so the first two in particular cost little to change.
+  name, so the first two in particular cost little to change. (The
+  audit revision added a fourth marker, §C's alphabetical order —
+  locale collation by default, byte order the alternative; see the
+  audit record below.)
 - **Design route:** not triggered — no new screen or frontend
   deliverable beyond one painted line in an existing pane surface
   styled from the palette (plan.md §E).
@@ -64,9 +67,15 @@
   (46 slots). Suite: 18 programs (OPS-002's `operationswindow` is the
   18th; THUMB-001 will add a 19th). Expected after the run: +2 slots
   in each of the three touched programs -> 15 / 54 / 20, re-measured
-  at M0.
+  at M0. **Superseded by the revision's re-measurement below** (the
+  COLS-001/TABS-001 merges moved the absolutes; the plan documents
+  carry the re-measured figures).
 - **Other SPECs in flight, and the coexistence answer**
-  (`plan.md` §0, `research.md` §5):
+  (`plan.md` §0, `research.md` §5) — written at the draft; the
+  revision re-checked every claim against the merged tree (see the
+  audit record below: COLS-001 and TABS-001 are merged, THUMB-001's
+  branch has grown a `files/thumbnailEdge` Settings pair, and THUMB-001
+  itself is about to merge):
   - `SPEC-THUMB-001` (running, `WT-thumb-images`, in `depends_on`):
     its branch touches `FileView` heavily, `PaneWidget`,
     `MainWindow` (two View-menu actions beside `a.folderSizes`),
@@ -127,13 +136,10 @@
   `plan.md` §K H-3). The explicit-`sort()` half is not one of these —
   it is proven by the passing `sortsBySizeAndDate`
   (`tests/filemodel.cpp:201-245`).
-- **Plan audit: not run.** The independent plan-auditor was not
-  available to this session, and no stand-in was spawned. What was
-  done instead: one self-review pass against the plan-phase checklist
-  of `spec-workflow.md` (below). The Phase 1 Plan Audit Gate at
-  `/moai run` therefore re-executes (no cached verdict exists); its
-  verdict is the first real audit of these documents. No audit verdict
-  is claimed here.
+- **Plan audit: run once, as a stand-in.** The first draft of this file
+  said "not run" — true when written (no auditor was available then;
+  the self-review pass below stood in). The stand-in audit ran later
+  the same day; the record is below.
 - **Self-review pass, 2026-12-05** (checklist items and what was
   found):
   - All requirements in GEARS form, testable, no "should", no
@@ -176,6 +182,80 @@
     is merged anyway).
   - No worktree, no branch, no state-changing git command used in this
     phase; only `.moai/specs/SPEC-SORT-001/` was written (six files).
+- **Plan audit, iteration 1** (`.moai/reports/plan-audit/`\
+  `SPEC-SORT-001-review-1.md`, run 2026-12-05 against the plan as
+  written on `main` at `c38516d`, the code verified at that tree via
+  `git show`): **FAIL**, 0.94 against the 0.80 a Tier M SPEC needs —
+  the score clears the threshold, but one BLOCKING finding carries the
+  verdict. Counts: 1 BLOCKING (B-1), 1 MAJOR (M-1), 5 MINOR
+  (m-1 … m-5), plus drift recorded without defect weight (COLS-001 and
+  TABS-001 merged since the plan's read; THUMB-001's branch grew a
+  `files/thumbnailEdge` Settings pair; the baselines moved). Run by a
+  stand-in agent from the `plan-auditor` definition (the catalog's own
+  agent type is not available in this session), so it is independent of
+  the author but not the catalog's own auditor. **Findings applied in
+  place on 2026-12-05:**
+  - **B-1 (blocking) — AC-004 silently encoded the §B marker's
+    rejected alternative.** Applied: AC-004 (acceptance.md §D), its
+    plan.md §H row and its §D.1 edge now test the recommended design —
+    after a choice is stored, **both panes** of a fresh window start
+    with it (the stored pair is the app's); the key-absence half stays
+    as the both-defaults start state in both panes. REQ-SORT-004
+    already said "every pane"; no requirement changed meaning.
+  - **M-1 (major) — the `sortsBySizeAndDate` citations were wrong
+    (`:201-245` in five places).** Applied: every citation re-pinned
+    to `tests/filemodel.cpp:45` (declaration) and `:358-402`
+    (definition) with the descending flip at `:380-381`, in spec.md
+    §B, plan.md §C and §H, research.md §1 and §4, acceptance.md §D.4.
+    (The auditor's own suggested numbers `:358-397`/`:371-374` were
+    approximate; the body ends at `:402` and the flip sits at
+    `:380-381` on the tree the revision read — both opened and
+    confirmed.) The M-1 lesson is generalized: every file:line citation
+    in all six documents was re-pinned on the merged tree during this
+    revision, not only this test's.
+  - **m-1 (minor) — "alphabetical" was undefined and the words and the
+    mechanism disagreed on accented names.** Applied: plan.md §C now
+    defines alphabetical as the same collator with numeric mode off —
+    the locale's dictionary order, what the rest of the app and the
+    platform draw — and carries the new marker
+    `[NEEDS CLARIFICATION: alphabetical order]` with byte order (plain
+    code points) as the alternative; REQ-SORT-001's wording rewritten
+    to the locale order (`Éclair` with the `E` names, not last);
+    AC-001 and the M0 probe #3's printed set gain the accented name.
+  - **m-2 (minor) — the lead said "eleven files (§N…)".** Applied:
+    "twelve files change (§M — nine product sources plus three test
+    programs…)", agreeing with §M, §P and this file.
+  - **m-3 (minor) — REQ-SORT-002's "the direction turning them alike"
+    is false where a date is missing.** Applied: the requirement now
+    carries the exception ("an entry whose date for the sorted column
+    is missing … standing first in either direction, as it does
+    today"); plan.md §C documents the inherited branch
+    (`FileProxyModel.cpp:135-137`, and Created's `:142-144`);
+    AC-002 gains the dateless arrangement (a broken symlink through
+    the real listing; `QSKIP` where the platform insists on a date)
+    and its §D.1 edge says so.
+  - **m-4 (minor) — tie determinism was undocumented.** Applied:
+    plan.md §C states what breaks no tie — collator-equal rows
+    (`ABC`/`abc`; `01`/`1` under numeric mode) keep the listing's
+    order, the worker pre-sort's, itself deterministic, kept stable by
+    the proxy's stable sort — and AC-001 pins it with the `ABC`/`abc`
+    pair across re-sorts.
+  - **m-5 (minor) — `emptyMessageFor` had no "no folder ever listed"
+    input.** Applied: plan.md §E names the state (before the first
+    `setPath` the triple is the message's), and why it cannot paint
+    (the pane's list is never shown before a folder is handed over,
+    and `load()` sets `m_loading` synchronously, `FileModel.cpp:112-113`).
+  - Drift folded in: every citation re-pinned to the `main` carrying
+    the merged COLS-001 and TABS-001; §0 rewritten (COLS-001 merged —
+    kept in `depends_on` as what the plan builds on `main`; TABS-001
+    merged; THUMB-001's Settings claim corrected); baselines
+    re-measured offscreen: `test_filemodel` 13 (11 slots),
+    `test_mainwindow` 58 (56 slots), `test_fileview` 25 (23 slots),
+    `test_panewidget` 66 (64 slots), 18 programs; expected after the
+    run 15 / 60 / 27.
+- **Plan audit, iteration 2: not run.** No verdict is claimed for this
+  revision; the confirming re-audit (delta-scoped to the findings
+  above, per the auditor's retry contract) is the next step.
 - plan_complete_at: 2026-12-05T00:00:00Z
 - plan_status: audit-ready
 
@@ -193,16 +273,16 @@
 - Requirements: 6 (REQ-SORT-001..006); ceiling 16 for Tier M.
 - Acceptance criteria: 6 (AC-001..006, Given-When-Then in
   acceptance.md §D); ceiling 16.
-- `[NEEDS CLARIFICATION]` markers: 3, all in `plan.md` (§B scope of
-  the choice, §D menu shape, §E message wording and silent states),
+- `[NEEDS CLARIFICATION]` markers: 4, all in `plan.md` (§B scope of
+  the choice, §C alphabetical order — added by the audit revision,
+  §D menu shape, §E message wording and silent states),
   each with a recommendation and an alternative; the interview they
   stand in for was replaced by the roadmap brief (recorded above).
-- Plan audit: **not run** — no plan-auditor available to this session
-  and no stand-in spawned; see the plan-phase record. The Phase 1
-  gate at `/moai run` re-executes.
-- plan_status: audit-ready (self-reviewed only, like the five
-  committed draft plans of this checkout whose roadmap rows say
-  exactly that).
+- Plan audit: **iteration 1 FAIL, 0.94** (stand-in auditor; see the
+  record above). Findings applied in place on 2026-12-05; iteration 2
+  has not been run and no verdict is claimed for the revision.
+- plan_status: audit-ready (audit iteration 1 findings applied;
+  awaiting the confirming iteration 2).
 
 ## §E.2 Run-phase Evidence
 

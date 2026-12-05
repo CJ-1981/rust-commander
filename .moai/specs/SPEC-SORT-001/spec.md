@@ -22,6 +22,7 @@ depends_on: [SPEC-THUMB-001, SPEC-COLS-001]
 | Date | Author | Change |
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase), from the roadmap brief and this session's research; the interview could not be run in this session, so the brief's open questions carry recommended defaults marked in `plan.md` |
+| 2026-12-05 | MoAI (orchestrator) | Plan-audit revision (iteration 1, findings applied in place): AC-004 rewritten to the stored-pair default (B-1); every `sortsBySizeAndDate` citation re-pinned (M-1); "alphabetical" defined as the locale collation with a marker for the owner (m-1); the invalid-date exception written into REQ-SORT-002 (m-3); tie order and the no-folder input written down (m-4, m-5); citations and baselines re-pinned to the `main` that carries `SPEC-COLS-001` and `SPEC-TABS-001` |
 
 ## §A Overview
 
@@ -39,7 +40,10 @@ with no word in it.
 This SPEC adds:
 
 - a **name order** setting: natural (digits read as numbers, as today)
-  or alphabetical (character by character);
+  or alphabetical (the platform's dictionary order — the same name
+  comparison with every run of digits read as characters, so `file10`
+  comes before `file2`; byte order is the rejected alternative, kept
+  for the owner at the `plan.md` §C marker);
 - a **folder place** setting: folders before files (as today), or mixed
   in with them, ordered by the sorted column like everything else;
 - both as checkable entries of the View menu, working the way the
@@ -52,8 +56,8 @@ The sorting that exists is not redefined: the same columns sort the
 same way, the same tie-break falls back to the name order, folders keep
 standing first in a descending sort, and nothing sorts on its own — the
 only re-sorts are still the user's (a header click, now also a sort
-switch). `SPEC-COLS-001`'s Created and Extension columns, once merged,
-sort under these settings like every other column.
+switch). `SPEC-COLS-001`'s Created and Extension columns, merged onto
+`main`, sort under these settings like every other column.
 
 ### Problem statement
 
@@ -78,60 +82,61 @@ and an empty folder does not look like a mistake.
 ## §B Background
 
 - The order of a pane is decided by its `FileProxyModel`
-  (`src/panels/FileProxyModel.cpp:107-148`): a folder rule above every
+  (`src/panels/FileProxyModel.cpp:107-159`): a folder rule above every
   column (`:119-121`) keeps folders first, flipping with the direction so
   a descending sort does not sink them; a per-column switch compares by
   that column's value; ties fall back to a `QCollator` member set once,
   in the constructor, to numeric mode and case-insensitivity
   (`:8-9`) — natural order, and the only order there is
   (`FileProxyModel.h:12-14`). The collator is the tie-break of every
-  column, not only the Name column (`:144-146`).
+  column, not only the Name column (`:155-157`).
 - The proxy sorts when it is told: `setDynamicSortFilter(false)`
   (`FileProxyModel.cpp:15`) keeps data arriving later — above all the
-  folder sizes, measured one by one (`FileModel.cpp:244-247`) — from
+  folder sizes, measured one by one (`FileModel.cpp:273-274`) — from
   moving the rows under the cursor. Header clicks and the initial order
-  go through explicit `sort()` calls (`FileView.cpp:203-207`,
+  go through explicit `sort()` calls (`FileView.cpp:229-230`,
   `FileProxyModel.cpp:16`); an explicit `sort()` re-sorts the whole list
   with `dynamicSortFilter` off, which `tests/filemodel.cpp`
-  `sortsBySizeAndDate` already drives and pins (`tests/filemodel.cpp:201-245`).
-- The listing itself ends in a source reset (`FileModel.cpp:108-115`),
+  `sortsBySizeAndDate` already drives and pins (`tests/filemodel.cpp:45`,
+  `:358-402`).
+- The listing itself ends in a source reset (`FileModel.cpp:133-140`),
   after a worker-thread pre-sort in natural order
-  (`FileModel.cpp:170-179`) that only keeps the rows quiet until the
+  (`FileModel.cpp:199-207`) that only keeps the rows quiet until the
   view's criteria order them.
 - The empty folder is told only in the status line: "Nothing here" when
   no rows show and nothing is loading, "Loading…" while it runs
-  (`src/panels/PaneWidget.cpp:1520-1521`), and "%1 of %2 shown" when a
-  filter narrows a non-empty folder (`:1530-1532`). The list area paints
+  (`src/panels/PaneWidget.cpp:1939-1940`), and "%1 of %2 shown" when a
+  filter narrows a non-empty folder (`:1949-1950`). The list area paints
   nothing of the kind (`FileView::paintEvent`,
-  `src/panels/FileView.cpp:268-298`).
+  `src/panels/FileView.cpp:465-495`).
 - The quick search hides nothing — it walks the cursor and shows a small
-  label (`FileView.cpp:573-658`) — so an empty-looking list can only
+  label (`FileView.cpp:784-868`) — so an empty-looking list can only
   come from the live filter or the hidden-file rule (both in
   `filterAcceptsRow`, `FileProxyModel.cpp:89-105`), both of which are
   the view hiding rows of a folder that is not empty.
 - A folder that cannot be read (gone, no permission) lists with an
-  error (`FileModel.cpp:127-134`) that today **nothing displays** — the
+  error (`FileModel.cpp:127-141`) that today **nothing displays** — the
   proxy carries `error()` (`FileProxyModel.cpp:76-80`) and no reader
   exists (grepped). An unreadable folder is not an empty folder, and the
   new message stays silent for it.
 - The View menu is where the comparable settings live: "Show hidden
   files", "Show folder sizes", "Folder tree" — three checkable entries
-  (`MainWindow.cpp:373-381`, added at `:607-609`) acting through the
+  (`MainWindow.cpp:413-422`, added at `:651-653`) acting through the
   active pane, their checkmarks following it in `refreshActions()`
-  (`:847-849`). The folder-tree switch is the one that is remembered
+  (`:891-893`). The folder-tree switch is the one that is remembered
   the way a setting is in this app: written the moment it changes
-  (`PaneWidget.cpp:1196`), read into each pane at construction
-  (`:179`), while the two panes may still differ during a session
-  (`tests/mainwindow.cpp` `theFolderTreeSwitchShowsInBothPanes` pins the
+  (`PaneWidget.cpp:1584`), read into each pane at construction
+  (`:223`), while the two panes may still differ during a session
+  (`tests/mainwindow.cpp:1094` `theFolderTreeSwitchShowsInBothPanes` pins the
   divergence). Hidden files and folder sizes are not remembered (the
-  accessors exist for hidden files, `Settings.cpp:64-72`, but nothing
-  writes them; folder sizes are a plain member, `PaneWidget.cpp:1233-1240`);
-  text size is remembered globally (`MainWindow.cpp:692-693`, applied at
-  `:196`).
+  accessors exist for hidden files, `Settings.cpp:66-74`, but nothing
+  writes them; folder sizes are a plain member, `PaneWidget.cpp:1621-1628`);
+  text size is remembered globally (`MainWindow.cpp:734-738`, applied at
+  `:237`).
 - Settings accessors are one-line static pairs written straight through
-  (`Settings.cpp:94-102`), and the app's keys sit under `files/` for
-  exactly this kind of choice (`files/showHidden` `:64-72`,
-  `files/folderTree` `:94-102`).
+  (`Settings.cpp:96-104`), and the app's keys sit under `files/` for
+  exactly this kind of choice (`files/showHidden` `:66-74`,
+  `files/folderTree` `:96-104`).
 
 ## §C Requirements (GEARS)
 
@@ -157,8 +162,11 @@ criteria over six tests; none run yet):
 - **REQ-SORT-001** — While the name order of a pane is set to natural,
   the pane shall order names with every run of digits read as a number,
   so that `file2` comes before `file10`; while the name order is set to
-  alphabetical, the pane shall order names character by character, so
-  that `file10` comes before `file2`; and whichever is set shall decide
+  alphabetical, the pane shall order names the way the pane's own
+  collation orders them with every run of digits read as characters —
+  the locale's dictionary order, so that `file10` comes before `file2`
+  and an accented name such as `Éclair` stands with the `E` names, not
+  last; and whichever is set shall decide
   every order the name decides — the Name column's sort, the tie-break
   under every other column's sort, and the order a freshly listed folder
   arrives in — while how names of different case compare stays as it is
@@ -168,7 +176,10 @@ criteria over six tests; none run yet):
   sorted and whichever direction, descending included, as it does today;
   while the pane is set to mix folders in, the pane shall order folders
   and files together by the sorted column alone, the direction turning
-  them alike; and rows that tie in the sorted column shall follow the
+  them alike — an entry whose date for the sorted column is missing
+  excepted, standing first in either direction, as it does today (the
+  inherited branch, not these settings'); and rows that tie in the
+  sorted column shall follow the
   name order of REQ-SORT-001 under either setting.
 - **REQ-SORT-003** — While the window is open, it shall offer each of
   the two choices as a checkable entry of the View menu that acts on
@@ -212,8 +223,9 @@ criteria over six tests; none run yet):
   (`GridProxyModel.h:9`: "the file proxy below decides both") holds.
 - The message is drawn in the list area; the status line keeps every
   word it says today ("Nothing here", "Loading…", "%1 of %2 shown").
-- The run starts from a `main` that carries `SPEC-THUMB-001` and
-  `SPEC-COLS-001` (`depends_on`; plan.md §0).
+- The run starts from a `main` that carries `SPEC-COLS-001` (merged)
+  and, before the first edit, `SPEC-THUMB-001` (its merge is the run's
+  remaining precondition; `depends_on`; plan.md §0).
 
 ## §E Non-Functional Requirements
 
@@ -244,7 +256,7 @@ criteria over six tests; none run yet):
   its own work.
 - A message while the quick search finds nothing: the quick search
   hides no rows and already says "nothing like this" in its own label
-  (`FileView.cpp:653`).
+  (`FileView.cpp:864`).
 - A "this folder is empty" button (create something, paste, go up): the
   message says, it does not offer.
 - Styling the message beyond the theme's own palette: no new style
@@ -260,10 +272,11 @@ criteria over six tests; none run yet):
 
 ### Out of Scope — related code
 - Thumbnails and the tile view (`SPEC-THUMB-001`); the Created and
-  Extension columns and the header column menu (`SPEC-COLS-001`): both
-  run in their worktrees, and this SPEC is planned to run after they
-  merge, taking their code as it lands.
-- The listing pre-sort in the worker thread (`FileModel.cpp:170-179`):
+  Extension columns and the header column menu (`SPEC-COLS-001`):
+  COLS-001 is merged onto `main` and its code is what this plan reads;
+  THUMB-001 runs on `WT-thumb-images`, and this SPEC runs after its
+  merge, taking its code as it lands.
+- The listing pre-sort in the worker thread (`FileModel.cpp:199-207`):
   it stays natural and folders-first; it is the quiet order the proxy
   overrules, not a setting of its own.
 
