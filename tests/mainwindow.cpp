@@ -34,6 +34,7 @@
 #include "app/Settings.h"
 #include "app/Theme.h"
 #include "ops/Clipboard.h"
+#include "ops/OperationsWindow.h"
 #include "helpers.h"
 #include "panels/FileProxyModel.h"
 #include "panels/FileView.h"
@@ -174,6 +175,7 @@ private slots:
     void tabGoesToTheOtherPaneButNotFromAField();
     void shortcutsActOnTheActivePane();
     void f5CopiesToTheOtherPane();
+    void theWindowMenuItemFollowsTheJobs();
     void deletingForGoodAsksFirst();
     void tabsHaveTheirKeys();
     void panesCanBeSwappedAndTheDividerReset();
@@ -336,6 +338,56 @@ void TestMainWindow::f5CopiesToTheOtherPane()
     f.click(f.left(), "two.txt");
     f.window->actions().copy->trigger();
     QCOMPARE(f.dialogs.told.size(), told + 1);
+}
+
+// The Window menu holds the operations entry: it follows the jobs, shows the
+// window even before the show delay has passed, and is disabled and the
+// window gone when the last job ends.
+void TestMainWindow::theWindowMenuItemFollowsTheJobs()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    // The menu sits between View and Help.
+    const QList<QAction *> menus = f.window->menuBar()->actions();
+    int viewAt = -1;
+    for (int i = 0; i < menus.size(); ++i) {
+        if (menus.at(i)->text() == QLatin1String("&View")) {
+            viewAt = i;
+        }
+    }
+    QVERIFY2(viewAt >= 0, "no View menu in the menu bar");
+    QCOMPARE(menus.at(viewAt + 1)->text(), QLatin1String("&Window"));
+    QCOMPARE(menus.at(viewAt + 2)->text(), QLatin1String("&Help"));
+
+    QAction *operations = f.window->actions().operations;
+    QVERIFY2(operations, "the Window menu's item does not exist");
+    QVERIFY2(!operations->isEnabled(), "no job is running, yet the entry is enabled");
+
+    // A copy of 400 small files queued through the pane outlasts the show delay.
+    for (int i = 0; i < 400; ++i) {
+        writeFile(f.a + QString("/f%1.txt").arg(i, 3, 10, QLatin1Char('0')), "x");
+    }
+    // The pane's refresh of the outside change is debounced: the marks are
+    // taken only once the listing holds the files written here.
+    QVERIFY(f.settle());
+    QTRY_COMPARE_WITH_TIMEOUT(f.left()->files()->model()->rowCount(), 403, 5000);
+    f.left()->selectAll();
+    f.window->actions().copy->trigger();
+    QVERIFY2(operations->isEnabled(), "the job is running, yet the entry is disabled");
+
+    // The trigger lands on the same turn as the copy: the show delay has not
+    // passed, and the window shows all the same.
+    operations->trigger();
+    OperationsWindow *window = f.window->findChild<OperationsWindow *>();
+    QVERIFY2(window, "the entry did not show the operations window");
+    QVERIFY(window->isVisible());
+
+    // After the last job ends, the entry is disabled and the window is gone
+    // by itself.
+    QTRY_VERIFY_WITH_TIMEOUT(!operations->isEnabled(), 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(f.window->findChild<OperationsWindow *>() == nullptr, 15000);
+    QVERIFY(QFileInfo::exists(f.b + "/f000.txt"));
+    QVERIFY(QFileInfo::exists(f.b + "/f399.txt"));
 }
 
 void TestMainWindow::deletingForGoodAsksFirst()

@@ -1,17 +1,11 @@
 #include "OperationRunner.h"
 
 #include "app/Dialogs.h"
+#include "ops/OperationsWindow.h"
 
 #include <QCoreApplication>
 #include <QFileInfo>
 #include <QFutureWatcher>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QProgressBar>
-#include <QProgressDialog>
-#include <QPushButton>
-#include <QResizeEvent>
-#include <QStyle>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <chrono>
@@ -28,101 +22,6 @@ QString tr(const char *text)
     return QCoreApplication::translate("OperationRunner", text);
 }
 
-// The runner's progress window: a stock QProgressDialog with the two pause
-// buttons in a row between the bar and the Stop button. The stock dialog
-// positions its children by hand — on Qt 6.10 there is no layout object to
-// insert into, and it stretches the label over whatever height the window
-// has, so no resize makes room for the row — so after the stock layout has
-// run, the geometry is taken back and set from the children's own size hints.
-// @MX:WARN: [AUTO] the children's place is computed from style metrics and size hints, and the stock children are found as children of the dialog (the accessors are gone in Qt 6.10); the stock layout is re-applied on every resize and is corrected right after it.
-// @MX:REASON: the stock QProgressDialog has no layout on Qt 6.10 (plan H-2); the placement must be checked on a real window on macOS and Windows.
-class PauseProgressDialog : public QProgressDialog {
-public:
-    PauseProgressDialog(const QString &labelText, const QString &cancelText, int minimum,
-                        int maximum, QWidget *parent)
-        : QProgressDialog(labelText, cancelText, minimum, maximum, parent)
-        , m_label(findChild<QLabel *>())
-        , m_stop(findChild<QPushButton *>())
-        , m_bar(findChild<QProgressBar *>())
-    {
-        m_row = new QWidget(this);
-        auto *rowLayout = new QHBoxLayout(m_row);
-        rowLayout->setContentsMargins(0, 0, 0, 0);
-        m_pauseButton = new QPushButton(m_row);
-        m_pauseAllButton = new QPushButton(m_row);
-        rowLayout->addWidget(m_pauseButton);
-        rowLayout->addWidget(m_pauseAllButton);
-        m_row->show();
-    }
-
-    QPushButton *pauseButton() const { return m_pauseButton; }
-    QPushButton *pauseAllButton() const { return m_pauseAllButton; }
-
-    // Places the label, the bar, the pause row and the Stop button.
-    void placeRow()
-    {
-        if (!m_label || !m_stop || !m_bar) {
-            return;
-        }
-        QStyle *dialogStyle = style();
-        const int sp = dialogStyle->pixelMetric(QStyle::PM_LayoutVerticalSpacing, nullptr, this);
-        const int ml = dialogStyle->pixelMetric(QStyle::PM_LayoutLeftMargin, nullptr, this);
-        const int mr = dialogStyle->pixelMetric(QStyle::PM_LayoutRightMargin, nullptr, this);
-        const int mb = dialogStyle->pixelMetric(QStyle::PM_LayoutBottomMargin, nullptr, this);
-        const int mt = dialogStyle->pixelMetric(QStyle::PM_LayoutTopMargin, nullptr, this);
-        const int dialogWidth = width();
-
-        const QSize labelSize = m_label->sizeHint();
-        const QSize barSize = m_bar->sizeHint();
-        const QSize rowSize = m_row->sizeHint();
-        const QSize stopSize = m_stop->sizeHint();
-
-        const int barY = mt + labelSize.height() + sp;
-        const int rowY = barY + barSize.height() + sp;
-        const int stopY = rowY + rowSize.height() + sp;
-        // The stock size hint does not know about the row: one growth makes
-        // it fit. The stock layout that comes back with the resize is
-        // overridden right below, so nothing shifts again.
-        const int neededHeight = stopY + stopSize.height() + mb;
-        if (height() < neededHeight) {
-            resize(dialogWidth, neededHeight);
-        }
-        const bool centered =
-                dialogStyle->styleHint(QStyle::SH_ProgressDialog_CenterCancelButton, nullptr, this);
-        m_label->setGeometry(ml, mt, dialogWidth - ml - mr, labelSize.height());
-        m_bar->setGeometry(ml, barY, dialogWidth - ml - mr, barSize.height());
-        const int rowX = centered ? (dialogWidth - rowSize.width()) / 2
-                                  : dialogWidth - mr - rowSize.width();
-        m_row->setGeometry(rowX, rowY, rowSize.width(), rowSize.height());
-        const int stopX = centered ? dialogWidth / 2 - stopSize.width() / 2
-                                   : dialogWidth - mr - stopSize.width();
-        m_stop->setGeometry(stopX, stopY, stopSize.width(), stopSize.height());
-    }
-
-protected:
-    void resizeEvent(QResizeEvent *event) override
-    {
-        QProgressDialog::resizeEvent(event);  // the stock children are placed
-        placeRow();
-    }
-
-    void changeEvent(QEvent *event) override
-    {
-        QProgressDialog::changeEvent(event);
-        if (event->type() == QEvent::StyleChange) {
-            placeRow();
-        }
-    }
-
-private:
-    QLabel *m_label = nullptr;
-    QPushButton *m_stop = nullptr;
-    QProgressBar *m_bar = nullptr;
-    QWidget *m_row = nullptr;
-    QPushButton *m_pauseButton = nullptr;
-    QPushButton *m_pauseAllButton = nullptr;
-};
-
 }  // namespace
 
 // The worker thread's report and question while an operation runs.
@@ -136,7 +35,14 @@ public:
 
     bool tick(qint64 done, qint64 total, const QString &current) override
     {
-        if (!m_runner->holdIfHeld(done, total, current, m_holdTold, m_shown)) {
+        return tick(done, total, 0, 0, current);
+    }
+
+    bool tick(qint64 done, qint64 total, qint64 bytesDone, qint64 bytesTotal,
+              const QString &current) override
+    {
+        if (!m_runner->holdIfHeld(done, total, bytesDone, bytesTotal, current, m_holdTold,
+                                  m_shown)) {
             return false;
         }
         if (m_runner->m_cancelled.load()) {
@@ -152,16 +58,16 @@ public:
             m_shown = true;
             QMetaObject::invokeMethod(
                     m_runner,
-                    [runner = m_runner, done, total, current] {
-                        runner->showProgress(done, total, current);
+                    [runner = m_runner, done, total, bytesDone, bytesTotal, current] {
+                        runner->showProgress(done, total, bytesDone, bytesTotal, current);
                     },
                     Qt::QueuedConnection);
         } else if (now - m_lastUpdate >= kUpdateProgressEvery) {
             m_lastUpdate = now;
             QMetaObject::invokeMethod(
                     m_runner,
-                    [runner = m_runner, done, total, current] {
-                        runner->updateProgress(done, total, current);
+                    [runner = m_runner, done, total, bytesDone, bytesTotal, current] {
+                        runner->updateProgress(done, total, bytesDone, bytesTotal, current);
                     },
                     Qt::QueuedConnection);
         }
@@ -214,6 +120,10 @@ OperationRunner::~OperationRunner()
         const std::lock_guard<std::mutex> lock(m_holdMutex);
         m_released.notify_all();
     }
+    // Nothing of the runner is left open over the parent, not even a window
+    // for a job that is being stopped right now.
+    delete m_window;
+    m_window = nullptr;
     if (m_watcher) {
         m_watcher->waitForFinished();
     }
@@ -271,16 +181,30 @@ void OperationRunner::cancel()
 
 void OperationRunner::pause()
 {
-    const std::lock_guard<std::mutex> lock(m_holdMutex);
-    m_held = true;
+    bool holdAll = false;
+    {
+        const std::lock_guard<std::mutex> lock(m_holdMutex);
+        m_held = true;
+        holdAll = m_holdAll;
+    }
+    // The texts follow at once: while the job is held no report may come to
+    // carry them.
+    if (m_window) {
+        m_window->setHoldState(true, holdAll);
+    }
 }
 
 // @MX:NOTE: [AUTO] Pause all is two flags: m_held holds the running job, m_holdAll also starts every queued job held; Resume clears m_held only, Resume all clears both, and the queue's end clears m_holdAll.
 void OperationRunner::pauseAll()
 {
-    const std::lock_guard<std::mutex> lock(m_holdMutex);
-    m_held = true;
-    m_holdAll = true;
+    {
+        const std::lock_guard<std::mutex> lock(m_holdMutex);
+        m_held = true;
+        m_holdAll = true;
+    }
+    if (m_window) {
+        m_window->setHoldState(true, true);
+    }
 }
 
 void OperationRunner::resume()
@@ -308,20 +232,28 @@ bool OperationRunner::isHoldAll() const
 // Sets the flags Release asks for and wakes the worker if it is waiting.
 void OperationRunner::releaseHeld(bool all)
 {
+    bool held = false;
+    bool holdAll = false;
     {
         const std::lock_guard<std::mutex> lock(m_holdMutex);
         m_held = false;
         if (all) {
             m_holdAll = false;
         }
+        held = m_held;
+        holdAll = m_holdAll;
     }
     m_released.notify_all();
+    if (m_window) {
+        // The texts follow at once: while the job is held no report may come.
+        m_window->setHoldState(held, holdAll);
+    }
 }
 
 // @MX:WARN: [AUTO] the hold wait must wake on cancelled and closing, and must release m_holdMutex while it waits; never take m_mutex (the overwrite answer) here — a hold and a question can meet.
 // @MX:REASON: a wait that only Resume wakes hangs Stop, Esc and the destructor.
-bool OperationRunner::holdIfHeld(qint64 done, qint64 total, const QString &current, bool &told,
-                                 bool &shown)
+bool OperationRunner::holdIfHeld(qint64 done, qint64 total, qint64 bytesDone, qint64 bytesTotal,
+                                 const QString &current, bool &told, bool &shown)
 {
     bool held = false;
     bool tell = false;
@@ -344,16 +276,16 @@ bool OperationRunner::holdIfHeld(qint64 done, qint64 total, const QString &curre
         shown = true;  // the posted update carries the window itself
         QMetaObject::invokeMethod(
                 this,
-                [this, done, total, current] {
+                [this, done, total, bytesDone, bytesTotal, current] {
                     // The job may be over by the time this runs: its window
                     // is gone, and a stale report must not open a new one.
                     if (m_closing || !m_watcher) {
                         return;
                     }
-                    if (m_progress) {
-                        updateProgress(done, total, current);
+                    if (m_window) {
+                        updateProgress(done, total, bytesDone, bytesTotal, current);
                     } else {
-                        showProgress(done, total, current);
+                        showProgress(done, total, bytesDone, bytesTotal, current);
                     }
                 },
                 Qt::QueuedConnection);
@@ -372,11 +304,48 @@ bool OperationRunner::holdIfHeld(qint64 done, qint64 total, const QString &curre
 
 void OperationRunner::enqueue(Job job)
 {
+    job.id = m_nextJobId++;
     if (isBusy()) {
         m_queue.append(job);
+        if (m_window) {
+            m_window->setWaiting(waitingJobs());
+        }
         return;
     }
     run(job);
+}
+
+// @MX:WARN: [AUTO] m_queue is touched only on the GUI thread: enqueue and the watcher's finished handler both run there, and so does this (the operations window's Cancel is a GUI-thread click).
+// @MX:REASON: the worker never sees the queue; a drop from another thread would race the takeFirst in the finished handler.
+void OperationRunner::cancelQueued(quint64 id)
+{
+    for (int i = 0; i < m_queue.size(); ++i) {
+        if (m_queue.at(i).id != id) {
+            continue;
+        }
+        const Job job = m_queue.takeAt(i);
+        // Reported like a stopped job: nothing failed, nothing is left to do.
+        if (job.done) {
+            job.done(QString());
+        }
+        emit finished();
+        // The list shrank; the window is told after Done, so that a callback
+        // that queued something else is in it too.
+        if (m_window) {
+            m_window->setWaiting(waitingJobs());
+        }
+        return;
+    }
+}
+
+QList<OperationRunner::WaitingJob> OperationRunner::waitingJobs() const
+{
+    QList<WaitingJob> jobs;
+    jobs.reserve(m_queue.size());
+    for (const Job &job : m_queue) {
+        jobs.append({job.id, job.title});
+    }
+    return jobs;
 }
 
 void OperationRunner::run(Job job)
@@ -395,14 +364,21 @@ void OperationRunner::run(Job job)
         const QString error = watcher->result();
         watcher->deleteLater();
         m_watcher = nullptr;
-        if (m_progress) {
-            m_progress->deleteLater();
-            m_progress = nullptr;
-            m_pauseButton = nullptr;
-            m_pauseAllButton = nullptr;
-        }
         if (!error.isEmpty() && !m_closing) {
             m_dialogs.tell(job.title, error);
+        }
+        // The job's window is retired before anyone is told of the end, the
+        // way the per-job dialog was: a Done callback that queues more work
+        // must not find the row it is handed already wiped, or its new job's
+        // window deleted under it.
+        if (m_window) {
+            m_window->jobEnded();
+            // @MX:NOTE: [AUTO] the window is deleted, not kept hidden, when the last job ends: nothing is left open over finished work, and the next queue makes a new one.
+            // @MX:REASON: AC-003, AC-005 and AC-012 require no operations window left under the parent after the last job (or after the runner is gone); a kept window would be found there.
+            if (m_queue.isEmpty()) {
+                m_window->deleteLater();
+                m_window = nullptr;
+            }
         }
         if (job.done) {
             job.done(error);
@@ -429,6 +405,14 @@ void OperationRunner::run(Job job)
         }
         return error;
     }));
+
+    // The window's row is fed before the signal: what hears of the start is
+    // to see the row already carrying the new job.
+    if (m_window) {
+        m_window->jobStarted(job.title, isPaused(), isHoldAll());
+        m_window->setWaiting(waitingJobs());
+    }
+    emit jobStarted(job.id);
 }
 
 // Called on the worker thread. The question is asked on the GUI thread;
@@ -480,60 +464,73 @@ FileOps::Answer OperationRunner::askGuiThreadQuestion(bool merge, const QString 
     return m_abandoned ? FileOps::Answer(FileOps::Existing::Cancel) : m_answer;
 }
 
-void OperationRunner::showProgress(qint64 done, qint64 total, const QString &current)
+// @MX:WARN: [AUTO] the dialog's canceled->cancel connection is not carried over: Esc and the close button now only hide the operations window, and the work goes on. Do not "restore" the old stop-on-close — Stop is the only stop.
+// @MX:REASON: the owner decided it at the plan review gate (interview.md); plan H-5.
+void OperationRunner::createWindow()
 {
-    if (m_closing) {
-        return;
-    }
-    auto *dialog = new PauseProgressDialog(m_title, tr("Stop"), 0, 1000, m_parentWidget);
-    m_progress = dialog;
-    dialog->setWindowTitle(m_title);
-    dialog->setWindowModality(Qt::WindowModal);
-    // Kept open until the work is really over, including its last question.
-    dialog->setAutoClose(false);
-    dialog->setAutoReset(false);
-    dialog->setMinimumDuration(0);
-    connect(dialog, &QProgressDialog::canceled, this, &OperationRunner::cancel);
-
-    // The texts follow the state; what a click does depends on it as well.
-    m_pauseButton = dialog->pauseButton();
-    m_pauseAllButton = dialog->pauseAllButton();
-    connect(m_pauseButton, &QPushButton::clicked, this, [this] {
+    m_window = new OperationsWindow(m_parentWidget);
+    connect(m_window, &OperationsWindow::stopClicked, this, &OperationRunner::cancel);
+    connect(m_window, &OperationsWindow::pauseClicked, this, [this] {
         isPaused() ? resume() : pause();
     });
-    connect(m_pauseAllButton, &QPushButton::clicked, this, [this] {
+    connect(m_window, &OperationsWindow::pauseAllClicked, this, [this] {
         isHoldAll() ? resumeAll() : pauseAll();
     });
-    updateProgress(done, total, current);
-    m_progress->show();
-    dialog->placeRow();
+    connect(m_window, &OperationsWindow::cancelClicked, this, &OperationRunner::cancelQueued);
+    m_window->jobStarted(m_title, isPaused(), isHoldAll());
+    m_window->setWaiting(waitingJobs());
+    m_window->show();
+    m_window->raise();
 }
 
-void OperationRunner::updateProgress(qint64 done, qint64 total, const QString &current)
+// The running row's report: the file's name is what the user recognises; the
+// folder is the one they chose.
+void OperationRunner::feedRunning(qint64 done, qint64 total, qint64 bytesDone, qint64 bytesTotal,
+                                  const QString &current)
 {
-    QProgressDialog *dialog = m_progress;
-    if (!dialog) {
+    if (!m_window) {
         return;
     }
-    // setValue pumps the event loop while the window is modal (Qt does this
-    // for a modal progress dialog), so the job may end "inside" the call and
-    // take the window with it. Everything below works on the window only
-    // while it is still the one this report belongs to.
-    dialog->setValue(total > 0 ? int(qMin<qint64>(done * 1000 / total, 1000)) : 1000);
-    if (dialog != m_progress) {
-        return;
-    }
-    // The file's name is what the user recognises; the folder is the one they chose.
     QString name = current.isEmpty() ? m_title : QFileInfo(current).fileName();
     const bool held = isPaused();
     if (held) {
         name = tr("Paused: %1").arg(name);
     }
-    dialog->setLabelText(name);
-    if (m_pauseButton) {
-        m_pauseButton->setText(held ? tr("Resume") : tr("Pause"));
+    m_window->jobUpdate(done, total, bytesDone, bytesTotal, name, held, isHoldAll());
+}
+
+void OperationRunner::showOperationsWindow()
+{
+    if (m_closing || !m_watcher) {
+        return;  // no job, nothing to show; the menu item is disabled then
     }
-    if (m_pauseAllButton) {
-        m_pauseAllButton->setText(isHoldAll() ? tr("Resume all") : tr("Pause all"));
+    if (!m_window) {
+        createWindow();
+        return;
     }
+    m_window->show();
+    m_window->raise();
+}
+
+void OperationRunner::showProgress(qint64 done, qint64 total, qint64 bytesDone, qint64 bytesTotal,
+                                   const QString &current)
+{
+    // A stale report must not open a window over finished work.
+    if (m_closing || !m_watcher) {
+        return;
+    }
+    // A window the user closed stays closed; only the menu item reopens it.
+    // A fresh window is for a fresh queue: it opens itself here.
+    if (!m_window) {
+        createWindow();
+    }
+    feedRunning(done, total, bytesDone, bytesTotal, current);
+}
+
+void OperationRunner::updateProgress(qint64 done, qint64 total, qint64 bytesDone, qint64 bytesTotal,
+                                     const QString &current)
+{
+    // A hidden window is fed all the same, so that showing it again shows
+    // where the work is now.
+    feedRunning(done, total, bytesDone, bytesTotal, current);
 }
