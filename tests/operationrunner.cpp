@@ -41,17 +41,19 @@ public:
     }
     FileOps::Existing askMerge(const QString &folder) override
     {
+        mergeAskedOn = QThread::currentThread();
         mergeTargets.append(folder);
         return merge.isEmpty() ? FileOps::Existing::Cancel : merge.takeFirst();
     }
 
-    QList<FileOps::Existing> script;
+    QList<FileOps::Answer> script;  // a plain Existing converts: no name
     QList<FileOps::Existing> merge;
     QStringList targets;
     QStringList mergeTargets;
     QStringList told;
     std::function<void()> whenAsked;
     QThread *askedOn = nullptr;
+    QThread *mergeAskedOn = nullptr;
     int asked = 0;
 };
 
@@ -112,6 +114,10 @@ private slots:
     void reviewAMoveAskedForTwiceDestroysAFile();
     void reviewGoesAwayWhileAQuestionIsWaiting();
     void reviewGoesAwayWhileBusy();
+
+    // ---- SPEC-CLASH-001 ----
+    void aRenameAnswerCarriesTheNameAcrossTheThread();
+    void theFolderQuestionIsAskedOnTheGuiThread();
 };
 
 // The user presses F6 (or the Move button) twice before the pane shows that
@@ -332,6 +338,53 @@ void TestOperationRunner::reportsFailuresAndGoesOn()
     QCOMPARE(results.last(), QString());
     QCOMPARE(f.read("real.txt"), QString("r"));
     QCOMPARE(f.dialogs.told.size(), 1);
+}
+
+// A Rename answer carries its name across the hand-off with its choice: the
+// worker gets both, and the question was asked on the GUI thread.
+void TestOperationRunner::aRenameAnswerCarriesTheNameAcrossTheThread()
+{
+    Fixture f;
+    writeFile(f.source() + "/report.txt", "new");
+    writeFile(f.target() + "/report.txt", "old");
+    f.dialogs.script = {FileOps::Answer{FileOps::Existing::Rename, QStringLiteral("kept.txt")}};
+    int done = 0;
+    QString error = QStringLiteral("not done");
+    f.runner.copy({f.source() + "/report.txt"}, f.target(), [&](const QString &why) {
+        ++done;
+        error = why;
+    });
+    QTRY_COMPARE_WITH_TIMEOUT(done, 1, 15000);
+
+    QCOMPARE(error, QString());
+    QCOMPARE(f.dialogs.askedOn, QThread::currentThread());
+    QCOMPARE(f.read("report.txt"), QString("old"));
+    QCOMPARE(f.read("kept.txt"), QString("new"));
+}
+
+// The folder question crosses the same hand-off: asked on the GUI thread,
+// and its answer drives the job.
+void TestOperationRunner::theFolderQuestionIsAskedOnTheGuiThread()
+{
+    Fixture f;
+    makeFolder(f.source() + "/one");
+    makeFolder(f.target() + "/one");
+    writeFile(f.source() + "/one/a.txt", "a");
+    writeFile(f.target() + "/one/b.txt", "b");
+    f.dialogs.merge = {FileOps::Existing::Merge};
+    int done = 0;
+    QString error = QStringLiteral("not done");
+    f.runner.copy({f.source() + "/one"}, f.target(), [&](const QString &why) {
+        ++done;
+        error = why;
+    });
+    QTRY_COMPARE_WITH_TIMEOUT(done, 1, 15000);
+
+    QCOMPARE(error, QString());
+    QCOMPARE(f.dialogs.mergeAskedOn, QThread::currentThread());
+    QCOMPARE(f.dialogs.mergeTargets.size(), 1);
+    QCOMPARE(f.read("one/a.txt"), QString("a"));  // Merge drove the job
+    QCOMPARE(f.read("one/b.txt"), QString("b"));  // nothing was in the way inside
 }
 
 QTEST_MAIN(TestOperationRunner)

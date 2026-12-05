@@ -71,10 +71,7 @@ public:
 
     FileOps::Existing askMerge(const QString &folder) override
     {
-        Q_UNUSED(folder)
-        // The folder question is not put up from here yet: nothing is agreed
-        // to, so the job stops.
-        return FileOps::Existing::Cancel;
+        return m_runner->askMergeOnGuiThread(folder);
     }
 
 private:
@@ -200,6 +197,21 @@ void OperationRunner::run(Job job)
 // this thread waits for the answer.
 FileOps::Answer OperationRunner::askOnGuiThread(const QString &target)
 {
+    return askGuiThreadQuestion(false, target);
+}
+
+FileOps::Existing OperationRunner::askMergeOnGuiThread(const QString &folder)
+{
+    return askGuiThreadQuestion(true, folder).choice;
+}
+
+// The one hand-off for both questions: the question is queued to the GUI
+// thread, which puts up the dialog its kind asks for and stores the answer
+// under the mutex. The mutex guards only the two short sections here and is
+// never held while a dialog is up; a question abandoned by the destructor
+// is a Cancel for the worker.
+FileOps::Answer OperationRunner::askGuiThreadQuestion(bool merge, const QString &path)
+{
     {
         const std::lock_guard<std::mutex> lock(m_mutex);
         if (m_abandoned) {
@@ -210,10 +222,11 @@ FileOps::Answer OperationRunner::askOnGuiThread(const QString &target)
 
     QMetaObject::invokeMethod(
             this,
-            [this, target] {
-                const FileOps::Answer answer =
-                        m_closing ? FileOps::Answer(FileOps::Existing::Cancel)
-                                  : m_dialogs.askOverwrite(target);
+            [this, merge, path] {
+                const FileOps::Answer answer = m_closing
+                        ? FileOps::Answer(FileOps::Existing::Cancel)
+                        : (merge ? FileOps::Answer(m_dialogs.askMerge(path))
+                                 : m_dialogs.askOverwrite(path));
                 {
                     const std::lock_guard<std::mutex> lock(m_mutex);
                     m_answer = answer;
