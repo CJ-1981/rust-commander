@@ -262,6 +262,9 @@ private:
     int columnsForWidth(int width) const;
     int tileHeight() const;
     void setupDetailsHeader();
+    // The height of a row of the list: the preview's when they are on, what
+    // it was when off. The tiles leave their own cell height behind.
+    void applyDetailsRowHeight();
     // What a selection names: whole rows of the list, single tiles of the grid.
     QItemSelectionModel::SelectionFlags rowSelectFlags() const;
     // The connections to the selection model live here and nowhere else; made

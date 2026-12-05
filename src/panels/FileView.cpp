@@ -409,6 +409,8 @@ void FileView::setLook(Look look)
         setSortingEnabled(true);
         setupDetailsHeader();
         updateColumns();
+        // The tiles set their cell height on the same header.
+        applyDetailsRowHeight();
     }
     m_inGridChange = false;
     setMarkedPaths(marks);
@@ -498,18 +500,24 @@ void FileView::setShowsPreviews(bool on)
     }
     m_previews = on;
     if (m_look == Look::Details) {
-        // The rows are as high as the greater of what they are, the text
-        // needs and the 32 px square; off, they are what they were. The
-        // delegate's own minimum answers for the same thing (a row asked for
-        // its size hint takes the preview into account).
-        verticalHeader()->setDefaultSectionSize(
-                on ? qMax(m_detailsRowHeight, qMax(fontMetrics().height() + 10, kPreviewSize + 8))
-                   : m_detailsRowHeight);
-        doItemsLayout();
+        applyDetailsRowHeight();
     }
     if (on) {
         requestVisibleThumbnails();
     }
+}
+
+void FileView::applyDetailsRowHeight()
+{
+    // The rows are as high as the greater of what they are, the text
+    // needs and the 32 px square; off, they are what they were. The
+    // delegate's own minimum answers for the same thing (a row asked for
+    // its size hint takes the preview into account).
+    verticalHeader()->setDefaultSectionSize(
+            m_previews
+                    ? qMax(m_detailsRowHeight, qMax(fontMetrics().height() + 10, kPreviewSize + 8))
+                    : m_detailsRowHeight);
+    doItemsLayout();
 }
 
 void FileView::setCutPaths(const QStringList &paths)

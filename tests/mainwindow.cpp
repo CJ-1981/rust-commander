@@ -219,6 +219,7 @@ private slots:
     // ---- the tile view (SPEC-THUMB-001, M5) ----
     void theTileEdgeIsRemembered();
     void ctrl1SwapsTheActivePaneAndTheViewMenuHoldsTiles();
+    void leavingTheTilesGivesTheListItsRowsBack();
 
     // ---- added by the reviewer; each asserts what a user would expect ----
     void reviewDeleteInAFieldEditsTheText();
@@ -1567,3 +1568,33 @@ void TestMainWindow::ctrl1SwapsTheActivePaneAndTheViewMenuHoldsTiles()
 
 QTEST_MAIN(TestMainWindow)
 #include "mainwindow.moc"
+
+// The owner found it by hand: after leaving the tiles, the rows of the list
+// kept the height of the tiles. Back from the tiles the list has its own rows
+// again: 40 with the previews on, what they were with the previews off.
+void TestMainWindow::leavingTheTilesGivesTheListItsRowsBack()
+{
+    QTemporaryDir cacheRoot;
+    ThumbnailStore::setSharedRoot(cacheRoot.path());
+    Fixture f;
+    QVERIFY(f.ready);
+    FileView *view = f.left()->files();
+    const int plain = view->rowHeight(0);
+
+    f.window->actions().thumbnails->trigger();
+    QCOMPARE(view->rowHeight(0), 40);
+    f.window->actions().tiles->trigger();
+    QVERIFY(f.left()->showsTiles());
+    QVERIFY(view->rowHeight(0) > 40);
+
+    // Back by the tile view's own action, with the previews still on.
+    f.window->actions().tiles->trigger();
+    QVERIFY(!f.left()->showsTiles());
+    QCOMPARE(view->rowHeight(0), 40);
+
+    // And off from the tiles themselves.
+    f.window->actions().tiles->trigger();
+    f.window->actions().thumbnails->trigger();
+    QVERIFY(!f.left()->showsTiles());
+    QCOMPARE(view->rowHeight(0), plain);
+}
