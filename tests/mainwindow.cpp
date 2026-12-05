@@ -1368,6 +1368,11 @@ void TestMainWindow::theWorkspacesMenuOffersSaveTheEntriesAndARemoveSubmenu()
     const int workspaces = goActions.indexOf(menu->menuAction());
     QVERIFY(favorites >= 0);
     QCOMPARE(workspaces, favorites + 1);
+
+    // Refilling again keeps exactly one Remove submenu: the one of the fill
+    // before is deleted, not piled up hidden.
+    QVERIFY(QMetaObject::invokeMethod(menu, "aboutToShow"));
+    QCOMPARE(menu->findChildren<QMenu *>().size(), 1);
 }
 
 void TestMainWindow::applyingAWorkspaceReplacesBothPanesInOneStep()

@@ -844,6 +844,13 @@ void MainWindow::removeFavorite(const QString &path)
 void MainWindow::fillWorkspaces()
 {
     m_workspaces->clear();
+    // clear() keeps the Remove submenu of the fill before alive (its menu
+    // action is the submenu's own): it is deleted here, so that refilling
+    // does not pile up hidden menus.
+    const QList<QMenu *> staleSubmenus = m_workspaces->findChildren<QMenu *>();
+    for (QMenu *stale : staleSubmenus) {
+        delete stale;
+    }
     m_workspaces->addAction(m_actions.saveWorkspace);
     const QVector<Settings::Workspace> workspaces = Settings::workspaces();
     if (workspaces.isEmpty()) {

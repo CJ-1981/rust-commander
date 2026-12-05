@@ -272,6 +272,7 @@ private slots:
     // ---- workspaces: the tabs as a whole (SPEC-WORK-001) ----
     void tabStatesReadPathsAndTitles();
     void setTabStatesReplacesTheWholeTabSet();
+    void anApplyLeavesNoMarksBehind();
 
 private:
     QTemporaryDir m_settings;
@@ -1375,10 +1376,32 @@ void TestPaneWidget::setTabStatesReplacesTheWholeTabSet()
     f.pane.setTabStates({{f.path("a"), QString()}});
     QCOMPARE(f.pane.tabStates().size(), 1);
     QCOMPARE(f.pane.tabStates().at(0).path, f.path("a"));
-    // ... and an empty list is refused: the pane keeps its tab.
+    // ... and an empty list is refused: the pane keeps its two tabs.
+    f.pane.setTabStates({{f.path("a"), QString()}, {f.path("other"), QString()}});
+    QCOMPARE(f.pane.tabStates().size(), 2);
     f.pane.setTabStates({});
-    QCOMPARE(f.pane.tabStates().size(), 1);
+    QCOMPARE(f.pane.tabStates().size(), 2);
     QCOMPARE(f.pane.tabStates().at(0).path, f.path("a"));
+    QCOMPARE(f.pane.tabStates().at(1).path, f.path("other"));
+}
+
+void TestPaneWidget::anApplyLeavesNoMarksBehind()
+{
+    // An apply leaves every folder the pane showed, as navigating away
+    // leaves one: coming back, nothing is marked until it is marked again.
+    Fixture f;
+    QVERIFY(f.ready);
+    QTest::keyClick(f.pane.files(), Qt::Key_Space);  // marks the first row
+    QCOMPARE(f.pane.selectedPaths().size(), 1);
+    // The pane gains a tab, which keeps the marks of the folder it left —
+    // the state a user leaves behind.
+    f.pane.addTab(f.path("other"));
+    QVERIFY(f.settle());
+
+    f.pane.setTabStates({{f.path("a"), QString()}});
+    QVERIFY(f.settle());
+    QCOMPARE(f.pane.directory(), f.path("a"));
+    QCOMPARE(f.pane.selectedPaths(), QStringList());
 }
 
 QTEST_MAIN(TestPaneWidget)

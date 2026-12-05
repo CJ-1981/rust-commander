@@ -744,6 +744,13 @@ void PaneWidget::setTabStates(const QVector<TabState> &tabs)
     if (tabs.isEmpty()) {
         return;
     }
+    // The pane leaves every folder it showed: as navigateTo does for the one
+    // folder it leaves, their marks are dropped — coming back, nothing is
+    // marked until it is marked again, and the cursor comes back just the same.
+    rememberSelection(false);
+    for (const Tab &entry : m_tabList) {
+        m_remembered[entry.path].selected = QStringList();
+    }
     QList<Tab> replaced;
     replaced.reserve(tabs.size());
     for (const TabState &state : tabs) {
