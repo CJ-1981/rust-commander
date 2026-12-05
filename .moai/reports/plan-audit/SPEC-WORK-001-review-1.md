@@ -1,0 +1,61 @@
+# SPEC Review Report: SPEC-WORK-001
+
+Iteration: 1/3
+Verdict: FAIL
+Overall Score: 0.875 (Tier S PASS threshold: 0.75 — met, but overridden by a must-pass failure, MP-7)
+
+Audited at HEAD `d683d00`. No author reasoning was passed in; only the artifact files were used. Reasoning context ignored per M1 Context Isolation (none was present).
+
+Verification method: every `file:line` claim in spec.md §B and plan.md §F was opened and read at the current HEAD. `git diff --name-only f34a23a d683d00` shows only `.moai/specs/SPEC-VIEW-001/*` moved since the tree the plan cites (`f34a23a`), and `575939e→f34a23a` moved only `.moai/` documents — so the plan's line citations were verified against an unchanged `src/` and `tests/` tree. The baseline claims were verified empirically: `QT_QPA_PLATFORM=offscreen ./build/bin/test_mainwindow` → `Totals: 38 passed, 0 failed`, `test_panewidget` → `Totals: 41 passed, 0 failed`, exactly as research §6 states. The QSettings storage claims of plan.md §C were verified empirically with a scratch Qt 6.10.3 program (see D6 evidence below).
+
+## Must-Pass Results
+
+- [PASS] MP-1 REQ number consistency: `REQ-WORK-001..005` (spec.md:116, 161, 186, 222, 238) — sequential, no gaps, no duplicates, consistent `REQ-WORK-` prefix.
+- [PASS] MP-2 GEARS format compliance (judged against the REQ layer in spec.md §C only; the inline `AC-XXX` Given-When-Then entries are the verification layer and are graded under Group 4, per M3 § Scope): every REQ entry matches a GEARS pattern — `When… the window shall` (REQ-WORK-001:118, 125, 128), `While… shall` (REQ-WORK-002:166, 169; REQ-WORK-003:193, 197), `Where… the reader shall` (REQ-WORK-005:246), `The <subject> shall not`-equivalent canonical negatives present (REQ-WORK-001:125-127 "shall store nothing"; REQ-WORK-004:224-228 "no dialog appears and nothing is asked"). No informal "should/may" in normative text.
+- [PASS] MP-3 YAML frontmatter validity: all 12 canonical fields present in canonical order (spec.md:2-13) — `id`, `title`, `version` "0.1.0" quoted, `status: draft` (valid enum), `created`/`updated` ISO `2026-12-05`, `author`, `priority: P2` (valid enum), `phase: "v0.3.1 target"` (a release target; not a lifecycle word), `module`, `lifecycle: spec-anchored`, `tags` comma-separated string. No rejected alias (`created_at`/`updated_at`/`labels`/`spec_id` absent).
+- [N/A] MP-4 Section 22 language neutrality: single-language, single-project SPEC (C++/Qt file manager); no multi-language tooling enumerated. N/A auto-pass.
+- [PASS] MP-5 D7 cross-SPEC reconciliation: spec.md references `SPEC-THUMB-001` (:327, :342) and `SPEC-PATH-001` (:359); both exist at `.moai/specs/` with `status: draft`. No retired/superseded/archived reference. No BLOCKING finding.
+- [PASS] MP-6 D8 cross-platform discipline: `grep -rn syscall .moai/specs/SPEC-WORK-001/` → no matches. Auto-pass per D8-4.
+- [FAIL] MP-7 clarification gate: `grep -rn '\[NEEDS CLARIFICATION' plan.md research.md` → **plan.md:181**: `[NEEDS CLARIFICATION: which tab is current after applying a workspace]` (referenced again at plan.md:406 and progress.md:59). An unresolved marker at audit time is a must-pass failure; the orchestrator MUST resolve it via AskUserQuestion before the Implementation Kickoff Approval. Score-independent FAIL.
+
+## Category Scores (0.0-1.0, rubric-anchored)
+
+| Dimension | Score | Rubric Band | Evidence |
+|-----------|-------|-------------|----------|
+| Clarity | 0.75 | minor ambiguity in one or two requirements | Requirements are otherwise unambiguous (e.g. REQ-WORK-001:118-133 names the seam, the trim rule, the overwrite tri-state). Two defects keep it from 1.0: the REQ-WORK-003 emission clause (:199-201) is unsatisfiable as written against the code's real signal anatomy (D2), and the open current-tab marker (D1) leaves one normative outcome pinned only prospectively (plan.md:188 handles it honestly — AC-005 pins whichever is chosen). |
+| Completeness | 0.75 | one non-critical gap; frontmatter (12 required fields) complete | All sections present: HISTORY (:18), §A Overview, §B Background, §C Requirements + inline ACs + Acceptance summary (:266-278), §D Constraints, §E NFR, §F Out of Scope with five `### Out of Scope — <topic>` H3s each with `-` bullets (:315-347), §G References. Gap: the SPEC declares Tier S in §D (:297-299), plan.md:1 and progress.md, but carries no machine-readable `tier: S` field (D3). |
+| Testability | 1.0 | every AC binary-testable | All nine ACs carry a named test function and concrete assertions (spec.md:135-264): exact list contents (AC-001:141-144), exact menu shapes (AC-004), exact surviving paths (AC-009), a `QSignalSpy` count (AC-006, plan.md §G item 2) pinned empirically at M1 rather than assumed. No weasel words ("appropriate"/"reasonable"/"adequate" absent from all ACs). |
+| Traceability | 1.0 | complete both directions | Every REQ covered (REQ-001→AC-001/2/3, REQ-002→AC-004, REQ-003→AC-005/6, REQ-004→AC-007, REQ-005→AC-004/8/9); every AC references a valid REQ; the summary table (spec.md:268-278) matches the AC bodies; spec-compact.md:17-25 lists all nine ACs consistently with spec.md. |
+
+## Defects Found (structured defect-list)
+
+D1. CLARIFICATION-GATE — plan.md:181 — unresolved `[NEEDS CLARIFICATION: which tab is current after applying a workspace]`; the recommended default (first stored tab, plan.md:177-179) and the alternative (last tab, matching a restart, tests/mainwindow.cpp:626-632 — verified) are both stated, and plan.md:187-188 correctly routes the decision to the plan review with AC-005 pinning whichever is chosen — but per MP-7 an open marker at audit time forces FAIL regardless of scores. — Severity: critical — Class: blocking — Required fix: resolve via AskUserQuestion with the owner at the plan review, replace the marker in plan.md §D with the decision, and align AC-005's wording before the Implementation Kickoff Approval.
+
+D2. REQ-WORK-003 emission count contradicts the code and the plan's own pinned count — spec.md:199-201 — "The pane shall load the new folder once and say so once: one `loadTab()` and one `stateChanged()` per pane per apply, not one per tab." In the code, one `loadTab()` does not produce one `stateChanged()`: `loadTab` calls `updateStatus()` (PaneWidget.cpp:808) and `updateStatus` ends with `emit stateChanged()` (PaneWidget.cpp:1454); an additional async `listingFinished` → `updateStatus` (PaneWidget.cpp:207-214) fires when the listing arrives. The plan itself concedes the real count — plan.md §G item 2 and progress.md pin "the count observed at M1 (the anatomy's own: the explicit emit plus the one inside `updateStatus`)" = 2 synchronous emissions per apply, and H-1 counts a composed apply at "eight times or more" — so AC-006's QSignalSpy will record 2 while the REQ demands 1. A requirement that its own verification layer cannot satisfy as written. — Severity: major — Class: blocking — Required fix: reword the clause to the honest contract, e.g. "one `loadTab()` per pane per apply, and no more `stateChanged()` emissions than one navigation produces today (the pane's own anatomy, pinned by AC-006)" — or state the exact observed count explicitly.
+
+D3. Tier declared in prose but absent from frontmatter — spec.md:2-13 / spec.md:297-299 — §D says "Tier S: five requirement groups; artifact set `spec.md` + `plan.md`" and plan.md:1 and progress.md size it S, but `tier: S` is missing from the frontmatter. The tier contract is load-bearing downstream (plan-auditor PASS threshold, artifact-set expectation — Tier L absence-default would demand `acceptance.md`, `design.md` as required inputs and a stricter threshold). — Severity: minor — Class: blocking — Required fix: add `tier: S` to the frontmatter (a canonical optional field, spec-frontmatter-schema.md § Optional Fields).
+
+D4. `setTabStates` plan omits `m_selectNext` — plan.md:173-179 — §D resets `m_lastCursorRow` and `m_reloading` but not `m_selectNext`. The blocked rebuild prevents the `currentChanged` lambda from clearing it (PaneWidget.cpp:343), so a pending select-next set by a file navigation (PaneWidget.cpp:747) could scroll the applied pane's first listing to a stale row via `restoreSelection` (PaneWidget.cpp:897-908). Edge case; no AC claims it. — Severity: minor — Class: optional — Required fix: add `m_selectNext.clear()` to the §D sequence beside `m_lastCursorRow = -1`.
+
+D5. Baseline note drift in research.md — research.md:610 — "README.md 279 lines" vs the working tree's 278 (`wc -l`; progress.md and plan.md §F both say 278, matching). Nano-inconsistency in a cited baseline; the run re-reads per H-9. — Severity: minor — Class: optional — Required fix: correct research §10 to 278, or note the trailing-newline counting difference.
+
+D6. POSITIVE VERIFICATION (not a defect): the QSettings claims of plan.md §C and REQ-WORK-005 were verified empirically against the installed Qt 6.10.3 with a scratch program replicating the exact planned shape (`workspaces/items/<i>/{name, left/count, left/<j>/path, left/<j>/title, right/…}`): (a) sub-keys inside an array entry round-trip; (b) values containing a comma (`a, b`) and an equals sign (`x=y`) round-trip unchanged, as REQ-WORK-005:249-251 and AC-009 assume; (c) after `remove("items")` + a shorter `beginWriteArray`, no stale `/2/` keys remain and `beginReadArray` returns the new count — the reader cannot read stale data (plan.md §C "Read"/"Write", hazard H-3). This closes the research.md §"Not verified" gap for the INI format on macOS.
+
+## Clarification-gate context (requested by the orchestrator)
+
+The unconfirmed-decision state is documented cannot-miss-it clearly: spec.md:60-62 carries a blockquote ("Every decision in this SPEC was put to the owner and not answered… each stands as a recommendation to be confirmed at the plan review, not as the owner's choice"), §G:356-358 repeats it, plan.md §B/§C mark each decision "awaiting the owner at the plan review", and interview.md records the two unanswered rounds and the six defaults ("every answer above is an assumption, not a choice"). A later reader cannot mistake an assumption for the owner's decision. What the documents do NOT do — correctly, per MP-7 — is resolve the decisions themselves; the one hard marker (D1) must be answered by the owner before plan→run approval.
+
+## Regression Check (Iteration 2+ only)
+
+N/A — iteration 1.
+
+## Recommendation
+
+Verdict FAIL rests entirely on MP-7 (D1); the aggregate 0.875 clears the Tier S threshold. Fix route for manager-spec, in order:
+
+1. Route D1's question (which tab is current after applying) to the owner via AskUserQuestion together with the six interview defaults awaiting confirmation; write the answer into plan.md §D and align AC-005 (plan.md:188 already promises this).
+2. Fix D2 by rewording spec.md:199-201 to the code's honest emission contract (one `loadTab()`, the anatomy's own `stateChanged` count, pinned by AC-006).
+3. Fix D3 by adding `tier: S` to spec.md frontmatter.
+4. Optionally apply D4 and D5; neither blocks.
+
+Everything else audited clean, with code-verified evidence: all §B/§F citations match the tree at HEAD `d683d00` (PaneWidget Tab :167-172, m_tabList :239, tabPaths :422-429, tabTitle :642-651, addTab :653-681 with the `QSignalBlocker` at :671, closeButton :685-703, closeTab last-tab rule :707-708, renameTab askText :731-733, navigateTo :742-762, "Nothing here" :1406-1407; Settings Bookmark :16-19, accessors :101-129 with `remove`+`beginWriteArray` at :120-121; MainWindow fillFavorites :780-800, removeFavorite :802-811, Go menu :497-509, closeEvent :907-908, m_dialogs MainWindow.h:121; helpers.h:90-125 `textsAsked`; fixtures and `storeIn` sites :208-212 / :264-269). The plan's test-drive routes are real: `aboutToShow` is invoked by name in the existing favorites test (tests/mainwindow.cpp:572), actions are triggerable (:563, :588, :595, :763), no existing test uses `QTest::mouseDoubleClick` (H-5's "untried" is accurate), the Edit-menu test compares only `titles.mid(0, 3)` (:1012) and no test counts Go-menu actions, so the new submenu breaks nothing; icons `folder-input.svg`/`folder-plus.svg` exist in `resources/icons/`; the baseline arithmetic (38+7=45, 41+2=43; PATH-001-landed 42+7=49, 44+2=46) follows from the verified measured counts; and the suite count (17 programs) matches README:256.
