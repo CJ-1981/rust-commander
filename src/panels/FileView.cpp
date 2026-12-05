@@ -4,6 +4,7 @@
 #include "FileProxyModel.h"
 #include "GridProxyModel.h"
 #include "app/Theme.h"
+#include "ops/Thumbnails.h"
 
 #include <QApplication>
 #include <QContextMenuEvent>
@@ -37,6 +38,8 @@ constexpr int kScrollInterval = 60;  // ms between scroll steps
 constexpr int kMaxDragImageRows = 6;
 constexpr int kMinNameWidth = 120;  // what the Name column keeps in a narrow pane
 constexpr int kScrollBarWidth = 10;  // room left for a scrollbar
+constexpr int kPreviewSize = 32;     // the square a thumbnail takes in the Name column
+constexpr qreal kCutOpacity = 0.4;   // the opacity FileModel draws cut icons with
 
 // Paths differ in case only on Windows.
 #ifdef Q_OS_WIN
@@ -71,12 +74,18 @@ bool targetInsideDragged(const QStringList &paths, const QString &folder)
 class FileDelegate : public QStyledItemDelegate {
 public:
     // `cursorColor` tells which color to outline a row with; an invalid
-    // color means no outline.
+    // color means no outline. `thumbnail` gives the picture that takes the
+    // type icon's place while the previews are on; `previewsOn` says
+    // whether they are, for the row height.
     FileDelegate(QObject *parent, std::function<QColor(int)> cursorColor,
-                 std::function<QRect(const QModelIndex &)> rowRect)
+                 std::function<QRect(const QModelIndex &)> rowRect,
+                 std::function<QImage(const QModelIndex &)> thumbnail,
+                 std::function<bool()> previewsOn)
         : QStyledItemDelegate(parent)
         , m_cursorColor(std::move(cursorColor))
         , m_rowRect(std::move(rowRect))
+        , m_thumbnail(std::move(thumbnail))
+        , m_previewsOn(std::move(previewsOn))
     {
     }
 
@@ -85,6 +94,13 @@ public:
     {
         QStyleOptionViewItem opt = option;
         initStyleOption(&opt, index);
+        // The picture takes the type icon's place: drawn as the icon, in a
+        // square of its own, so the name keeps its place beside it.
+        const QImage picture = m_thumbnail(index);
+        if (!picture.isNull()) {
+            opt.icon = QIcon(QPixmap::fromImage(picture));
+            opt.decorationSize = QSize(kPreviewSize, kPreviewSize);
+        }
         // Only names keep their end in view when they don't fit; for a type
         // such as "Portable Document Format" the start matters more.
         if (index.column() != FileModel::NameColumn) {
@@ -130,13 +146,19 @@ public:
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
     {
         QSize size = QStyledItemDelegate::sizeHint(option, index);
-        size.setHeight(qMax(size.height(), option.fontMetrics.height() + 10));
+        int minimum = option.fontMetrics.height() + 10;
+        if (m_previewsOn()) {
+            minimum = qMax(minimum, kPreviewSize + 8);
+        }
+        size.setHeight(qMax(size.height(), minimum));
         return size;
     }
 
 private:
     std::function<QColor(int)> m_cursorColor;
     std::function<QRect(const QModelIndex &)> m_rowRect;
+    std::function<QImage(const QModelIndex &)> m_thumbnail;
+    std::function<bool()> m_previewsOn;
 };
 
 }  // namespace
@@ -183,7 +205,13 @@ FileView::FileView(QWidget *parent)
                                          return currentIndex().row() == row ? Theme::accent()
                                                                             : QColor();
                                      },
-                                     [this](const QModelIndex &index) { return rowRect(index); }));
+                                     [this](const QModelIndex &index) { return rowRect(index); },
+                                     [this](const QModelIndex &index) { return previewFor(index); },
+                                     [this] { return m_previews && m_look == Look::Details; }));
+    // A scroll brings rows in whose pictures are not asked for yet.
+    connect(verticalScrollBar(), &QScrollBar::valueChanged, this,
+            [this] { if (m_previews) requestVisibleThumbnails(); });
+    m_detailsRowHeight = verticalHeader()->defaultSectionSize();
 }
 
 void FileView::setFileModel(FileProxyModel *model)
@@ -257,6 +285,131 @@ void FileView::setTileEdge(int edge)
     if (m_look == Look::Tiles) {
         verticalHeader()->setDefaultSectionSize(tileHeight());
         updateGridGeometry();
+    }
+}
+
+void FileView::setThumbnailProvider(ThumbnailProvider *provider)
+{
+    if (m_thumbnails == provider) {
+        return;
+    }
+    m_thumbnails = provider;
+    if (m_thumbnails) {
+        connect(m_thumbnails, &ThumbnailProvider::ready, this, &FileView::onThumbnailReady);
+    }
+}
+
+void FileView::setShowsPreviews(bool on)
+{
+    if (m_previews == on) {
+        return;
+    }
+    m_previews = on;
+    if (m_look == Look::Details) {
+        // The rows are as high as the greater of what they are, the text
+        // needs and the 32 px square; off, they are what they were. The
+        // delegate's own minimum answers for the same thing (a row asked for
+        // its size hint takes the preview into account).
+        verticalHeader()->setDefaultSectionSize(
+                on ? qMax(m_detailsRowHeight, qMax(fontMetrics().height() + 10, kPreviewSize + 8))
+                   : m_detailsRowHeight);
+        doItemsLayout();
+    }
+    if (on) {
+        requestVisibleThumbnails();
+    }
+}
+
+void FileView::setCutPaths(const QStringList &paths)
+{
+    if (m_cutPaths == paths) {
+        return;
+    }
+    m_cutPaths = paths;
+    // The rows that show a picture now show it dimmed (or the other way
+    // round); a repaint is all that is needed, the model is not touched.
+    if (m_previews && m_look == Look::Details) {
+        viewport()->update();
+    }
+}
+
+// The picture of a row of the detailed list, or a null image when none is
+// shown there: previews off, another column, not an image, nothing arrived
+// yet — the type icon stays until the picture is in the store. A cut row's
+// picture comes back dimmed, the way the model dims its icons.
+QImage FileView::previewFor(const QModelIndex &index) const
+{
+    if (!m_previews || m_look != Look::Details || !m_thumbnails
+        || index.column() != FileModel::NameColumn) {
+        return {};
+    }
+    const FileEntry *entry = m_model ? m_model->entry(index) : nullptr;
+    if (!entry) {
+        return {};
+    }
+    const QImage picture = m_thumbnails->cached(entry->path);
+    if (picture.isNull()) {
+        return {};
+    }
+    if (m_cutPaths.contains(entry->path)) {
+        QImage dimmed(picture.size(), QImage::Format_ARGB32_Premultiplied);
+        dimmed.fill(Qt::transparent);
+        QPainter painter(&dimmed);
+        painter.setOpacity(kCutOpacity);
+        painter.drawImage(0, 0, picture);
+        painter.end();
+        return dimmed;
+    }
+    return picture;
+}
+
+// @MX:ANCHOR: [AUTO] requestVisibleThumbnails — the one place the pane's pictures are asked for: called when a listing lands, when the previews are switched on, on a scroll and on a resize
+// @MX:REASON: every caller goes through the same guards (previews on, Details, provider there), so a missed ask cannot split across the four entrances
+// The rows that are on the screen now are asked for their pictures; what is
+// in the store's memory already is not asked again (the provider knows).
+void FileView::requestVisibleThumbnails()
+{
+    if (!m_previews || m_look != Look::Details || !m_thumbnails || !m_model) {
+        return;
+    }
+    const int first = rowAt(0);
+    if (first < 0) {
+        return;
+    }
+    int last = rowAt(viewport()->height());
+    if (last < 0) {
+        last = m_model->rowCount() - 1;  // below the last row: that row is on the screen
+    }
+    const qreal ratio = devicePixelRatioF();
+    for (int row = first; row <= last; ++row) {
+        const FileEntry *entry = m_model->entry(m_model->index(row, FileModel::NameColumn));
+        if (!entry || entry->isDir || !Thumbnails::isImagePath(entry->path)) {
+            continue;
+        }
+        if (!m_thumbnails->cached(entry->path).isNull()) {
+            continue;  // in the store: it is already on the screen
+        }
+        Thumbnails::Request request;
+        request.path = entry->path;
+        request.size = entry->size;
+        request.modified = entry->modified;
+        request.edge = kPreviewSize;
+        request.ratio = ratio;
+        m_thumbnails->request(request);
+    }
+}
+
+// @MX:WARN: [AUTO] onThumbnailReady — a thumbnail must never arrive as a dataChanged: the model's rows would re-sort and re-filter and move under the cursor
+// @MX:REASON: FileModel.cpp:264-265 — a broad dataChanged moves the rows; the row's rect is repainted here instead, and the model is not touched
+// A picture arrived: the row is drawn again. No dataChanged — the row's rect
+// repaints and that is all.
+void FileView::onThumbnailReady(const QString &path, int edge, const QImage &image)
+{
+    Q_UNUSED(edge)
+    Q_UNUSED(image)
+    const QModelIndex index = viewIndexOfPath(path);
+    if (index.isValid()) {
+        viewport()->update(visualRect(index));
     }
 }
 
@@ -595,6 +748,9 @@ void FileView::resizeEvent(QResizeEvent *event)
         updateGridGeometry();
     } else {
         updateColumns();
+        if (m_previews) {
+            requestVisibleThumbnails();
+        }
     }
 }
 

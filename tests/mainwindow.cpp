@@ -37,6 +37,7 @@
 #include "helpers.h"
 #include "panels/FileProxyModel.h"
 #include "panels/FileView.h"
+#include "ops/Thumbnails.h"
 #include "panels/PaneWidget.h"
 #include "viewer/ImageViewerWindow.h"
 #include "viewer/ViewerWindow.h"
@@ -202,6 +203,9 @@ private slots:
     // ---- the image viewer (SPEC-THUMB-001, M3) ----
     void f3OpensAnImageInTheViewerEnterStillTheApp();
     void theViewerClosesWithTheWindow();
+
+    // ---- the thumbnails switch (SPEC-THUMB-001, M4) ----
+    void theThumbnailsSwitchFollowsTheActivePane();
 
     // ---- added by the reviewer; each asserts what a user would expect ----
     void reviewDeleteInAFieldEditsTheText();
@@ -1319,6 +1323,48 @@ void TestMainWindow::theViewerClosesWithTheWindow()
 
     QVERIFY(f.window->close());
     QTRY_VERIFY_WITH_TIMEOUT(viewer.isNull(), 5000);
+}
+
+// The switch follows the active pane, as the folder sizes do; a window that
+// never switches on leaves the user's cache alone: the store is redirected
+// to the test's temp folder, and that folder stays empty.
+void TestMainWindow::theThumbnailsSwitchFollowsTheActivePane()
+{
+    QTemporaryDir cacheRoot;
+    ThumbnailStore::setSharedRoot(cacheRoot.path());
+    Fixture f;
+    QVERIFY(f.ready);
+    QVERIFY(!f.left()->showsThumbnails());
+    QVERIFY(!f.right()->showsThumbnails());
+    QVERIFY(!f.window->actions().thumbnails->isChecked());
+    QCOMPARE(QDir(cacheRoot.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot),
+             QStringList());
+
+    // The left pane's button: clicking it marks the pane active, toggles it,
+    // and the window's check mark follows the pane that is active.
+    QToolButton *left = f.left()->buttonFor(f.window->actions().thumbnails);
+    QVERIFY(left);
+    left->click();
+    QVERIFY(f.left()->showsThumbnails());
+    QVERIFY(f.window->actions().thumbnails->isChecked());
+
+    // The other pane: the check mark goes with the pane that is active.
+    f.click(f.right(), "note.txt");
+    QCOMPARE(f.window->activePane(), f.right());
+    QVERIFY(!f.window->actions().thumbnails->isChecked());
+    QVERIFY(!f.right()->showsThumbnails());
+
+    f.click(f.left(), "one.txt");
+    QCOMPARE(f.window->activePane(), f.left());
+    QVERIFY(f.window->actions().thumbnails->isChecked());
+
+    left->click();  // off again
+    QVERIFY(!f.left()->showsThumbnails());
+    QVERIFY(!f.window->actions().thumbnails->isChecked());
+    // Nothing in these folders is an image: nothing was ever asked for, and
+    // the redirected folder is still empty.
+    QCOMPARE(QDir(cacheRoot.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot),
+             QStringList());
 }
 
 QTEST_MAIN(TestMainWindow)

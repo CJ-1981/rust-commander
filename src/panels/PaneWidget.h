@@ -12,6 +12,7 @@ class Dialogs;
 class FileClipboard;
 class FileModel;
 class FileProxyModel;
+class ThumbnailProvider;
 class QFileSystemModel;
 class QMenu;
 class QSortFilterProxyModel;
@@ -87,6 +88,9 @@ public:
     void closeCurrentTab();
     bool showsFolderSizes() const { return m_folderSizes; }
     bool showsFolderTree() const { return m_folderTree; }
+    // The thumbnails switch: one per pane, for the session only, off when
+    // the pane starts. Nothing of it is stored.
+    bool showsThumbnails() const { return m_thumbnails; }
     // Shows or hides the tree of folders beside the list.
     void toggleFolderTree();
     // The theme menu under a button of the tool bar.
@@ -96,6 +100,10 @@ public:
     void syncTree(const QString &folder);
     // Sets, remembers (Settings) and starts the computing of folder sizes.
     void setShowsFolderSizes(bool show);
+    // Switches the mini previews of the detailed list on and off; off, the
+    // pane is exactly as it was before them.
+    void setShowsThumbnails(bool show);
+    void toggleThumbnails();
     // Marks the pane as the one the shortcuts act on.
     void setActive(bool active);
     // Moves the keyboard focus to the file table.
@@ -249,4 +257,8 @@ private:
     bool m_reloading = false;
     bool m_active = false;
     bool m_folderSizes = false;
+    bool m_thumbnails = false;
+    // One maker of thumbnails per pane, on the store every pane of the
+    // process shares. It asks for nothing until the previews are on.
+    ThumbnailProvider *m_thumbnailsProvider = nullptr;
 };

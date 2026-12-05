@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QBasicTimer>
+#include <QImage>
 #include <QItemSelection>
 #include <QLabel>
 #include <QList>
@@ -13,6 +14,7 @@
 class FileProxyModel;
 class GridProxyModel;
 class QLabel;
+class ThumbnailProvider;
 class QContextMenuEvent;
 class QDragEnterEvent;
 class QDragLeaveEvent;
@@ -59,6 +61,26 @@ public:
     // Set by hand for now; the wheel over a tile view grows and shrinks it.
     void setTileEdge(int edge);
     int tileEdge() const { return m_tileEdge; }
+
+    // The maker of the list's thumbnails. The store is the only cache: the
+    // view holds no images of its own, the delegate asks through the view.
+    void setThumbnailProvider(ThumbnailProvider *provider);
+
+    // The mini previews of the detailed list: while they are on, a picture
+    // takes the type icon's place in the Name column, in a square of 32
+    // logical pixels, and the rows are as high as the greater of their height
+    // today and 40 pixels.
+    void setShowsPreviews(bool on);
+    bool showsPreviews() const { return m_previews; }
+
+    // The paths that were cut, to be moved by a paste: their picture is
+    // drawn at the cut opacity, as the model draws its icons.
+    void setCutPaths(const QStringList &paths);
+
+    // Asks the provider for the pictures of the rows that are visible now.
+    // The pane calls it when a listing arrives; the view on switching the
+    // previews on, on scrolling and on resizing.
+    void requestVisibleThumbnails();
 
     // Paths of the selected rows, top to bottom.
     QStringList selectedPaths() const;
@@ -210,6 +232,10 @@ private:
     // True while a grid reset is under way: the snapshot below is then the
     // only memory of what was marked, the indexes of the moment being stale.
     bool m_inGridChange = false;
+    // The picture of `index`'s row for the delegate, already dimmed when the
+    // row is cut; a null image when there is none to show.
+    QImage previewFor(const QModelIndex &index) const;
+    void onThumbnailReady(const QString &path, int edge, const QImage &image);
     void updateGridGeometry();
     int columnsForWidth(int width) const;
     int tileHeight() const;
@@ -222,8 +248,12 @@ private:
 
     FileProxyModel *m_model = nullptr;
     GridProxyModel *m_grid = nullptr;
+    ThumbnailProvider *m_thumbnails = nullptr;  // not owned: the pane owns it
     Look m_look = Look::Details;
     int m_tileEdge = 128;
+    bool m_previews = false;
+    int m_detailsRowHeight = 0;  // what a row of the list is high when the previews are off
+    QStringList m_cutPaths;
     int m_shiftAnchorFile = -1;  // where a run of Shift+arrows began, over the grid
     QStringList m_lastMarkPaths; // the marks, by path, as of the last change
     QString m_lastCursorPath;    // the cursor, by path, as of the last change

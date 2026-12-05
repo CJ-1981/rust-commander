@@ -1,4 +1,5 @@
 #include <QAbstractProxyModel>
+#include <QAction>
 #include <QApplication>
 #include <QClipboard>
 #include <QGuiApplication>
@@ -16,6 +17,7 @@
 #include <QMimeData>
 #include <QSignalSpy>
 #include <QTest>
+#include <QToolButton>
 #include <QTreeView>
 #include <QTimer>
 #include <QUrl>
@@ -29,6 +31,7 @@
 #include "helpers.h"
 #include "ops/Clipboard.h"
 #include "ops/OperationRunner.h"
+#include "ops/Thumbnails.h"
 #include "panels/FileModel.h"
 #include "panels/FileProxyModel.h"
 #include "panels/FileView.h"
@@ -256,6 +259,9 @@ private slots:
     void filesFromTheSystemClipboardArePastedWhenOurOwnIsEmpty();
     void escapeClearsACutButNotACopy();
     void aCutIsOverWhenItsPasteIsStopped();
+
+    // ---- the thumbnails switch (SPEC-THUMB-001, M4) ----
+    void everyPaneStartsWithoutThumbnails();
 
 private:
     QTemporaryDir m_settings;
@@ -1301,6 +1307,119 @@ void TestPaneWidget::aCutIsOverWhenItsPasteIsStopped()
     QTest::qWait(200);
     QCOMPARE(f.operations.count(), before + 1);
     clearClipboard();
+}
+
+// AC-012, the list previews' half (SPEC-THUMB-001). Every pane starts with
+// the switch off and its button unchecked: nothing is made, nothing is
+// stored, the rows keep today's height. Switched on, only that pane shows
+// the previews; the other is untouched. Switched off again, the pane is
+// what it was, the cursor where it was.
+void TestPaneWidget::everyPaneStartsWithoutThumbnails()
+{
+    // The store is redirected first, so that even an accidental shared()
+    // never reaches the user's cache.
+    ThumbnailStore::setSharedRoot(m_settings.path() + "/cache-root");
+    const QString cacheRoot = m_settings.path() + "/cache-root";
+
+    Fixture f;
+    QVERIFY(f.ready);
+    // A second pane over the same folder, as the two sides of a window are.
+    PaneWidget second{f.dialogs, f.runner};
+    {
+        auto *layout = qobject_cast<QVBoxLayout *>(f.window.layout());
+        QVERIFY(layout);
+        layout->addWidget(&second);
+        second.resize(660, 200);
+        second.move(0, 320);
+        second.show();
+        second.addTab(f.path("a"));
+        QVERIFY(QTest::qWaitFor([&] { return !second.files()->fileModel()->isLoading(); }));
+    }
+    // A picture in the folder, for the previews to show once they are on.
+    QImage picture(48, 32, QImage::Format_RGB32);
+    picture.fill(QColor(200, 0, 0));
+    QVERIFY(picture.save(f.path("a/pic.png"), "PNG"));
+    f.pane.refresh();
+    QVERIFY(f.settle());
+    second.refresh();
+    QVERIFY(QTest::qWaitFor([&] { return !second.files()->fileModel()->isLoading(); }));
+
+    // The switch of each pane stands in the row of buttons, as the window's
+    // actions do; unchecked at start.
+    QAction thumbnails{&f.window};
+    thumbnails.setCheckable(true);  // as the window's own is
+    QAction secondThumbnails{&f.window};
+    secondThumbnails.setCheckable(true);
+    f.pane.setActions({{&thumbnails, &PaneWidget::showsThumbnails}});
+    second.setActions({{&secondThumbnails, &PaneWidget::showsThumbnails}});
+    QToolButton *button = f.pane.buttonFor(&thumbnails);
+    QToolButton *secondButton = second.buttonFor(&secondThumbnails);
+    QVERIFY(button);
+    QVERIFY(secondButton);
+    QVERIFY(!button->isChecked());
+    QVERIFY(!secondButton->isChecked());
+
+    // Off is exactly as it was: nothing made, nothing stored, nothing shown.
+    QVERIFY(!f.pane.showsThumbnails());
+    QVERIFY(!second.showsThumbnails());
+    QVERIFY(!f.pane.files()->showsPreviews());
+    QVERIFY(!second.files()->showsPreviews());
+    // Today's height: what a row of the list is before the previews (the
+    // table's own default, here 30).
+    const int height = f.pane.files()->rowHeight(0);
+    QVERIFY(height >= f.pane.files()->fontMetrics().height() + 10);
+    QCOMPARE(second.files()->rowHeight(0), height);
+    QVERIFY2(!QFileInfo::exists(cacheRoot), "the cache folder was made with the switch off");
+
+    // The left pane on: previews there and only there, its button checked.
+    f.pane.setShowsThumbnails(true);
+    QVERIFY(f.pane.showsThumbnails());
+    QVERIFY(f.pane.files()->showsPreviews());
+    QVERIFY(button->isChecked());
+    QCOMPARE(f.pane.files()->rowHeight(0), qMax(height, 40));  // the greater of today and 40
+    QVERIFY(!second.showsThumbnails());
+    QVERIFY(!second.files()->showsPreviews());
+    QVERIFY(!secondButton->isChecked());
+    QCOMPARE(second.files()->rowHeight(0), height);
+
+    // The picture arrives in the left pane's list, in the 32 px square at
+    // the icon's place; the other pane keeps its type icon.
+    const auto redPixels = [](PaneWidget &pane) -> int {
+        const int row = rowOfName(*pane.files()->model(), QStringLiteral("pic.png"));
+        if (row < 0) {
+            return -1;  // the row lookup is asserted by the callers' comparisons
+        }
+        const QModelIndex index = pane.files()->model()->index(row, FileModel::NameColumn);
+        const QRect rect = pane.files()->visualRect(index);
+        QImage image(rect.size(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::white);
+        pane.files()->viewport()->render(&image, QPoint(), QRegion(rect));
+        int count = 0;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < qMin(64, image.width()); ++x) {
+                const QColor pixel = image.pixelColor(x, y);
+                if (qAbs(pixel.red() - 200) <= 40 && pixel.green() <= 60 && pixel.blue() <= 60) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(redPixels(f.pane) > 100, 10000);
+    QCOMPARE(redPixels(second), 0);
+    // ... and it was made and stored: the redirect folder holds a thumbnail now.
+    QVERIFY(QFileInfo(cacheRoot).isDir());
+    QVERIFY(!QDir(cacheRoot).entryList(QDir::Files).isEmpty());
+
+    // Off again: the pane is what it was, the cursor where it was.
+    const QString cursor = f.pane.cursorPath();
+    f.pane.setShowsThumbnails(false);
+    QVERIFY(!f.pane.showsThumbnails());
+    QVERIFY(!f.pane.files()->showsPreviews());
+    QVERIFY(!button->isChecked());
+    QCOMPARE(f.pane.files()->rowHeight(0), height);
+    QCOMPARE(redPixels(f.pane), 0);
+    QCOMPARE(f.pane.cursorPath(), cursor);
 }
 
 QTEST_MAIN(TestPaneWidget)

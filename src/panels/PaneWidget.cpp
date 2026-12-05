@@ -11,6 +11,7 @@
 #include "ops/FileOps.h"
 #include "ops/OperationRunner.h"
 #include "ops/Shell.h"
+#include "ops/Thumbnails.h"
 
 #include <QAction>
 #include <QCoreApplication>
@@ -210,6 +211,7 @@ PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *paren
         if (m_folderSizes) {
             m_model->requestFolderSizes();
         }
+        m_view->requestVisibleThumbnails();
         updateStatus();
     });
     connect(m_model, &FileModel::listingFailed, this, &PaneWidget::updateStatus);
@@ -318,8 +320,10 @@ void PaneWidget::buildUi()
     // drives instead of the contents of the disk.
     m_tree->setRootIndex(m_treeProxy->mapFromSource(m_treeModel->index(QDir::rootPath())));
     m_split->addWidget(m_tree);
+    m_thumbnailsProvider = new ThumbnailProvider(ThumbnailStore::shared(), this);
     m_view = new FileView;
     m_view->setFileModel(m_proxy);
+    m_view->setThumbnailProvider(m_thumbnailsProvider);
     m_split->addWidget(m_view);
     m_split->setStretchFactor(0, 0);
     m_split->setStretchFactor(1, 1);
@@ -1179,6 +1183,21 @@ void PaneWidget::setShowsFolderSizes(bool show)
     updateActions();
 }
 
+void PaneWidget::setShowsThumbnails(bool show)
+{
+    if (m_thumbnails == show) {
+        return;
+    }
+    m_thumbnails = show;
+    m_view->setShowsPreviews(show);
+    updateActions();
+}
+
+void PaneWidget::toggleThumbnails()
+{
+    setShowsThumbnails(!m_thumbnails);
+}
+
 void PaneWidget::showFilter()
 {
     m_filter->setFocus(Qt::OtherFocusReason);
@@ -1233,7 +1252,11 @@ void PaneWidget::moveToOtherPane()
 void PaneWidget::clipboardChanged()
 {
     // The model is told which paths are cut; it knows nothing of the clipboard itself.
-    m_model->setCutPaths(m_clipboard && m_clipboard->isCut() ? m_clipboard->paths() : QStringList());
+    const QStringList cut = m_clipboard && m_clipboard->isCut() ? m_clipboard->paths()
+                                                               : QStringList();
+    m_model->setCutPaths(cut);
+    // The view's thumbnails are dimmed by the same list.
+    m_view->setCutPaths(cut);
     updateActions();
 }
 

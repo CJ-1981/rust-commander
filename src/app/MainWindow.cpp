@@ -306,6 +306,10 @@ void MainWindow::createActions()
     a.folderSizes = make(nullptr, "list-filter", tr("Show folder sizes"), {key("Ctrl+L")},
                          [pane] { pane()->toggleFolderSizes(); });
     a.folderSizes->setCheckable(true);
+    // The thumbnails: a switch per pane, for the session only, no shortcut.
+    a.thumbnails = make(nullptr, "image", tr("Thumbnails"), {},
+                        [pane] { pane()->toggleThumbnails(); });
+    a.thumbnails->setCheckable(true);
     a.folderTree = make(nullptr, "folder-tree", tr("Folder tree"), {key("Ctrl+Shift+T")},
                         [pane] { pane()->toggleFolderTree(); });
     a.folderTree->setCheckable(true);
@@ -454,6 +458,7 @@ void MainWindow::createActions()
         {},
         {a.hidden, &PaneWidget::showsHidden},
         {a.folderSizes, &PaneWidget::showsFolderSizes},
+        {a.thumbnails, &PaneWidget::showsThumbnails},
     };
     m_left->setActions(row);
     m_right->setActions(row);
@@ -752,6 +757,7 @@ void MainWindow::refreshActions()
     m_actions.forward->setEnabled(pane->canGoForward());
     m_actions.hidden->setChecked(pane->files()->fileModel()->showHidden());
     m_actions.folderSizes->setChecked(pane->showsFolderSizes());
+    m_actions.thumbnails->setChecked(pane->showsThumbnails());
     m_actions.folderTree->setChecked(pane->showsFolderTree());
     // An open eye over files that are shown, a closed one over files that are not.
     Icons::setIcon(m_actions.hidden, m_actions.hidden->isChecked() ? "eye" : "eye-off");
