@@ -31,7 +31,6 @@ work sits in the main checkout.
 |---|---|---|---|---|
 | SPEC-OPS-002 | run | 2026-12-05 | WT-ops-window | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-ops-002`, cut from `main` after SPEC-OPS-001 was merged |
 | SPEC-THUMB-001 | run | 2026-12-05 | WT-thumb-images | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-thumb-001`, cut from `main` by the owner's request while SPEC-VIEW-001 (also on the F3/F4 path) is still being run |
-| SPEC-SESS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; a follow-up to SPEC-WORK-001 asked for by the owner after trying it: tab names survive a restart. Planned in `WT-work-spaces`'s worktree, on top of the workspaces code |
 | UNDO-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. Its dependencies `SPEC-OPS-001` and `SPEC-CLASH-001` are still being run in their worktrees, so the plan reads their branches |
 | TABS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout. Planned as `SPEC-TABS-001` (Tier M by the owner's choice; 18 files, over the L line by count), plan audit PASS at 1.0 on iteration 3. The row stays until the run is ordered |
 | COLS-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. The first roadmap item without a SPEC or a row when the session started (after TABS-001, which already had a row) |
@@ -411,3 +410,10 @@ When a SPEC is planned, add its real ID and folder name here if they differ
 from the proposal, so later sessions do not plan the same work twice. When
 it is committed, move its line from the roadmap to the gap table's "Have"
 column.
+
+- `WORK-001` is planned and run as `SPEC-WORK-001` (workspaces; commits
+  `29e0572`, `127ae9a` on `WT-work-spaces`, not merged). Its plan left
+  "tab names do not survive a restart" out, as a candidate for TABS-001.
+  The owner asked for it after trying the workspaces; it is planned and
+  run as `SPEC-SESS-001`, a follow-up on the same branch (`17b8d31`).
+  TABS-001 does not need to take it on again.
