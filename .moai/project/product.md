@@ -35,9 +35,11 @@ Rust Commander is a keyboard-driven, dual-pane file manager in the spirit of Tot
 - Clipboard: Ctrl+C copies and Ctrl+X cuts the marked items (or the row under the cursor), Ctrl+V pastes into the folder under the cursor or the folder shown; a copy is shared with Finder or Explorer through the system clipboard, a cut is app-internal (`FileClipboard`, `src/ops/Clipboard.{h,cpp}`). The Edit menu also copies text: *Copy path and name*, *Copy name* and *Copy path* put the paths of the marked items, their names, or the folder shown on the system clipboard (`PaneWidget::copyPaths`, `copyNames`, `copyDirectoryPath`).
 - Marking: rubber-band selection, mark/unmark, select / unselect group by wildcard, select all.
 - Quick search, live filter, optional hidden-file display, optional folder sizes, a per-pane choice of which columns the file list shows and in which order (with a per-pane hiding of name extensions), and folder listings refreshed automatically when another program changes the folder.
+- Thumbnails: a per-pane switch, for the session only (`Ctrl+Shift+1`, a toolbar button and a View-menu item; every pane starts with it off), that shows a small picture (32 px) in the place of the type icon in the detailed list. While it is on, `Ctrl+1` swaps that pane between the list and the tile view — the files as a grid of pictures with their names below — and `Ctrl+wheel` over the tiles sizes them (48–256 px; the edge is remembered under `files/thumbnailEdge`). The engine (`src/ops/Thumbnails.{h,cpp}`) detects images by the suffixes the process's image readers report, decodes on its own two worker threads only for the rows on screen, and keeps the pictures in a 64 MiB memory cache and a 200 MiB disk cache under the user's cache location, made at the first write; a pane with the switch off never touches the cache (`GridProxyModel` lays the tiles out).
 
 ### Viewer and editor
 - A text viewer and editor (`src/viewer/ViewerWindow.{h,cpp}`) opened from a pane; a file of a known type opens in color (`src/viewer/Highlighter.{h,cpp}` colors keywords, strings, comments, numbers and preprocessor lines by rule, in the syntax colors of the scheme in use). The coloring is rule-based, not a parser; there is no on/off switch, and a window that is already open keeps its colors when the theme changes.
+- An image viewer (`src/viewer/ImageViewerWindow.{h,cpp}`): `F3` or `F4` on an image file opens the picture there instead (`Enter` and a double-click still open it with the system's application). It opens fitted to the window; `+`/`=`/`-` zoom and `0` is 100 %, `Enter` fits again, dragging and the arrow keys pan, `N`/`P`/`PgDn`/`PgUp` walk the folder's pictures (the pane's order; by name when the path was typed), an animated GIF plays, `Esc` closes, and the window closes with the main window. The file is read and decoded off the GUI thread under a 256 MiB bound; a picture that cannot be shown gets a message and an *Open it with its application* button. The formats are what Qt reads (PNG, JPEG, GIF, BMP, ICO, SVG always; WebP and TIFF where the image-format plugins are installed); HEIC and camera RAW are not supported.
 
 ### Tools (`src/tools`)
 - **Content search** — regex search in file names and contents, results shown in a table (`SearchWindow`, `FileSearch`).
@@ -57,7 +59,7 @@ Rust Commander is a keyboard-driven, dual-pane file manager in the spirit of Tot
 
 ### Update and packaging
 - Self-updater (`src/app/Updater`): checks the GitHub Releases API, picks the platform archive, verifies its SHA-256 digest against the release's digest, and swaps the app in after it quits. The Help menu has a "Check for updates at startup" toggle, but no check runs at startup today (`Updater::checkQuietly()` has no caller).
-- Off-screen rendering mode (`--render <png>`) for checking the look from scripts and tests.
+- Off-screen rendering mode (`--render <png>`; `--tiles` renders the tile view) for checking the look from scripts and tests.
 
 ## Use Cases
 

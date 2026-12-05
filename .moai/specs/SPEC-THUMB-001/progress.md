@@ -1484,7 +1484,125 @@ sync_phase_notes: >
 
 ## §E.4 Sync-phase Audit-Ready Signal
 
-_<pending sync-phase>_
+```yaml
+sync_complete_at: 2026-12-05
+sync_commit_sha: pending (this signal rides the sync commit itself; the
+                   orchestrator merges the branch afterwards)
+sync_status: complete
+documents_changed:
+  - "README.md (worktree): the image viewer joins the F3/F4 bullet with its
+    keys and its formats sentence (Qt's readable formats; WebP and TIFF only
+    where the image-format plugins are installed; HEIC and RAW named as not
+    supported); the Thumbnails switch and the tile view got two bullets in
+    Looking at files; the keyboard reference gained Ctrl+Shift+1, Ctrl+1 and
+    the image viewer's zoom and next/previous rows, and the Ctrl+wheel row
+    names the tile sizing; the tests paragraph says twenty programs and
+    names thumbnails and imageviewer; --render grew [--tiles]"
+  - ".moai/project/product.md (worktree): a Thumbnails/tile-view bullet in
+    File management (switch, 32 px previews, grid, Ctrl+wheel edge, engine
+    and caches) and an image-viewer bullet under Viewer and editor; the
+    off-screen rendering line carries --tiles"
+  - ".moai/project/structure.md (worktree): the tree comments and the icons
+    count (41, was 35); 20 test executables and the 20-name APP_TESTS list
+    (was 18/17, both stale); the module map carries GridProxyModel,
+    ImageViewerWindow and Thumbnails; the who-includes-whom rows of
+    MainWindow, PaneWidget, FileView refreshed and rows added for
+    ImageViewerWindow.cpp and Thumbnails.cpp; the FileView, PaneWidget,
+    GridProxyModel, Thumbnails and ImageViewerWindow module rows written;
+    the threading model is three ways now (the provider's own two-thread
+    pool) and the image viewer's off-GUI-thread load joins item 2;
+    files/thumbnailEdge in the State Persistence table and the per-session
+    switches named in the in-memory list; the tests-layout coverage and
+    QSKIP counts refreshed (26, was 18; the Trash skip moved to
+    tests/fileops.cpp:485); three new rows in Where to Change What; the
+    main.cpp row describes --tiles"
+  - ".moai/project/tech.md (worktree): a framework bullet for the UI-free
+    thumbnail engine; --tiles in the offscreen/render bullet; the Test
+    section says 20 CTest entries and 404 declared test functions (was
+    17 / 269, stale since before the merge) in about 17.7k lines; the CI
+    section records modules: 'qtimageformats' beside archives: 'qtbase
+    qtsvg' (the unverified install form, with the research fallback named)
+    and the plugin-listing gate of both packaging jobs"
+frontmatter_status_transitions:
+  spec.md: "in-progress -> implemented; updated: 2026-12-05 (the date was
+           already today and stays)"
+  plan.md_acceptance.md_progress.md: "no transition written: none of the
+           three carries a frontmatter block (verified across all 25 SPEC
+           folders of the repository — only spec.md ever carries one), so
+           the one frontmatter transition of this sync lands on spec.md,
+           exactly as M1's draft -> in-progress flip did"
+facts_checked_against_code:
+  - "the switch: a.thumbnails with Ctrl+Shift+1 (MainWindow.cpp:424), in the
+    pane button row (:595) and the View menu (:668); a.tiles with Ctrl+1
+    (:430), enabled only while the active pane's switch is on (:912)"
+  - "the viewer: showViewer opens ImageViewerWindow for any file
+    Thumbnails::isImagePath accepts, F3 and F4 alike (MainWindow.cpp:929);
+    Enter/double-click keep Shell::open"
+  - "the viewer's keys read from ImageViewerWindow::keyPressEvent: Esc, N /
+    PgDn, P / PgUp, + / =, -, 0, Enter refits, arrows pan; drag pans;
+    Ctrl+wheel zooms (the header and eventFilter)"
+  - "the engine: ThumbnailProvider::m_pool.setMaxThreadCount(2)
+    (Thumbnails.cpp:358); ThumbnailStore defaults 64 MiB memory / 200 MiB
+    disk (Thumbnails.h:62-64); the 256 MiB decoded guard (Thumbnails.cpp:25)
+    and the viewer's 256 MiB file/decoded guards (ImageViewerWindow.cpp:76-77)"
+  - "the setting: Settings::thumbnailEdge() reads files/thumbnailEdge,
+    clamped 48..256, default 128 (Settings.cpp:96-103)"
+  - "CI: both jobs' install-qt-action carry modules: 'qtimageformats'
+    (ci.yml:57, :322); the macOS step greps libqwebp libqtiff libqsvg
+    (:204-219), the Windows step filters qwebp qtiff qsvg DLLs (:436-449)"
+  - "--tiles: main.cpp renderTo switches both panes on, redirects the store
+    under the render temp folder, waits until both providers are idle"
+  - "counts: APP_TESTS lists 20 programs (CMakeLists.txt:155-157); the test
+    sources declare 409 no-argument private slots, 5 of them fixture slots
+    (initTestCase / init) -> 404 declared test functions; tests/*.cpp is
+    17,744 lines, tests/helpers.h 132"
+test_totals:
+  measured_by: "not re-run by the sync phase (nothing it does changes code);
+                the orchestrator's verification after the merge stands:
+                RC_TEST_TRASH=1 ctest --timeout 180 -> 100% passed, 20 of 20"
+  suite: "20 programs, 442 passed, 0 failed (E.2.5's post-merge totals)"
+  note: "the sync phase documents declared counts (409 slots / 404 test
+         functions) from the sources; §E.2's recorded console totals were
+         not re-checked by running anything"
+corrections_to_earlier_sections: none  # §E.1-§E.3 stand as written; E.2.5
+                   # already records the merge itself. One count in the docs
+                   # (not in this file) was stale from before the merge and
+                   # is corrected by this sync: tech.md's 17 programs / 269
+                   # test functions missed operationswindow as well.
+observations_for_the_review:
+  - "M5's note says the --tiles render waits '5 s at most'; the code's loop
+    is 250 polls of 10 ms (main.cpp), i.e. about 2.5 s of sleeping plus
+    event-loop time. structure.md describes the loop as 250 polls. §E.2 is
+    manager-develop's and was not rewritten."
+  - "the E.2.5 console total for test_thumbnails ('11 passed, 1 skipped')
+    sits two above the program's ten declared slots; the sync phase ran no
+    tests and cannot reconcile it statically — the declared counts in
+    tech.md/structure.md come from the sources"
+stays_unverified:
+  - "AC-022's CI half: the modules-beside-archives install form and both
+    plugin-listing steps await a CI run; the Windows half is the PR's
+    pre-merge gate (M6's verdict PARTIAL stands)"
+  - "AC-009b (WebP/TIFF) skipped on this machine — no qtimageformats plugin
+    locally; on a machine with the plugins the slot renders both (R-8)"
+  - "the on-screen look beyond the --tiles render pictures under
+    /tmp/moai-thumb-run/renders/ (acceptance.md §D.4)"
+  - "real-hardware keys on macOS: Cmd+1 through the native menu bar is
+    owner-confirmed (E.2.4); Cmd+Shift+1 and a hardware Ctrl+wheel over
+    tiles remain hand-check material"
+  - "Windows: never built or run for this SPEC (no Windows machine; the CI
+    gate is the evidence once it runs)"
+sync_phase_record: >
+  manager-docs brought README.md and .moai/project/{product,structure,tech}.md
+  up to date with the code on WT-thumb-images at f5278f9 (the merge of main
+  at d672128 included), filled this section, and performed the one
+  frontmatter transition in-progress -> implemented with a HISTORY row, all
+  on one commit. The bodies of spec.md, plan.md and acceptance.md were not
+  touched. The suite was not run and the real GUI was not started; every
+  sentence written was checked against the sources listed above. The
+  roadmap row is the orchestrator's, as is the merge and the later
+  implemented -> completed close.
+```
+
 
 ## Plan audit
 
