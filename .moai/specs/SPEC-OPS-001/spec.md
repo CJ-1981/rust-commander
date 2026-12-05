@@ -2,7 +2,7 @@
 id: SPEC-OPS-001
 title: "Pause and resume for file operations"
 version: "0.2.1"
-status: draft
+status: in-progress
 created: 2026-12-05
 updated: 2026-12-05
 author: MoAI (orchestrator)
