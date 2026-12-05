@@ -155,10 +155,36 @@ FileOps::Answer GuiDialogs::askForNewName(const QString &target)
     }
 }
 
+// The folder question: a small modal of its own, since a folder meeting a
+// folder has other answers than a file has. Merge is the default button, so
+// Return says Merge; Esc stays on Cancel.
 FileOps::Existing GuiDialogs::askMerge(const QString &folder)
 {
-    Q_UNUSED(folder)
-    // The folder question has no dialog of its own yet: nothing is agreed to,
-    // so the job stops.
+    QMessageBox box(m_parent);
+    box.setIcon(QMessageBox::Question);
+    box.setWindowTitle(tr("Already there"));
+    box.setText(tr("A folder with this name is already there."));
+    box.setInformativeText(folder);
+    box.setStandardButtons(QMessageBox::Cancel);
+    QAbstractButton *merge = box.addButton(tr("Merge"), QMessageBox::ActionRole);
+    QAbstractButton *replace = box.addButton(tr("Replace"), QMessageBox::ActionRole);
+    QAbstractButton *skip = box.addButton(tr("Skip"), QMessageBox::ActionRole);
+    replace->setShortcut(QKeySequence(QStringLiteral("R, Ctrl+R")));
+    skip->setShortcut(QKeySequence(QStringLiteral("S, Ctrl+S")));
+    if (auto *pushMerge = qobject_cast<QPushButton *>(merge)) {
+        box.setDefaultButton(pushMerge);
+    }
+    box.exec();
+
+    QAbstractButton *clicked = box.clickedButton();
+    if (clicked == merge) {
+        return FileOps::Existing::Merge;
+    }
+    if (clicked == replace) {
+        return FileOps::Existing::Overwrite;
+    }
+    if (clicked == skip) {
+        return FileOps::Existing::Skip;
+    }
     return FileOps::Existing::Cancel;
 }

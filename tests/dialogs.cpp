@@ -76,6 +76,7 @@ private slots:
     void theOverwriteKeysSitOnItsButtons();
     void aTakenNameIsAskedForAgain();
     void anInvalidNameIsAskedForAgain();
+    void theFolderQuestionKeysSitOnItsButtons();
 };
 
 void TestDialogs::returnIsYes()
@@ -238,6 +239,42 @@ void TestDialogs::anInvalidNameIsAskedForAgain()
     QVERIFY2(labelAfterReturn->contains(QStringLiteral("can't contain")),
              qPrintable(*labelAfterReturn));
     QCOMPARE(answer.choice, FileOps::Existing::Cancel);
+}
+
+// The folder question: its own small modal with Merge, Replace, Skip and the
+// standard Cancel. Merge is the default button, so Return says Merge, and
+// Esc says Cancel; Replace and Skip sit on R and S.
+void TestDialogs::theFolderQuestionKeysSitOnItsButtons()
+{
+    GuiDialogs dialogs(nullptr);
+
+    // First box: what its buttons are, answered with Return (the default).
+    bool mergeWasTheDefault = false;
+    QTimer::singleShot(0, [&] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box) {
+            return;  // no question came up: the checks below say what missed
+        }
+        QAbstractButton *merge = buttonOf(box, QStringLiteral("Merge"));
+        QVERIFY2(merge, "the Merge button is missing");
+        QCOMPARE(shortcutOf(buttonOf(box, QStringLiteral("Replace"))), QStringLiteral("R, Ctrl+R"));
+        QCOMPARE(shortcutOf(buttonOf(box, QStringLiteral("Skip"))), QStringLiteral("S, Ctrl+S"));
+        QVERIFY(box->button(QMessageBox::Cancel));  // the standard Cancel is there
+        mergeWasTheDefault = box->defaultButton() == qobject_cast<QPushButton *>(merge);
+        QTest::keyClick(box, Qt::Key_Return);
+    });
+    QCOMPARE(dialogs.askMerge(QStringLiteral("/tmp/some-folder")), FileOps::Existing::Merge);
+    QVERIFY(mergeWasTheDefault);
+
+    // A fresh box, closed with Esc.
+    QTimer::singleShot(0, [&] {
+        auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+        if (!box) {
+            return;
+        }
+        QTest::keyClick(box, Qt::Key_Escape);
+    });
+    QCOMPARE(dialogs.askMerge(QStringLiteral("/tmp/some-folder")), FileOps::Existing::Cancel);
 }
 
 QTEST_MAIN(TestDialogs)

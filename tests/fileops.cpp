@@ -131,6 +131,17 @@ private slots:
     void aCancelAfterARenameWritesNothing();
     void theEngineReasksWhenTheNameIsTakenInBetween();
     void theEngineFailsAfterThreeReasks();
+
+    // ---- SPEC-CLASH-001: the folder question ----
+    void mergeOnCopyIsAskedOnceAndMerges();
+    void mergeOnMoveLeavesSkippedFilesBehind();
+    void replaceOnCopyRemovesTheDestinationFirst();
+    void replaceOnMoveMovesTheFolderInWhole();
+    void skipLeavesBothSidesAlone();
+    void cancelInTheFolderQuestionStopsTheJob();
+    void deeperFoldersMergeSilently();
+    void aSymlinkAtTheNameIsAskedTheOldWay();
+    void anAllAnswerReplacesOrSkipsTheFolderWithoutAsking();
 };
 
 void TestFileOps::copiesFilesAndFolders()
@@ -182,7 +193,9 @@ void TestFileOps::mergesIntoAFolderOfTheSameName()
     writeFile(f.target + "/sub/b.txt", "different");
     writeFile(f.target + "/sub/d.txt", "keep");
 
-    // b.txt exists already: skipped, so it stays as it is.
+    // b.txt exists already: skipped, so it stays as it is. The folder itself
+    // is answered Merge: the question for the job's own items.
+    answers.merge = {FileOps::Existing::Merge};
     answers.script = {FileOps::Existing::Skip};
     QVERIFY(FileOps::copy({f.source + "/sub"}, f.target, answers, progress, &error));
     QCOMPARE(answers.asked, 1);
@@ -197,6 +210,7 @@ void TestFileOps::mergesIntoAFolderOfTheSameName()
     // Overwritten: replaced by the source. c.txt is asked about as well now.
     writeFile(f.source + "/sub/b.txt", "the new one");
     answers = Answers();
+    answers.merge = {FileOps::Existing::Merge};
     answers.script = {FileOps::Existing::Overwrite, FileOps::Existing::Overwrite};
     QVERIFY(FileOps::copy({f.source + "/sub"}, f.target, answers, progress, &error));
     QCOMPARE(answers.asked, 2);
@@ -339,7 +353,9 @@ void TestFileOps::movingIntoAFolderOfTheSameName()
     makeFolder(f.target + "/sub");
     writeFile(f.target + "/sub/b.txt", "stays");
 
-    // b.txt is skipped: it and the folder it is in stay where they are.
+    // b.txt is skipped: it and the folder it is in stay where they are. The
+    // folder itself is answered Merge, as in the copy.
+    answers.merge = {FileOps::Existing::Merge};
     answers.script = {FileOps::Existing::Skip};
     QVERIFY(FileOps::move({f.source + "/sub"}, f.target, answers, progress, &error));
     QCOMPARE(answers.asked, 1);
@@ -351,6 +367,9 @@ void TestFileOps::movingIntoAFolderOfTheSameName()
 
     // Overwritten: the folder is moved whole, and the source is gone.
     answers = Answers();
+    // The folder question is answered Merge: the folder is moved over as the
+    // contents go in, as it was before the question existed.
+    answers.merge = {FileOps::Existing::Merge};
     answers.script = {FileOps::Existing::Overwrite};
     QVERIFY(FileOps::move({f.source + "/sub"}, f.target, answers, progress, &error));
     QVERIFY(!QFileInfo::exists(f.source + "/sub"));
@@ -585,7 +604,9 @@ void TestFileOps::reviewCrossVolumeMoveKeepsWhatWasSkipped()
     makeFolder(f.target + "/sub");
     writeFile(f.target + "/sub/b.txt", "stays");
 
-    // The move onto another volume: copy, then the source removed.
+    // The move onto another volume: copy, then the source removed. The
+    // folder question is answered Merge, so the move happens at all.
+    answers.merge = {FileOps::Existing::Merge};
     answers.script = {FileOps::Existing::Skip};
     const bool ok = FileOps::move({f.source + "/sub"}, f.target, answers, progress, &error, nullptr,
                                   FileOps::MoveOptions{.renameOnSameVolume = false});
@@ -1089,6 +1110,344 @@ void TestFileOps::theEngineFailsAfterThreeReasks()
     QCOMPARE(answers.asked, 4);
     QCOMPARE(QDir(target).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
              namesBefore);
+}
+
+// ---------------------------------------------------------------------------
+// SPEC-CLASH-001. A folder of the job meeting a folder of the same name at
+// the target is asked about — Merge, Replace, Skip or Cancel — once per
+// destination folder and per job; folders deeper inside keep merging
+// silently, and the "all" answers govern the folder without a question.
+// ---------------------------------------------------------------------------
+
+// Two clashing folder items, both answered Merge: the folder question was
+// asked once per folder (never per folder inside), each fresh file went in,
+// each file that was there already was asked about and lands per its
+// answer.
+void TestFileOps::mergeOnCopyIsAskedOnceAndMerges()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source + "/one");
+    makeFolder(source + "/two");
+    makeFolder(target + "/one");
+    makeFolder(target + "/two");
+    writeFile(source + "/one/fresh.txt", "fresh one");
+    writeFile(source + "/one/clash.txt", "new one");
+    writeFile(target + "/one/clash.txt", "old one");
+    writeFile(target + "/one/keep.txt", "keep one");
+    writeFile(source + "/two/fresh.txt", "fresh two");
+    writeFile(source + "/two/clash.txt", "new two");
+    writeFile(target + "/two/clash.txt", "old two");
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.merge = {FileOps::Existing::Merge, FileOps::Existing::Merge};
+    answers.script = {FileOps::Existing::Skip, FileOps::Existing::Skip};
+    QVERIFY(FileOps::copy({source + "/one", source + "/two"}, target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(answers.mergeTargets.size(), 2);
+    QCOMPARE(answers.asked, 2);  // one file question per existing inner file, none for the folders
+    QCOMPARE(readFile(target + "/one/fresh.txt"), QString("fresh one"));
+    QCOMPARE(readFile(target + "/one/clash.txt"), QString("old one"));  // skipped
+    QCOMPARE(readFile(target + "/one/keep.txt"), QString("keep one"));
+    QCOMPARE(readFile(target + "/two/fresh.txt"), QString("fresh two"));
+    QCOMPARE(readFile(target + "/two/clash.txt"), QString("old two"));  // skipped
+}
+
+// A clashing move whose inner file is answered Skip: the skipped file is on
+// both sides, and the source folder is still there with it — the folder is
+// gone only when nothing in it was skipped.
+void TestFileOps::mergeOnMoveLeavesSkippedFilesBehind()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src/one";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target + "/one");
+    writeFile(source + "/a.txt", "a");
+    writeFile(source + "/b.txt", "new b");
+    writeFile(target + "/one/b.txt", "old b");
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.merge = {FileOps::Existing::Merge};
+    answers.script = {FileOps::Existing::Skip};
+    QVERIFY(FileOps::move({source}, target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(answers.mergeTargets.size(), 1);
+    // The skipped file is on both sides, as it was.
+    QCOMPARE(readFile(source + "/b.txt"), QString("new b"));
+    QCOMPARE(readFile(target + "/one/b.txt"), QString("old b"));
+    // What was not skipped has moved; the folder stayed for what was skipped.
+    QVERIFY(QFileInfo::exists(target + "/one/a.txt"));
+    QVERIFY(!QFileInfo::exists(source + "/a.txt"));
+    QVERIFY(QFileInfo::exists(source + "/b.txt"));
+}
+
+// Replace on a copy: what is at the destination is deleted before anything
+// is written — the marker is gone and the source's contents are there; the
+// source folder is still in place.
+void TestFileOps::replaceOnCopyRemovesTheDestinationFirst()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src/one";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target + "/one");
+    writeFile(source + "/s1.txt", "one");
+    writeFile(source + "/s2.txt", "two");
+    writeFile(target + "/one/marker.txt", "the old contents");
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.merge = {FileOps::Existing::Overwrite};
+    QVERIFY(FileOps::copy({source}, target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(answers.mergeTargets.size(), 1);
+    QVERIFY(!QFileInfo::exists(target + "/one/marker.txt"));
+    QCOMPARE(readFile(target + "/one/s1.txt"), QString("one"));
+    QCOMPARE(readFile(target + "/one/s2.txt"), QString("two"));
+    QVERIFY(QFileInfo::exists(source + "/s1.txt"));  // a copy: the source stays
+}
+
+// Replace on a move: the destination holds the source's contents and
+// nothing of the old ones, and the source is gone.
+void TestFileOps::replaceOnMoveMovesTheFolderInWhole()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src/one";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target + "/one");
+    writeFile(source + "/s1.txt", "one");
+    writeFile(source + "/s2.txt", "two");
+    writeFile(target + "/one/marker.txt", "the old contents");
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.merge = {FileOps::Existing::Overwrite};
+    QVERIFY(FileOps::move({source}, target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(answers.mergeTargets.size(), 1);
+    QVERIFY(!QFileInfo::exists(target + "/one/marker.txt"));
+    QCOMPARE(readFile(target + "/one/s1.txt"), QString("one"));
+    QCOMPARE(readFile(target + "/one/s2.txt"), QString("two"));
+    QVERIFY(!QFileInfo::exists(source));
+}
+
+// Skip: both sides stay as they are — on the copy as on the move, whose
+// source folder is not removed either. Both jobs end without an error.
+void TestFileOps::skipLeavesBothSidesAlone()
+{
+    QTemporaryDir root;
+    Recorder progress;
+    QString error;
+
+    // The copy.
+    const QString copySource = root.path() + "/src/one";
+    const QString copyTarget = root.path() + "/dst";
+    makeFolder(copySource + "/inside");
+    makeFolder(copyTarget + "/one");
+    writeFile(copySource + "/a.txt", "a");
+    writeFile(copySource + "/inside/b.txt", "b");
+    writeFile(copyTarget + "/one/marker.txt", "marker");
+    {
+        Answers answers;
+        answers.merge = {FileOps::Existing::Skip};
+        QVERIFY(FileOps::copy({copySource}, copyTarget, answers, progress, &error));
+        QCOMPARE(error, QString());
+        QCOMPARE(answers.mergeTargets.size(), 1);
+        QCOMPARE(answers.asked, 0);
+        QCOMPARE(QDir(copyTarget + "/one").entryList(QDir::AllEntries | QDir::Hidden
+                                                     | QDir::NoDotAndDotDot),
+                 QStringList({QStringLiteral("marker.txt")}));
+        QCOMPARE(QDir(copySource).entryList(QDir::AllEntries | QDir::Hidden
+                                            | QDir::NoDotAndDotDot),
+                 (QStringList({QStringLiteral("a.txt"), QStringLiteral("inside")})));
+    }
+
+    // The move, fresh.
+    const QString moveSource = root.path() + "/src/two";
+    makeFolder(moveSource);
+    makeFolder(copyTarget + "/two");
+    writeFile(moveSource + "/a.txt", "a");
+    writeFile(copyTarget + "/two/marker.txt", "marker");
+    {
+        Answers answers;
+        answers.merge = {FileOps::Existing::Skip};
+        QVERIFY(FileOps::move({moveSource}, copyTarget, answers, progress, &error));
+        QCOMPARE(error, QString());
+        QCOMPARE(answers.mergeTargets.size(), 1);
+        QCOMPARE(answers.asked, 0);
+        QVERIFY(QFileInfo::exists(moveSource + "/a.txt"));  // not removed
+        QCOMPARE(QDir(copyTarget + "/two").entryList(QDir::AllEntries | QDir::Hidden
+                                                     | QDir::NoDotAndDotDot),
+                 QStringList({QStringLiteral("marker.txt")}));
+    }
+}
+
+// Cancel in the folder question stops the job: nothing written or deleted,
+// an empty error, and the second folder was never asked about.
+void TestFileOps::cancelInTheFolderQuestionStopsTheJob()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source + "/one");
+    makeFolder(source + "/two");
+    makeFolder(target + "/one");
+    makeFolder(target + "/two");
+    writeFile(source + "/one/a.txt", "a");
+    writeFile(source + "/two/a.txt", "a");
+    writeFile(target + "/one/marker.txt", "one");
+    writeFile(target + "/two/marker.txt", "two");
+    const QStringList targetBefore = QDir(target).entryList(QDir::AllEntries | QDir::Hidden
+                                                            | QDir::NoDotAndDotDot);
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.merge = {FileOps::Existing::Cancel};
+    QVERIFY(!FileOps::copy({source + "/one", source + "/two"}, target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(answers.mergeTargets.size(), 1);  // the second folder was never asked about
+    QCOMPARE(answers.asked, 0);
+    QCOMPARE(QDir(target).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
+             targetBefore);
+    QCOMPARE(readFile(target + "/one/marker.txt"), QString("one"));
+    QCOMPARE(readFile(target + "/two/marker.txt"), QString("two"));
+}
+
+// The question is for the job's own items only: a `sub` inside both sides
+// is not asked about, and merges silently like today.
+void TestFileOps::deeperFoldersMergeSilently()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src/one";
+    const QString target = root.path() + "/dst";
+    makeFolder(source + "/sub");
+    makeFolder(target + "/one/sub");
+    writeFile(source + "/fresh.txt", "fresh");
+    writeFile(source + "/b.txt", "new top");
+    writeFile(source + "/sub/b.txt", "new sub");
+    writeFile(target + "/one/b.txt", "old top");
+    writeFile(target + "/one/sub/b.txt", "old sub");
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.merge = {FileOps::Existing::Merge};  // one entry: `sub` was not asked about
+    answers.script = {FileOps::Existing::Overwrite, FileOps::Existing::Overwrite};
+    QVERIFY(FileOps::copy({source}, target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(answers.mergeTargets.size(), 1);
+    QCOMPARE(answers.asked, 2);  // the two existing inner files, one by one
+    QCOMPARE(readFile(target + "/one/fresh.txt"), QString("fresh"));
+    QCOMPARE(readFile(target + "/one/b.txt"), QString("new top"));
+    QCOMPARE(readFile(target + "/one/sub/b.txt"), QString("new sub"));
+}
+
+// A symlink sits at the folder's target name: asked the old way, with the
+// file question; Overwrite removes the link and the folder is copied in,
+// and what the link pointed at is untouched.
+void TestFileOps::aSymlinkAtTheNameIsAskedTheOldWay()
+{
+#ifndef Q_OS_UNIX
+    QSKIP("on Windows a link needs a privilege");
+#else
+    QTemporaryDir root;
+    const QString source = root.path() + "/src/one";
+    const QString elsewhere = root.path() + "/elsewhere";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(elsewhere);
+    makeFolder(target);
+    writeFile(source + "/s1.txt", "one");
+    writeFile(elsewhere + "/keep.txt", "keep");
+    QVERIFY(QFile::link(elsewhere, target + "/one"));  // the link at the folder's name
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.script = {FileOps::Existing::Overwrite};  // the file question, not the folder question
+    QVERIFY(FileOps::copy({source}, target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(answers.asked, 1);
+    QCOMPARE(answers.mergeTargets.size(), 0);  // the folder question never came up
+    QVERIFY(!QFileInfo(target + "/one").isSymLink());
+    QCOMPARE(readFile(target + "/one/s1.txt"), QString("one"));
+    QCOMPARE(readFile(elsewhere + "/keep.txt"), QString("keep"));  // untouched behind the link
+#endif
+}
+
+// The "all" answers govern the folder without a question. The flag is set
+// on a clashing file before the folder comes up (the folder question has no
+// "all" answers of its own): OverwriteAll replaces the folder and everything
+// later in the job follows the flag; SkipAll leaves the folder and its
+// sides alone. Neither records a folder ask. Each branch gets its own fresh
+// target: the first job's work must not colour the second's.
+void TestFileOps::anAllAnswerReplacesOrSkipsTheFolderWithoutAsking()
+{
+    QTemporaryDir root;
+    Recorder progress;
+    QString error;
+    const QString source = root.path() + "/src";
+    makeFolder(source + "/one");
+    writeFile(source + "/one/a.txt", "a");
+    writeFile(source + "/one/b.txt", "new b");
+    writeFile(source + "/x.txt", "new x");
+    writeFile(source + "/y.txt", "new y");
+    const QStringList items = {source + "/x.txt", source + "/one", source + "/y.txt"};
+
+    // What both branches clash with: b.txt and the marker inside the folder,
+    // x.txt before it and y.txt after it.
+    const auto makeTarget = [&](const QString &target) {
+        makeFolder(target + "/one");
+        writeFile(target + "/one/b.txt", "old b");
+        writeFile(target + "/one/marker.txt", "the old contents");
+        writeFile(target + "/x.txt", "old x");
+        writeFile(target + "/y.txt", "old y");
+    };
+
+    // OverwriteAll, chosen on the first file: the folder is replaced without
+    // a folder ask, its inner file and the later plain file follow the flag.
+    {
+        const QString target = root.path() + "/dst-overwrite";
+        makeTarget(target);
+        Answers answers;
+        answers.script = {FileOps::Existing::OverwriteAll};
+        QVERIFY(FileOps::copy(items, target, answers, progress, &error));
+        QCOMPARE(error, QString());
+        QCOMPARE(answers.mergeTargets.size(), 0);
+        QCOMPARE(answers.asked, 1);  // the first file only; the flag does the rest
+        QVERIFY(!QFileInfo::exists(target + "/one/marker.txt"));
+        QCOMPARE(readFile(target + "/one/a.txt"), QString("a"));
+        QCOMPARE(readFile(target + "/one/b.txt"), QString("new b"));
+        QCOMPARE(readFile(target + "/x.txt"), QString("new x"));
+        QCOMPARE(readFile(target + "/y.txt"), QString("new y"));
+    }
+
+    // SkipAll, fresh: the folder and the later plain file are skipped, both
+    // sides untouched.
+    {
+        const QString target = root.path() + "/dst-skip";
+        makeTarget(target);
+        Answers answers;
+        answers.script = {FileOps::Existing::SkipAll};
+        QVERIFY(FileOps::copy(items, target, answers, progress, &error));
+        QCOMPARE(error, QString());
+        QCOMPARE(answers.mergeTargets.size(), 0);
+        QCOMPARE(answers.asked, 1);
+        QCOMPARE(readFile(target + "/one/b.txt"), QString("old b"));
+        QCOMPARE(readFile(target + "/one/marker.txt"), QString("the old contents"));
+        QCOMPARE(readFile(target + "/x.txt"), QString("old x"));
+        QCOMPARE(readFile(target + "/y.txt"), QString("old y"));
+    }
 }
 
 QTEST_MAIN(TestFileOps)

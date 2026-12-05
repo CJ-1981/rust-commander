@@ -76,8 +76,10 @@ struct Totals {
 // was stopped. It stays empty when the user stopped it.
 // @MX:NOTE: [AUTO] the empty-error contract — an empty `*error` from copy() and move() means the user stopped it; both Cancel paths (the file question and the folder question) keep it, and every failure sets a non-empty one
 //
-// Copying a folder into a folder of the same name merges them; each file
-// that already exists is asked about, unless "all" was chosen before.
+// A folder of the job meeting a folder of the same name at the target is
+// asked about (Merge, Replace, Skip or Cancel), once per destination folder
+// and per job; folders deeper inside merge silently, and each file that
+// already exists is asked about, unless "all" was chosen before.
 
 bool copy(const QStringList &sources, const QString &targetFolder, OverwritePrompt &prompt,
           Progress &progress, QString *error, Totals *totals = nullptr);
