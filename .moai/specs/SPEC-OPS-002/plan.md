@@ -93,9 +93,14 @@ runner's parent widget (`m_parentWidget`,
   longer stops the job (H-5, owner decision 3).
 - **Lifetime at the end.** When the last job ends — the queue-empty
   decision at the tail of the finished handler,
-  `src/ops/OperationRunner.cpp:175-178` — the runner hides the window
-  and clears the rows. The window is hidden, not destroyed; the next
-  queue reuses it.
+  `src/ops/OperationRunner.cpp:175-178` — the runner takes the window
+  down and clears the rows. The plan said the window would be hidden,
+  not destroyed, and reused by the next queue; the run destroys it
+  instead and the next job makes a new one. Three criteria (AC-003,
+  AC-005, AC-012) ask that no window be found under the parent once
+  the queue has ended, which a hidden window cannot give, and the
+  requirements only say that it closes by itself. Corrected in the sync
+  phase.
 - **The pane button is out of scope.** The menu item is always in the
   same place and costs one action; a second surface doubles the
   enable/disable wiring, and the pane tool bars are `PaneWidget`'s
@@ -232,22 +237,36 @@ Programs and slots:
 - `test_mainwindow`: +1 slot (AC-003).
 
 Expected totals — re-derived from the tree at the start of the run
-(H-1, H-2); the derivation assumes OPS-001 landed its nine slots:
+(H-1, H-2). The numbers below are those measured in the sync phase on
+the branch after `main` was merged into it; the plan's own figures
+were derived before the run and are kept in the HISTORY of `spec.md`.
 
-- `test_operationrunner`: 9 existing + 9 (OPS-001) + 1 = 19 slots + the
-  two cases Qt counts on its own = `20 passed, 0 failed, 1 skipped`
-  (OPS-001's `aJobWithoutProgressIsNotHeld` skips without
-  `RC_TEST_TRASH=1`); with it `21 passed, 0 failed, 0 skipped`.
-- `test_operationswindow`: 9 slots + 2 = `10 passed, 0 failed,
-  1 skipped` (AC-008 skips without `RC_TEST_TRASH=1`); with it
-  `11 passed, 0 failed, 0 skipped`.
-- `test_fileops`: 24 recorded at OPS-001's run start + 1 =
-  `25 passed, 0 failed, 1 skipped` (the trash skip stays).
-- `test_mainwindow`: 38 recorded at OPS-001's run start + 1 = 39;
-  SPEC-PATH-001 may have landed more slots by then — re-read.
-- `test_panewidget`: 41 recorded, unchanged behaviour expected
-  (`finished` keeps firing once per job end, `:175`); re-read.
-- Suite: 18 CTest entries; `0 tests failed out of 18`.
+Before the run, measured in the worktree: `test_operationrunner`
+`19 passed, 0 failed, 1 skipped`, `test_fileops` `24 passed, 0 failed,
+1 skipped`, `test_mainwindow` 42 passed, `test_panewidget` 44 passed.
+The plan had assumed 38 and 41 for the last two: other SPECs had landed.
+
+After the run, before `main` was merged in: `test_operationrunner`
+`21 passed, 0 failed, 1 skipped` (the planned slot and the regression
+test of the review fix; with `RC_TEST_TRASH=1` 22 passed),
+`test_operationswindow` `10 passed, 0 failed, 1 skipped` (with
+`RC_TEST_TRASH=1` 11 passed), `test_fileops` `25 passed, 0 failed,
+1 skipped`, `test_mainwindow` 43 passed, `test_panewidget` 44 passed.
+
+After `main` was merged in (other SPECs added their slots):
+
+- `test_operationrunner`: `23 passed, 0 failed, 1 skipped`; with
+  `RC_TEST_TRASH=1` `24 passed, 0 failed, 0 skipped`.
+- `test_operationswindow`: `10 passed, 0 failed, 1 skipped`; with
+  `RC_TEST_TRASH=1` `11 passed, 0 failed, 0 skipped`.
+- `test_fileops`: `47 passed, 0 failed, 1 skipped`; with
+  `RC_TEST_TRASH=1` `48 passed, 0 failed, 0 skipped`.
+- `test_mainwindow`: 52 passed.
+- `test_panewidget`: 48 passed.
+- Suite: 18 CTest entries; `0 tests failed out of 18`, about 43 s.
+
+The table of §H keeps the plan's figures for the three programs whose
+baseline moved; the lines above are the ones that hold.
 
 ## §H Self-Verification
 
@@ -372,8 +391,9 @@ mutation).
   breaks the bar and the hold.
 - `@MX:NOTE` above the sample ring in the window: samples restart after
   a resume; while held the line is out (REQ-OPS2-010).
-- `@MX:NOTE` above the lifetime reset: the window is hidden, not
-  destroyed, when the last job ends; the menu item re-shows it.
+- `@MX:NOTE` above the lifetime reset: the window is destroyed when
+  the last job ends (the plan first said hidden; see §B), and the next
+  job makes a new one.
 - `@MX:WARN` above the dropped `canceled` connection (`:234`): `Esc`
   and the close button close the window without stopping (H-5) — do
   not "restore" it.

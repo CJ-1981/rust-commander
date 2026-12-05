@@ -52,6 +52,15 @@ public:
     // Work done so far out of the work there is (bytes, plus one per file
     // and folder), and what is being worked on. Returns false to stop.
     virtual bool tick(qint64 done, qint64 total, const QString &current) = 0;
+
+    // The same report, with the raw bytes done and the bytes there are to do
+    // beside the mixed count. Every report carries both counts; a progress
+    // that needs no bytes overrides only the one above.
+    virtual bool tick(qint64 done, qint64 total, qint64 bytesDone, qint64 bytesTotal,
+                      const QString &current)
+    {
+        return tick(done, total, current);
+    }
 };
 
 // Decides what happens to targets that already exist.

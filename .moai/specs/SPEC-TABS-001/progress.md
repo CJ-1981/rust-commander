@@ -739,3 +739,38 @@ carries the drift to the run's start. These are the ones this half met:
   `@MX` tags of plan §M in the files.
 - **Written by the orchestrator**, because the implementer agents of this
   session had stopped on the account's usage limit.
+- **Sync audit, iteration 1** (`.moai/reports/sync-audit/`\
+  `SPEC-TABS-001-review-1.md`, at HEAD `147cadd`): **PASS**, 94/100
+  (Functionality 97, Security 95, Craft 88, Consistency 90). Run by a
+  `general-purpose` agent from the `sync-auditor` definition. No major
+  finding; every claim about the new tab behaviour held against code and
+  tests. Minor, applied afterwards and not re-audited: the README's
+  "remembered between starts" line names the two ticks; the `FileView`
+  row of `structure.md` names the shared drop rule; a stale count of the
+  test programs is corrected.
+- **Commit note.** `6000302` is titled as applying three findings but
+  carries two (a script of the orchestrator's stopped part-way and the
+  commit ran anyway); the third and this record are in the merge commit.
+
+## H. Merge (2026-12-05)
+
+- **`main` had moved** since the branch was cut at `a8dfc2c`: SPEC-OPS-002
+  (the operations window) landed and edits `MainWindow.cpp` where this
+  SPEC does. `main` was merged into `WT-tab-menus` first; two conflicts,
+  resolved by hand: in `MainWindow.cpp`, OPS-002's connections to the
+  Window-menu action stand above this SPEC's start-up comment (both
+  kept); in this file, `main` had nothing new beside this SPEC's
+  sections (this SPEC's kept).
+- **On the merged tree:** suite **18/18**; `test_panewidget` `Totals: 66
+  passed, 0 failed`; `test_mainwindow` `55 passed, 0 failed` (this SPEC's
+  +3 and OPS-002's +1); `test_fileview` `19 passed, 0 failed`;
+  `test_operationswindow` `10 passed, 0 failed, 1 skipped` (not this
+  SPEC's). Five runs each of the pane and window programs, none failing.
+  The warnings are the tree's own; none new.
+- **A stale count not of this SPEC:** OPS-002 added an eighteenth test
+  program; the README's list, `structure.md` and `product.md` were
+  corrected here (eighteen).
+- **Still true of SPEC-THUMB-001:** it has finished its run on
+  `WT-thumb-images` and is not merged; it edits `addTab`, `closeTab` and
+  `showFolder` in `PaneWidget.cpp` and `FileView`'s drag code, so it
+  rebases over this SPEC.

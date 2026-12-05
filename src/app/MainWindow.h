@@ -72,6 +72,7 @@ public:
         QAction *selectGroup = nullptr;
         QAction *unselectGroup = nullptr;
         QAction *properties = nullptr;
+        QAction *operations = nullptr;  // shows the operations window (the Window menu)
     };
 
     QAction *biggerText() const { return m_biggerText; }

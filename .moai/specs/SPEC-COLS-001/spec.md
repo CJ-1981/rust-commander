@@ -2,7 +2,7 @@
 id: SPEC-COLS-001
 title: "Column chooser: Created and Extension columns, names without extensions"
 version: "0.1.0"
-status: draft
+status: in-progress
 created: 2026-12-05
 updated: 2026-12-05
 author: MoAI (orchestrator)
@@ -23,6 +23,8 @@ depends_on: [SPEC-THUMB-001]
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase), on the owner's research and binding decisions; awaiting the plan audit and the owner's review |
 | 2026-12-05 | MoAI (orchestrator) | Plan audit iteration 1 PASS at 1.0 (Tier S threshold 0.75): two optional notes applied (the pronoun subject of REQ-COLS-003 and REQ-COLS-006, two citation line numbers); owner approved the plan and kept Tier S |
+| 2026-12-05 | MoAI (orchestrator) | Run-gate plan audit iteration 2 FAIL on one blocking defect (the stale `test_mainwindow` count) plus citation drift from the SPEC-WORK-001 / SPEC-SESS-001 merge: §B citations re-read against `main` at `46cf3fd` and corrected, no requirement wording changed; the frontmatter status wrongly flipped to implemented by the roadmap-hygiene commit restored to draft (nothing of this SPEC is on `main`) |
+| 2026-12-05 | MoAI (manager-develop) | Run phase taken on: draft → in-progress; the run works in the worktree `rust-commander-spec-cols-001` (branch `WT-cols-columns`, at `89d5be4`), the SPEC documents stay here on `main` |
 
 ## §A Overview
 
@@ -106,13 +108,13 @@ work with, not what the app picked for me.
   cell's text options before painting).
 - Two places read the *displayed* name: the quick search
   (`FileView.cpp:641`) and Select group / Unselect group
-  (`src/app/MainWindow.cpp:647`). They must keep matching the full
+  (`src/app/MainWindow.cpp:701`). They must keep matching the full
   name when the extension is hidden; that is why the display change
   stays in the paint path (plan.md §B).
 - Settings are one INI file with per-pane keys already: the tabs of a
   pane live under `panes/<n>/tabs`
-  (`src/app/Settings.cpp:91-99`), written when the window closes
-  (`MainWindow.cpp:932-933`). Everything else is written the moment it
+  (`src/app/Settings.cpp:124-132`), written when the window closes
+  (`MainWindow.cpp:1080-1081`). Everything else is written the moment it
   changes.
 - The file list has no context menu on its header today, and neither
   has any other table in the app. The one view-level context menu of

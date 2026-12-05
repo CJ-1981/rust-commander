@@ -231,21 +231,28 @@ private:
     QList<FileOps::Existing> m_mergeAnswers;
     qint64 m_done = 0;
     qint64 m_total = 0;
+    // @MX:WARN: [AUTO] m_done stays units (bytes plus one per file and folder); m_doneBytes stays bytes. The two look alike and differ by the +1 per entry: feeding one into the other silently breaks the bar and the hold.
+    // @MX:REASON: both counters move at the same places (begin, add, the fast copy, the chunk loop), so a mixed-up assignment still compiles and still counts.
+    qint64 m_doneBytes = 0;
+    qint64 m_totalBytes = 0;
     FileOps::Totals m_totals;
 };
 
 bool Engine::begin(const QStringList &paths, QString *error)
 {
     m_total = 0;
+    m_totalBytes = 0;
     for (const QString &path : paths) {
-        m_total += measure(toPath(QDir::cleanPath(path))).units();
+        const Work work = measure(toPath(QDir::cleanPath(path)));
+        m_total += work.units();
+        m_totalBytes += work.bytes;
     }
     return tick({}, error);
 }
 
 bool Engine::tick(const QString &current, QString *error)
 {
-    if (m_progress.tick(m_done, m_total, current)) {
+    if (m_progress.tick(m_done, m_total, m_doneBytes, m_totalBytes, current)) {
         return true;
     }
     // Stopped by the user: no error to show.
@@ -255,6 +262,7 @@ bool Engine::tick(const QString &current, QString *error)
 void Engine::add(const Work &work)
 {
     m_done += work.units();
+    m_doneBytes += work.bytes;
     m_totals.bytes += work.bytes;
     m_totals.files += int(work.files);
     m_totals.folders += int(work.folders);
@@ -438,6 +446,7 @@ bool Engine::copyFile(const fs::path &from, const fs::path &to, QString *error)
         copyAttributes(from, to);
 #endif
         m_done += bytes;
+        m_doneBytes += bytes;
         m_totals.bytes += bytes;
         return true;
     }
@@ -464,6 +473,7 @@ bool Engine::copyFile(const fs::path &from, const fs::path &to, QString *error)
             return fail(error, QStringLiteral("%1: %2").arg(toQString(to), target.errorString()));
         }
         m_done += read;
+        m_doneBytes += read;
         if (!tick(toQString(to), error)) {
             target.close();
             fs::remove(to, ec);  // not half a file

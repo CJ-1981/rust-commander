@@ -133,11 +133,1189 @@
 
 ## §E.2 Run-phase Evidence
 
-_<pending run-phase>_
+### M0 — The grid on the real `FileView` (carries AC-015) — DONE, GO
+
+Phase 4 mode: **solo (`--solo`), serial, one implementer**, as recommended in
+the plan-phase record. Worktree `WT-thumb-images` (cut from `main` at
+`8dc3603`).
+
+**Built.**
+
+- `src/panels/GridProxyModel.{h,cpp}` (new, in `app_core`): the grid proxy
+  between `FileProxyModel` and the view. Cell (row, column) is file
+  `row * columns + column`; the short last row's empty cells answer no index
+  (the view treats them as empty space); it forwards only Display,
+  Decoration, ToolTip, Foreground, Path, IsDir, IsSymLink and FolderSize —
+  no TextAlignment, no SortRole; `flags` forwards; it never sorts; the view
+  drives its structural relayouts and it forwards source `dataChanged`.
+- `FileView`: `enum class Look` (namespace level, in `FileView.h`),
+  `setLook`/`look`, `setTileEdge`/`tileEdge` (provisional setter for M0's
+  measurement; M5's wheel and Settings build on it), `setMarkedPaths`,
+  `setCurrentPath`, `scrollToPath`, signals `cursorChanged`,
+  `selectionChanged`; private `fileIndexOf`, `viewIndexOfFile`,
+  `viewIndexOfPath`, `entryOf`, `bindSelectionModel`, `changeGrid`,
+  `updateGridGeometry`, `columnsForWidth`, `tileHeight`,
+  `setupDetailsHeader`, `rowSelectFlags`, `extendSelectionTo`, `sweepTiles`,
+  `rubberTiles`. Every site of the §D fix table is done: drop highlight
+  (the hovered cell), `toggleCurrent` (one tile in Tiles, the row's columns
+  in Details), quick search (walks `m_model` by file row, maps hits with
+  `viewIndexOfFile`), the selection-model connections (re-made in
+  `bindSelectionModel` after every `setModel`; `PaneWidget` connects to the
+  view's two signals), `restoreSelection`/`refresh` through the path API,
+  `setSortingEnabled` (Details only), `rowRect` (the tile's own rect),
+  keys (Up/Down by `columns()`, Left/Right by 1, PgUp/PgDn by
+  `visibleRows() * columns()`, End = `moveCursorTo(m_model->rowCount() -
+  1)`, Home = 0, Shift+arrows extend one file at a time over the grid),
+  drag picture (the united rect of the dragged cells), sweep and rubber
+  band (rectangles of tiles, anchors as cells).
+- `PaneWidget`: status line connected to `FileView::selectionChanged` /
+  `cursorChanged` (the selection model is swapped with the look);
+  `restoreSelection` through `setCurrentPath` / `setMarkedPaths` /
+  `scrollToPath`; `refresh` remembers the cursor path and, for the file
+  itself gone, its row (the row keeps the behaviour pinned by
+  `deletingAsksFirst`; panes cannot show tiles before M5, so the row is a
+  Details row until M5 reworks the switch).
+- Tests: the 16 slot bodies became private `check_<name>(Look)` functions;
+  every slot calls its check with Details; `everythingWorksInTheTileView`
+  calls all sixteen with Tiles and adds the grid facts of AC-015 at three
+  columns (Down/Right/Up/Left, End/Home, sweep and band rectangles, Insert,
+  quick search over any column, drop highlight on the tile, delete under
+  the cursor, cut and hidden roles, the re-emitted signals) and the
+  repaint measurement. New slots `navigationRestoresInTheTileView` (cursor
+  and marks brought home by path over `navigate` and `refresh`) and
+  `liveFilterWorksInTheTileView` (twelve files, three match "p", the
+  cursor lands on the first match, the quick search finds only among them,
+  clearing shows all twelve with the cursor where it was).
+
+**RED evidence** (compile errors on the new API, accepted as first RED per
+plan §I; captured before any implementation existed):
+
+- `tests/fileview.cpp:17:10: fatal error: 'panels/GridProxyModel.h' file
+  not found` (ninja: build stopped: subcommand failed).
+- after `GridProxyModel` existed: `tests/fileview.cpp:78:18: error: no
+  member named 'look' in '(anonymous namespace)::RecordingView'`;
+  `:94:14: error: no member named 'setTileEdge' …`; `:95:14: error: no
+  member named 'setLook' …`; `:95:22: error: use of undeclared identifier
+  'Look'`; `:235:52: error: unknown type name 'Look'`.
+
+**Test totals.** `test_fileview` 18 → **21** passed (`Totals:` line; 19
+slots + the two fixtures; the SPEC's stated M0 expectation "19 passed"
+counts slots). `test_panewidget` 41 → **41**. `test_mainwindow` 38 →
+**38**. Full suite:
+`RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120`
+→ `100% tests passed, 0 tests failed out of 17`.
+
+**Measurement** (inside `everythingWorksInTheTileView`, printed by the
+test): `M0 measurement: one cursor move at 1180 x 660 with 256 px tiles, 4
+ms (bound 16 ms)`; repeat runs showed 1–4 ms. **Within the 16 ms bound**
+→ M5 may keep repainting the whole viewport; nothing to do.
+
+**Qt checks** (probe program `build/m0-probe/probe.cpp`, run offscreen
+against this machine's Qt 6.10.3; the probe stays under `build/`, outside
+the repository):
+
+1. `QImageReader::supportedImageFormats()`: `bmp cur gif ico jfif jpeg
+   jpg pbm pgm png ppm svg svgz xbm xpm` — **no webp, no tiff** (the
+   `qtimageformats` add-on is not installed locally; HEIC absent, as
+   expected). AC-009b will skip locally; the CI form (`modules:
+   'qtimageformats'` beside `archives:` for jurplel/install-qt-action@v4
+   with 6.10.3) **cannot be verified locally** — `ci.yml` left untouched;
+   M6 establishes it from a CI install log as planned.
+2. `QStandardPaths::writableLocation(CacheLocation)`:
+   `/Users/chimin/Library/Caches/<app>` (the probe ran under the name
+   "probe"); `mkpath` into it succeeded — writable. Tests redirect the
+   store anyway; nothing in the app queries it before the first write.
+3. EXIF orientation and scaled size (the plan §E M0 item): with a
+   correctly built APP1 (`Exif` + two NULs — a `QByteArray("Exif\0\0")`
+   C-string truncates at the first NUL and the tag is silently ignored;
+   `transformation()` then reads 0x4 = Rotate90):
+   `size()` reports the **pre-rotation** size (400x100 for an
+   orientation-6 400x100 file), with and without `autoTransform`;
+   `setScaledSize` is applied to the **pre-rotation** image and the
+   transformation after it: a square `setScaledSize(48, 48)` gives a
+   48x48 result whose content is **upright** (top red, bottom blue for
+   the orientation-6 fixture), which is what the engine's square fit
+   asks for — **plan §E's decode sequence (size guard → square
+   scaledSize → read) produces upright thumbnails; no blocker**. A
+   non-square scaledSize returns the rotated scaled size (the requested
+   aspect is not honoured through the rotation) — the engine never asks
+   one. Also: `QImageReader::allocationLimit()` reads 256 (MB) by
+   default alongside the SPEC's own byte guard.
+4. `QSvgRenderer` on a worker thread: rendered into a `QImage` on a
+   `QtConcurrent` pool thread, pixels verified — usable, as planned.
+5. External references in an SVG: an **absolute-path `xlink:href` IS
+   followed** (the outside file's pixels appear in the render) — plan
+   §E's scan for `href` with a scheme or a leading slash is **required
+   and sufficient as designed**; `file://` and `http://` URLs are **not**
+   fetched (`qt.svg: Could not create image from …`, 0 ms).
+6. `QMovie` under `QT_QPA_PLATFORM=offscreen`: with a valid 3-frame GIF,
+   `frameChanged` fired 3 times within 3.5 s, `frameCount() == 3`,
+   `jumpToNextFrame()` changes the shown colour — **QMovie ticks
+   offscreen**; AC-020 can assert real ticking (no QSKIP needed). The
+   hand-built GIF bytes (GIF89a, NETSCAPE loop, per-frame GCE with block
+   terminator, LZW min code size 2) are reusable for M1's fixtures.
+7. `QImageReader` off the GUI thread: a PNG decoded on a `QtConcurrent`
+   pool thread with correct pixels, offscreen.
+8. Research §10 item 3 (a targeted `dataChanged` through
+   `FileProxyModel`) — **not probed**: the plan repaints from the view
+   and emits no `dataChanged`, so the question does not arise.
+
+**Deviations from plan.md** (behaviour-neutral; the ACs define the
+behaviour and all pass):
+
+- The §C sketch's `columnCount // 1` contradicts the AC-013/AC-015 cell
+  arithmetic (file 3 at cell (1,0), a sweep marking the rectangle of
+  tiles). Implemented as the classic grid: `columnCount == columns()`
+  (the grid columns), `rowCount == ceil(n / columns)`; the §D "one-column
+  proxy" phrases are met by `rowSelectFlags()` (a selection names single
+  tiles) and `toggleCurrent` marking one tile. The §C fallback (a second
+  view) was not needed.
+- The plan's `fileIndexOfRow(int viewRow)` presumes rows correspond 1:1,
+  which a grid cannot; implemented as `fileIndexOf(const QModelIndex
+  &viewIndex)` (view cell → file row) plus `viewIndexOfFile(int fileRow)`
+  — the same contract (every index that crosses between the view and the
+  file proxy passes through them), tagged `@MX:WARN` per §L.
+- `setTileEdge(int)` added beyond the §H list: M0's measurement needs
+  256 px tiles and the checks pin deterministic column counts; M5's
+  wheel/Settings work folds it in.
+- A `changeGrid` wrapper (take cursor/marks by path, change, restore)
+  around every grid reset — the §D note "columns changes on resize; the
+  proxy then resets itself (the marks are restored by path)" generalised
+  to source changes, which the live filter step of AC-015 needs.
+
+**Nothing left for M0; the milestone is green and committed.** M1+ own
+the engine, viewer, previews, switch, wheel and CI.
+
+### M1 — Engine: detection, store (REQ-001..005; AC-001..006) — DONE
+
+Committed on `WT-thumb-images` as **`710c834`** ("SPEC-THUMB-001: M1 —
+the thumbnail engine's detection, key and store …"), with the frontmatter
+flip `draft → in-progress` (`updated: 2026-12-05`) on `spec.md`, the one
+artifact of the four that carries frontmatter in this SPEC folder.
+
+Phase 4 mode: solo (`--solo`), serial, one implementer; worktree
+`WT-thumb-images` on top of M0 (`3896b61`).
+
+**Built.**
+
+- `src/ops/Thumbnails.{h,cpp}` (new, in `app_core`): `namespace
+  Thumbnails` — `readableSuffixes()` (the process's
+  `QImageReader::supportedImageFormats()`, lower-case, `svg` added, read
+  once), `isImagePath(path)` and `isImagePath(path, suffixes)` (suffix,
+  case forgotten; a folder is never an image; the two-argument form is
+  the handed-in list of AC-002a), `keyFor` (SHA-256 over path, size,
+  modification time, edge, ratio — numbers as decimal text, the ratio
+  with 17 significant digits so it round-trips), `render` (M1's decode:
+  `QImageReader` on the file, `setDecideFormatFromContent`,
+  `setAutoTransform`, read, square-fitted with `KeepAspectRatio` onto a
+  transparent `edge * ratio` canvas; false with `out` left null for a
+  file that cannot be read or decoded) — and `ThumbnailStore` (memory
+  `QCache` bounded by `QImage::sizeInBytes()`; `find` takes and
+  re-inserts, so the entry becomes the most recently used; the disk
+  folder is made at the first write, never earlier, and the user's
+  `CacheLocation` is only asked for when a root is needed and none was
+  set; `QSaveFile` atomic PNG writes named `<sha256>.png`; a failed
+  write sets a flag and the session writes nothing more and reports
+  nothing; the byte total is one scan, the first time it is needed, kept
+  in an atomic so `readDisk` (any thread) can correct it when a corrupt
+  file is removed as a miss; above the cap, one batch scan sheds the
+  oldest files to the 90 % line; `shared()` with `setSharedRoot` for the
+  tests, on the pattern of `Settings::storeIn`).
+- `tests/thumbnails.cpp` (new; `thumbnails` appended to `APP_TESTS` →
+  18 programs): the six slots of M1.
+- The scan counter (`scanCount()`) and the memory total
+  (`memoryCost()`) are the test hooks AC-006 and AC-003 assert through.
+
+**RED evidence** (captured before any implementation existed; the two
+first REDs the plan's rules allow):
+
+- with the program registered but no source pair:
+  `CMake Error at CMakeLists.txt:21 (add_library): Cannot find source
+  file: src/ops/Thumbnails.cpp`.
+- with the header declared and the .cpp empty: `FAILED: bin/test_thumbnails`;
+  `ld: symbol(s) not found for architecture arm64` — 10 undefined
+  symbols, among them `Thumbnails::isImagePath(QString const&)`,
+  `Thumbnails::readableSuffixes()`, `Thumbnails::keyFor(Thumbnails::Request
+  const&)`, `Thumbnails::render(Thumbnails::Request const&, QImage*)`,
+  `ThumbnailStore::insert(QString const&, QImage const&)`,
+  `ThumbnailStore::find(QString const&) const`,
+  `ThumbnailStore::readDisk(QString const&) const`,
+  `ThumbnailStore::diskBytes() const`.
+
+**Test totals.** `test_thumbnails` — (new) → **6 slots** `Totals: 8
+passed, 0 failed, 0 skipped` (6 slots + `initTestCase` +
+`cleanupTestCase`). Full suite:
+`RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120`
+→ `100% tests passed, 0 tests failed out of 18` (exit 0).
+
+**Per-AC** (observed lines from `QT_QPA_PLATFORM=offscreen
+build/bin/test_thumbnails`):
+
+- AC-001 PASS — `PASS : TestThumbnails::imagesAreFoundByTheReadersFormats()`
+- AC-002 PASS (with edge AC-002a inside; AC-002b's non-Windows branch ran)
+  — `PASS : TestThumbnails::aBrokenImageGivesNoThumbnail()` (Qt's own
+  reader warns `Invalid JPEG file structure` / `libpng error: Read Error`
+  on the truncated fixtures; the engine reports nothing, returns false)
+- AC-003 PASS — `PASS : TestThumbnails::memoryStaysWithinItsBound()`
+- AC-004 PASS (edge AC-004b inside; AC-004a and the provider step of the
+  second store are M2's — the provider does not exist yet) — `PASS :
+  TestThumbnails::thumbnailsAreKeptOnDisk()`
+- AC-005 PASS — `PASS : TestThumbnails::aChangedFileGetsANewThumbnail()`
+- AC-006 PASS — `PASS : TestThumbnails::theDiskCacheShedsItsOldestFiles()`
+
+**Clarification recorded.** AC-003's When column reads "D is inserted;
+then A is asked for, then B", and its Then column calls C "the least
+recently used" that D's insertion sheds while A and B stay. Under any
+oldest-first policy those two cannot both hold if the asks come after
+the insert (A would be the least recently used and the one shed). The
+test asks for A and B **before** D, which is the only reading in which
+C is the least recently used as the Then column says; the store keeps
+plain least-recently-used behaviour (REQ-003). No requirement wording
+changed; the AC's behaviour (C shed, A and B kept, bound respected) is
+asserted as written.
+
+**M1 step 1.** `git status --porcelain` recorded (only
+`.moai/state/config-cache.json`, untracked telemetry);
+`shasum -a 256` of the 12 files under `.moai/specs/SPEC-PATH-001/` and
+`.moai/specs/SPEC-VIEW-001/` saved outside the repository as
+`/tmp/moai-thumb-run/other-specs.sha256`.
+
+**Deviation from plan.md.** The §E sketch's `isImagePath(const QString
+&)` grew the overload `isImagePath(const QString &, const QStringList
+&)` — AC-002a asks the detection with a suffix list the test hands in
+("png, jpeg only"); without it the missing-plugin case of AC-002a has no
+seam. Additive; the one-argument form keeps its plan signature.
+
+### M2 — Engine: provider and decoding (REQ-006..008; AC-007..009) — DONE
+
+Solo, serial; on top of M1 (`710c834`).
+
+**Built.**
+
+- `ThumbnailProvider` (in `src/ops/Thumbnails.{h,cpp}`): its own
+  `QThreadPool` of 2 threads (never `FileModel`'s pools, never the global
+  one); `request()` coalesces by key (`QSet` in flight, one provider
+  never makes the same key twice), short-circuits a key already in
+  memory, and hands each job to the pool: the worker first waits at the
+  `setPaused(bool)` test gate (a 5 ms atomic-checked wait **before**
+  anything is read or decoded, so no result slips past a closed gate),
+  then tries the disk copy (`ThumbnailStore::readDisk`, on the pool) and
+  only then decodes (`Thumbnails::render`). Delivery: a per-job
+  `QFutureWatcher<Result>` child of the provider; on its `finished` (the
+  GUI thread) a stale generation is dropped **before delivery** —
+  generation is raised by `clear()` and by every edge change — and a
+  fresh result is inserted into the store and announced with `ready(path,
+  edge, image)`. `cached(path)` answers from the store's memory only.
+  A failed decode announces nothing. The destructor closes the gate,
+  tells the workers to stop without reading, and waits for the pool;
+  undelivered results die with the child watchers.
+- The decode of §E (`Thumbnails::render`): the header size guard first —
+  an invalid size (a reader that cannot size without decoding, or no
+  image at all) is undecodable, no second attempt; `w * h * 4 > 256 MiB`
+  is refused before any decode; then the square fit computed on the
+  **pre-rotation** size, `setScaledSize`, `read()` with
+  `setAutoTransform` (M0's measured sequence — the result comes out
+  upright), then the square-fitted picture drawn centred onto the
+  transparent `edge * ratio` canvas. An SVG (by the reader's detected
+  format, or the suffix) is loaded from the **bytes** — after a
+  `reset()` of the device, which the reader's size probe had advanced —
+  refused when the bytes name an outside resource (`href` /
+  `xlink:href` with a scheme or a leading slash; M0 measured that an
+  absolute-path href **is** followed), else rendered by `QSvgRenderer`
+  at the requested size, `defaultSize()` deciding only the aspect.
+- `tests/thumbnails.cpp`: three new slots
+  (`onlyVisibleRowsAreMadeAndStaleOnesDropped`,
+  `aListingDoesNotWaitForThumbnails`,
+  `picturesAreDecodedSmallUprightAndBounded`), one dedicated skip slot
+  (`webpAndTiffAreDecodedLikeTheOtherFormats`, AC-009b), and the
+  provider steps the ACs name inside `memoryStaysWithinItsBound` (the
+  evicted picture still arrives through a provider with its disk file
+  removed first) and `thumbnailsAreKeptOnDisk` (the second store's
+  answer through `ready` — the same `QImage == QImage`, from the disk
+  copy, with the source removed).
+
+**RED evidence** (captured before any implementation of the provider
+existed; a compile error is the plan's first RED for a new API):
+
+- `tests/thumbnails.cpp:302:5: error: unknown type name
+  'ThumbnailProvider'` — and the same error at `:303`, `:345`, `:346`,
+  `:485`, `:487`, `:570`, `:576`, plus `:623:18: error: variable has
+  incomplete type 'QPainter'` (a missing include in the test file
+  itself). 9 errors, `ninja: build stopped: subcommand failed`.
+
+**Test totals.** `test_thumbnails` 6 slots (M1: `Totals: 8 passed`) →
+**10 slots**: `Totals: 11 passed, 0 failed, 1 skipped, 0 blacklisted`
+(10 slots + the two fixtures pass; the skip is AC-009b's, which is
+expected on this machine — M0 recorded that the local Qt has no WebP
+and no TIFF plugin). The program is stable across repeated runs and
+takes about 1.2 s. Full suite:
+`RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120`
+→ `100% tests passed, 0 tests failed out of 18` (exit 0), green in
+seven consecutive runs, including two at `-j 4`.
+
+**Per-AC** (observed lines from `QT_QPA_PLATFORM=offscreen
+build/bin/test_thumbnails`):
+
+- AC-007 PASS — `PASS :
+  TestThumbnails::onlyVisibleRowsAreMadeAndStaleOnesDropped()` (exactly
+  five `ready`, all for rows 30..34, none for rows 0..9; `cached()` non-
+  null for exactly the five; the second ask of a now-cached path stays
+  silent with its source file removed; the edge change drops the old
+  generation's ask and delivers the new one)
+- AC-008 PASS — `PASS :
+  TestThumbnails::aListingDoesNotWaitForThumbnails()` (the listing of
+  300 files arrives with all 60 asks pending — `spy.count() == 0` when
+  `waitListed` returns — then `QTRY_COMPARE(spy.count(), 60)`; the
+  provider's pool is not the global one and holds 2 threads)
+- AC-009 PASS — `PASS :
+  TestThumbnails::picturesAreDecodedSmallUprightAndBounded()` (wide
+  400x100 → painted 48x12, tall 100x400 → painted 12x48, both on a
+  48x48 canvas with transparent margins; the orientation-6 JPEG comes
+  out upright; the viewBox-only SVG renders 48x48 green; the 9000x8000
+  PNG is refused in milliseconds; the cut PNG header opens but does not
+  decode; the SVG naming an outside file gives nothing)
+  - AC-009a documented, not asserted: `QINFO : … AC-009a (documented):
+    heic.heic detected = false | img.nef detected = false` (the local
+    reader knows neither; on a machine that did, the answer would follow
+    the reader — nothing else is promised)
+  - AC-009c PASS (inside the slot: `canRead` true, `size()` invalid,
+    `render` false, negligible elapsed)
+  - AC-009d PASS (inside the slot: absolute path + `http:` href →
+    false, null image)
+- AC-009b SKIP (expected locally) — `SKIP :
+  TestThumbnails::webpAndTiffAreDecodedLikeTheOtherFormats() the WebP
+  and TIFF image format plugin is not installed on this machine`; on a
+  machine with the plugins the slot renders both like the PNG cases
+  (R-8). On such a machine the program's line reads `12 passed, 0
+  skipped`.
+- AC-003 and AC-004 are now closed **in full**: both slots carry their
+  provider-based sub-assertions (`PASS :
+  TestThumbnails::memoryStaysWithinItsBound()`, `PASS :
+  TestThumbnails::thumbnailsAreKeptOnDisk()`), and AC-004a (a corrupt
+  cache file is a miss) holds through `readDisk`'s remove-and-correct
+  path exercised by the provider's disk-hit flow.
+
+**Measured.** The program runs in about 1.2 s wall (the 9000x8000
+one-bit PNG fixture writes in under a second — R-3's affordability
+question answered in favour of the real file). AC-007's drain and
+AC-008's listing are liveness bounds (`QTRY`), not timings; no sleep is
+raced against a worker — the `setPaused` gate orders everything.
+
+**Deviations and clarifications (with the plan/AC line).**
+
+- AC-009's parenthetical — "the pixel at the top centre is the colour
+  the file has on its right edge when unrotated" — names the edge
+  opposite to the one a correct orientation-6 transform puts on top:
+  EXIF 6 means rotate 90° **clockwise** to display, which brings the
+  file's **left** edge to the top. Measured twice: M0's probe (recorded
+  above: "top red, bottom blue for the orientation-6 fixture", with its
+  fixture's left half red) and a scratch probe kept outside the
+  repository (`/tmp/moai-thumb-run/ori-probe.cpp`, `transformation() ==
+  0x4 = Rotate90`, top = the file's left half). The test keeps the
+  substance — orientation applied, the long side upright (painted 12x48),
+  a deterministic colour mapping — and asserts the measured direction.
+  `acceptance.md` is untouched; no requirement wording changed.
+- AC-009b is its own slot (`webpAndTiffAreDecodedLikeTheOtherFormats`)
+  rather than part of `picturesAreDecodedSmallUprightAndBounded`: a
+  `QSKIP` inside that slot would have aborted the slot's other
+  assertions, and Qt Test has no mid-slot skip. The plan M2 line
+  "Expected `Totals: 9 passed`" therefore reads locally as `Totals: 11
+  passed, 1 skipped` (9 primary slots + the skip slot + the two
+  fixtures; on a machine with the plugins: 12 passed). The slot count
+  of the DoD ("test_thumbnails 9") counts the primary AC slots; the
+  tenth is AC-009b's skip seat.
+- The store API grew two test hooks beyond the §E sketch, each an AC's
+  only window onto an internal fact: `scanCount()` (AC-006's "the folder
+  is not scanned") and `memoryCost()` (AC-003's "totalCost() <= the
+  bound"), and the provider one: `threadPool()` (AC-008's "its own pool,
+  not the global one"). `setPaused` was already in the plan's §E.
+- AC-006's "files A, B, C inserted, each with a later mtime than the
+  last (QFile::setFileTime)" is applied to the **disk cache's own
+  files** (the ones the eviction sorts): the test staggers them with
+  `setModified` after each insert. Without it the slot is flaky —
+  `QDateTime` keeps whole milliseconds, and four fast writes can land
+  inside one, letting the name tie-break pick the "oldest" at random
+  (observed once before the fix; 20+ runs green after).
+- `file.reset()` before `readAll()` in the SVG branch: the reader's
+  `size()` probe advances the shared device, so the bytes must be read
+  from the front (found by AC-009's slot; an implementation bug, not a
+  design change).
+
+**Observation, not a blocker.** During repeated back-to-back full-suite
+runs, `operationrunner` segfaulted once and one run failed two tests
+(names not captured before the retry) under the load of consecutive
+runs; the failure never came back in nine subsequent runs — five
+standalone `test_operationrunner` runs (`Totals: 11 passed` each) and
+seven sequential plus two parallel full suites, all `100% tests passed,
+0 tests failed out of 18`. The test is outside this milestone's files,
+and nothing of the engine runs in its binary beyond a static QString
+initialiser.
+
+### M3 — Image viewer (REQ-016..021; AC-017..021) — DONE
+
+Solo, serial; on top of M2 (`4181b72`); committed as **`b1d6c9c`**.
+
+**Built.**
+
+- `src/viewer/ImageViewerWindow.{h,cpp}` (new, in `app_core`): `static
+  open(path, siblings, parent)`, `QWidget(parent, Qt::Window)`,
+  `WA_DeleteOnClose`, `resize(760, 560)`, modeless; `filePath()`,
+  `zoom()`, `isFit()`, `index()`, `status()`, `shownPixmap()`.
+- The bounded load (plan §F): nothing of the file is touched on the GUI
+  thread — a file above 256 MiB or missing is refused without reading (and
+  without a thread); otherwise the bytes are read, the header asked and a
+  still picture decoded on the global pool (`QtConcurrent::run`), the whole
+  result travelling back in one struct; the `QFutureWatcher` is a child of
+  the window, a generation counter drops the load of a picture that was
+  left before it arrived, and a window deleted mid-load is safe (the test
+  deletes one mid-flight). An animated picture is not decoded off the GUI
+  thread: a `QMovie` is made on the GUI thread over a `QBuffer` with the
+  bytes, `CacheNone`, `frameChanged` -> the frame scaled to the zoom; the
+  old movie is stopped and deleted before a new one is made.
+- Zoom: fit on open and on Enter (the fit is measured with the scroll bars
+  counted out — they leave as soon as the fitted picture is in), steps of
+  1.25 clamped 0.02..32, `+`/`=`/`-`/`0`; `Ctrl+wheel` zooms; arrows and a
+  mouse drag pan (the bars grow by the drag's extent, per AC-018); `Esc`
+  closes. While in fit mode the fit is measured again once the layout of
+  the moment has settled (queued) and on every resize.
+- Next and previous: `N`/`PgDn`, `P`/`PgUp`, the ends staying on the
+  current picture; the sibling list is filtered by
+  `Thumbnails::isImagePath` and `index()` is the position among the
+  pictures of it (AC-019's `b.txt` is never shown).
+- The fallback: a refused or undecodable picture shows "This picture could
+  not be shown." and a button "Open it with its application" (the wording
+  of the `ViewerWindow` placeholder; `Shell::open`), and the window keeps
+  working — `Esc`, `N` and `P` included. The status line holds path,
+  pixel size and the zoom (`Fit` or a percentage). Colours from the
+  palette of the app (the scroll viewport paints `palette().window()`).
+- Two sizing facts the tests found: a `QScrollArea` carries a
+  `minimumSizeHint` of 88 x 88 that would decide how small the window can
+  be (beaten with `setMinimumSize(1, 1)`), and the status line's long path
+  would do the same — it is an elided label with a 40 px minimum width,
+  the pattern of `PaneWidget`'s status label.
+- `MainWindow::showViewer`: an image file (by `Thumbnails::isImagePath`)
+  opens `ImageViewerWindow::open(path, siblings, this)` — F4 too, for
+  there is nothing in a picture to edit; the siblings are the active
+  pane's rows in their order when it lists the file, else the pictures of
+  the folder on disk, by name (a typed path). `closeEvent` closes every
+  `ImageViewerWindow` child without a question (nothing to save).
+- `tests/imageviewer.cpp` (new; `imageviewer` appended to `APP_TESTS` ->
+  19 programs): five slots (`fitsZoomsAndPans`, `nextAndPreviousWalkTheFoldersImages`,
+  `aTypedPathWalksTheFolderByName`, `anAnimatedGifPlays`,
+  `escClosesAndTheStatusTellsThePicture`). `tests/mainwindow.cpp`: two
+  slots (`f3OpensAnImageInTheViewerEnterStillTheApp` — with the typed-path
+  step of AC-018a through the command line — and `theViewerClosesWithTheWindow`).
+
+**RED evidence** (captured before any implementation existed; compile
+errors are the plan's first RED for a new API):
+
+- `tests/imageviewer.cpp:21:10: fatal error: 'viewer/ImageViewerWindow.h'
+  file not found` and `tests/mainwindow.cpp:41:10: fatal error:
+  'viewer/ImageViewerWindow.h' file not found` — `ninja: build stopped:
+  subcommand failed`.
+
+**Test totals.** `test_imageviewer` — (new) → **5 slots** `Totals: 7
+passed, 0 failed, 0 skipped` (5 slots + the two fixture slots), 0.9 s.
+`test_mainwindow` 38 -> **40** (36 + 2 new test slots + the two fixture
+slots). Full suite:
+`RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120`
+-> `100% tests passed, 0 tests failed out of 19` (exit 0).
+
+**Per-AC** (observed lines from `QT_QPA_PLATFORM=offscreen
+build/bin/test_imageviewer` / `test_mainwindow`):
+
+- AC-017 PASS — `PASS : TestMainWindow::f3OpensAnImageInTheViewerEnterStillTheApp()`
+  (F3 on `photo.png` opens one `ImageViewerWindow` and no `ViewerWindow`;
+  F4 opens a second one for the same picture; F3 on `one.txt` still the
+  text viewer; `view <pics>/c.jpg` typed into the command line opens the
+  image viewer with the folder's own, by name — `N` lands on `d.png`,
+  `index()` 2 of `a.png, c.jpg, d.png`)
+- AC-018 PASS — `PASS : TestImageViewer::fitsZoomsAndPans()` (a 1000 x 500
+  picture in a 400 x 300 window opens at 400 x 200, `isFit()`, `zoom()
+  0.4`; `+` -> 500 x 250, `-` twice -> 320 x 160, `0` -> 1000 x 500 at
+  zoom 1.0, Enter -> 400 x 200 again; at 100 % a drag by (50, 30) grows
+  both scroll bars' values by 50 and 30)
+  - AC-018a PASS — `PASS :
+    TestImageViewer::aTypedPathWalksTheFolderByName()` (the folder on
+    disk, by name, pictures only; `N` from `c.jpg` lands on `d.png`)
+- AC-019 PASS — `PASS :
+  TestImageViewer::nextAndPreviousWalkTheFoldersImages()` (`N` -> `d.png`,
+  `PgDn` -> `e.png`, `N` at the end stays, `P` x4 walks back to `a.png`
+  and stays, `b.txt` never shown)
+- AC-020 PASS — `PASS : TestImageViewer::anAnimatedGifPlays()` (a
+  three-frame 20 x 20 GIF at 100 ms shows at least two of its three
+  colours within 700 ms — QMovie ticks offscreen, M0's answer, so no
+  QSKIP; a window whose picture area is 40 x 40 fits it at zoom 2.0 and
+  the frames follow at 40 x 40)
+- AC-021 PASS — `PASS :
+  TestImageViewer::escClosesAndTheStatusTellsThePicture()` (the window
+  starts 760 x 560 before shown; `Esc` closes; the status of the 640 x 480
+  picture holds the name, `640`, `480` and `Fit`; the broken, the
+  too-big-to-decode (a real 20000 x 20000 one-bit PNG) and the 257 MiB
+  (sparse) files all open at once with the status line, the message, the
+  button whose text equals the `ViewerWindow` placeholder's, no picture —
+  and `N` walks on; a window deleted mid-load is safe) and `PASS :
+  TestMainWindow::theViewerClosesWithTheWindow()` (the image viewer is
+  gone after the main window's close)
+
+**Deviations and clarifications (with the plan line).**
+
+- The GIF fixture is hand-built (GIF89a, NETSCAPE loop, per-frame GCE,
+  LZW): each pixel is emitted as its own colour code, an entry added for
+  each, the code width growing when `next == (1 << codeSize) + 1` — the
+  decoder adds its entries one behind the encoder, which is the +1.
+  Verified against Qt before the test was written (scratch probe outside
+  the repository, `/tmp/moai-thumb-run/gif-probe.cpp`): `QImageReader`
+  reports 3 frames and `QMovie` plays the colours in order RGBRGBR within
+  700 ms. The GCE delay is in hundredths of a second: 10, not 100 (M0's
+  probe comment said "100 units of 10 ms", which is 1 s per frame — the
+  reason its movie ticked only once a second).
+- The fit is measured for the state the fitted picture brings about (the
+  scroll bars gone), and it is re-measured queued — once the layout has
+  settled — after a picture lands and while the window is resized in fit
+  mode. Without it, a picture arriving before the window is shown (or
+  mid-resize) is fitted to a stale viewport (AC-018's 400 x 200 failed
+  this way first).
+- `index()` is the position among the pictures of the sibling list: the
+  viewer filters the list by `Thumbnails::isImagePath` itself, because
+  AC-019 hands it `b.txt` and requires that it is never shown. The plan's
+  §F leaves the filtering site open ("filtered by Thumbnails::isImagePath"
+  on the pane's paths; "filtered the same way" on the disk listing); the
+  viewer-side filter makes both orders walk the same way.
+- AC-021's dark half: `Theme::apply(Theme::Mode::Dark)` with the scheme
+  "default" leaves the app palette light — `schemeIsDark("default", ...)`
+  reads the `kSchemes` entry, and "default" carries `dark = false`
+  (`Theme.cpp:193`), so Mode::Dark with the default scheme does not
+  darken the palette at all. This is a pre-existing fact of `Theme.cpp`,
+  which this SPEC must not modify (plan §J). The test applies the app's
+  own dark pair — `Theme::apply(Theme::Mode::Dark, "default-dark")`,
+  window `#1b1d21` — and asserts the viewer's background brush equals the
+  app palette's window colour under both (light `#f2f3f5`, dark
+  `#1b1d21`; probe `/tmp/moai-thumb-run/theme-probe.cpp`). The literal
+  "dark under Mode::Dark" is unreachable without touching Theme and is
+  recorded here as an observation for the review, not a blocker for this
+  SPEC: REQ-021 asks for the colours of the scheme in use, and the window
+  takes whatever the app's palette is.
+- Two crashes the tests caught during GREEN, each an implementation or
+  fixture bug, no requirement change: the image-viewer test's `Fixture`
+  read `root.path()` in `folder`'s initializer while `root` was declared
+  after it (SIGSEGV; declaration order fixed), and the `escCloses` slot
+  pressed Esc on stack-constructed `WA_DeleteOnClose` windows — `close()`
+  deletes the object (`delete this` on a stack object, SIGABRT); every
+  Esc-closed window of that slot is heap-made under a `QPointer` now.
+- `Ctrl+wheel` zoom and arrow-key pan are implemented per plan §F's key
+  table but no AC of M3 asserts them (AC-016's wheel is the tile edge,
+  M5); they are hand-check material for the review.
+
+### M4 — List previews and the switch (REQ-009..011; AC-010..012) — DONE
+
+Solo, serial; on top of M3 (`b1d6c9c`); committed as **`ec9455a`**.
+
+**Built.**
+
+- `FileView`: `setThumbnailProvider(ThumbnailProvider *)` — the view owns
+  no pictures, the store is the only cache; `ready` is answered by
+  `onThumbnailReady`, which repaints the row's rect
+  (`viewport()->update(visualRect(index))`) and emits **no
+  `dataChanged`** — the model is not touched (`@MX:WARN` on it, the
+  reason is `FileModel.cpp:264-265`).
+  `setShowsPreviews(bool)`/`showsPreviews()`: the rows are set through the
+  vertical header's default section size — on, the greater of what they
+  are, the text's need and the 32 px square (40 at text scale 1.0); off,
+  what they were — and `doItemsLayout()` re-asks the cells.
+  `requestVisibleThumbnails()` (`@MX:ANCHOR`; the pane calls it when a
+  listing lands; the view on switching the previews on, on a scroll — the
+  vertical scrollbar's `valueChanged` — and on a resize): asks the rows
+  between `rowAt(0)` and `rowAt(viewport height)`, only entries that are
+  image files (`Thumbnails::isImagePath`) and not already answered by the
+  store's memory; the request is `{path, size, modified, 32,
+  devicePixelRatio}`. `setCutPaths(QStringList)` — the pane forwards its
+  clipboard's cut list; a cut row's picture is drawn dimmed.
+  `previewFor(index)` — what the delegate paints: `provider->cached(path)`
+  and nothing else (a miss is a null image and the type icon stays),
+  pre-dimmed at the cut opacity 0.4 (the constant `FileModel` dims its
+  icons with) when the path is cut.
+- `FileDelegate`: two more `std::function`s in the style of `m_rowRect`
+  (`thumbnail`, `previewsOn`); `paint` hands the picture to the style as
+  the icon at `decorationSize` 32 x 32 — the model's `DecorationRole`
+  never wins for a previewed row, and the name keeps its place beside the
+  square; `sizeHint` asks whether the previews are on and takes a 40 px
+  minimum then.
+- `PaneWidget`: `m_thumbnailsProvider` (`new ThumbnailProvider(ThumbnailStore::shared(),
+  this)`) made beside the view and wired into it — one provider per pane,
+  the store shared by every pane of the process, nothing asked for until
+  the previews are on (the store's folder is not even chosen before the
+  first write); `showsThumbnails()`/`setShowsThumbnails(bool)`/
+  `toggleThumbnails()` per session like the folder sizes; the cut list
+  forwarded to the view beside the model's; `listingFinished` ->
+  `m_view->requestVisibleThumbnails()`.
+- `MainWindow`: `a.thumbnails` ("image" icon, checkable, no shortcut,
+  beside `a.folderSizes`), the row entry `{a.thumbnails,
+  &PaneWidget::showsThumbnails}`, `refreshActions()` setting the check
+  mark from the active pane.
+- `resources/icons/image.svg` (Lucide, under the existing licence) and its
+  `resources/resources.qrc` entry.
+- Tests: `test_fileview` two slots (`theListShowsThumbnailsInPlaceOfTypeIcons`
+  with AC-010a and AC-010b inside, `aLateThumbnailLeavesCursorAndMarksAlone`),
+  `test_panewidget` one slot (`everyPaneStartsWithoutThumbnails`),
+  `test_mainwindow` one slot (`theThumbnailsSwitchFollowsTheActivePane`).
+  Every fixture that could reach the shared store redirects it first
+  (`ThumbnailStore::setSharedRoot(<temp>)`); the fileview slots build
+  their own stores on temp folders.
+
+**RED evidence** (captured before any implementation existed; 33 errors,
+all of them the missing new API — the list was kept verbatim at
+`/tmp/moai-thumb-run/m4-red.txt` while it was made):
+
+- `tests/fileview.cpp:1363:10: error: no member named
+  'setThumbnailProvider' in 'FileView'` (and `setShowsPreviews`,
+  `setCutPaths` — 6 errors), `tests/panewidget.cpp:1351:39: error: no
+  member named 'showsThumbnails' in 'PaneWidget'` (and
+  `setShowsThumbnails`, `showsPreviews` — 14 errors), `tests/mainwindow.cpp:1339:34:
+  error: no member named 'thumbnails' in 'MainWindow::Actions'` (and
+  `showsThumbnails`, `ThumbnailStore::setSharedRoot` — 13 errors).
+
+**Test totals.** `test_fileview` 21 -> **23** passed (19 + 2 new test
+slots + the two fixture slots). `test_panewidget` 41 -> **42** (40 + 1
++ the two fixture slots). `test_mainwindow` 40 -> **41** (38 + 1 + the
+two fixture slots). `test_thumbnails` unchanged (11 passed, 1 skipped —
+the AC-009b skip of this machine). Full suite (run twice: at the commit
+and again after a re-configure):
+`RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120`
+-> `100% tests passed, 0 tests failed out of 19` (exit 0).
+
+**Per-AC** (observed lines from the offscreen runs):
+
+- AC-010 PASS — `PASS :
+  TestFileView::theListShowsThumbnailsInPlaceOfTypeIcons()` (a.png's Name
+  cell holds red pixels inside the 32 x 32 square at the icon's place at
+  row height exactly 40; `b.txt` and `dir/` show none of the pictures'
+  colours; switched off: no red pixel, the cell pixel-identical to the
+  paint made before the switch, the height what it was)
+  - AC-010a PASS (inside the slot) — the hidden `.secret.png` (green) and
+    the symlink `link.png` -> `a.png` (red, read through the link) both
+    show their picture; the hidden name keeps the muted
+    `ForegroundRole`; the link's tooltip keeps its "Symbolic link to"
+    line
+  - AC-010b PASS (inside the slot) — `cut.png`'s picture is painted at
+    the cut opacity (the yellow blends with the row behind it: blue
+    channel in the blend range, not the picture's 0), the name keeps
+    today's treatment, an uncut picture stays at full colour
+- AC-011 PASS — `PASS :
+  TestFileView::aLateThumbnailLeavesCursorAndMarksAlone()` (twenty rows,
+  nothing warmed; cursor row 3, marks rows 5, 6, 9, scroll at the top;
+  after the picture of rows 2, 8 and 15 arrived: the same cursor, the
+  same three marks in the same order, the same scroll value, the same
+  rows in the same order, `dataChanged` spy 0, and each of the three
+  rows paints its picture)
+- AC-012 PASS (the list previews' half; the tile steps are M5's) — `PASS :
+  TestPaneWidget::everyPaneStartsWithoutThumbnails()` (both panes report
+  `showsThumbnails() == false`, both buttons unchecked, no row shows a
+  thumbnail pixel, the redirected folder was not even created and no
+  `ready` could fire — nothing was asked; after the left switch: previews
+  there and only there, its button checked, the picture made and stored —
+  the redirect folder holds a thumbnail now; off again: the pane as it
+  was, the cursor where it was) and `PASS :
+  TestMainWindow::theThumbnailsSwitchFollowsTheActivePane()` (the
+  check mark follows the pane that is active, through the real flow — the
+  pane's own button click — and a window that never switches on leaves
+  the redirected folder empty)
+
+**Deviations and clarifications (with the plan line).**
+
+- plan M4 GREEN's "`setShowsThumbnails(false)` -> `setShowsTiles(false)`"
+  is deferred to M5 **together with `setShowsTiles` itself**: no pane can
+  show tiles in M4 (nothing sets them before M5's `Ctrl+1`), so the call
+  would be a no-op on an API that does not exist yet. The AC-012 steps
+  that need tiles (`Ctrl+1` inert on and off, the return from tiles with
+  cursor and marks) ride M5's `ctrl1SwapsListAndTilesAndKeepsTheCursor`,
+  as the plan's own M5 RED line assigns them.
+- AC-010's formula assumes a row's height today is `fontHeight + 10`
+  (the delegate's `sizeHint`); in the real view the delegate's minimum
+  never drove `QTableView`'s row heights — the vertical header's default
+  section size (30) does. Implemented through the header: on, the
+  greater of today's default, `fontMetrics().height() + 10` and the
+  32 px square + margin; off, today's default back. The AC's exact-40-on
+  and today's-height-off hold as written; the plan's parenthetical lives
+  inside the on-height. Both tests assert against the height they
+  recorded before the switch, not against `fontHeight + 10`.
+- The cut dimming needs the cut paths at paint time; `FileModel` (not
+  modifiable) exposes none, so `FileView::setCutPaths` was added and
+  `PaneWidget::clipboardChanged` forwards its list — additive to plan
+  §H's `FileView.h` list, in the same spirit as the §D fix table's
+  path-based APIs.
+- `resources/resources.qrc`'s file list is read at **configure** time
+  (`CMakeLists.txt:96-100`): the first build after adding `image.svg`
+  ran with a stale list and warned `Icons: there is no icon "image"`;
+  re-running `cmake` embedded it. The committed sources were correct;
+  nothing in the repository changed for this.
+- The switch's place is the pane's row of buttons, as the owner decided
+  (plan §B); it was deliberately not added to the View menu, which the
+  plan does not assign for it.
+
+### M5 — Tile view (REQ-012..015; AC-013, AC-014, AC-016) — DONE
+
+Solo, serial; on top of M4 (`ec9455a`, whose uncommitted `tests/fileview.cpp`
+draft this milestone finished and corrected). Committed on
+`WT-thumb-images` together with the milestone's code, in one commit.
+
+**The resumed draft.** The stopped pass had left, uncommitted and never
+compiled, 350 added lines of `tests/fileview.cpp`: the two M5 slots'
+bodies (`tilesAreAGridOfPicturesWithNames`,
+`ctrlWheelSizesTheTiles`), the `warmStore` edge parameter, and helpers
+(`countColour`, `boundsOfColour`, `countInk`, `paintTile`). It referenced
+a `cellRowOf` helper it never wrote, asserted `QRect::toString()` (which
+does not exist), compared tile-local bounds across a relayout, and —
+the one real bug — warmed the tile pictures as solid squares, which
+defeats its own aspect assertion (a square source fills the square).
+What was kept: the slot structure, the geometry assertions (they match
+AC-013), the wheel arithmetic (it matches AC-016 exactly). What was
+finished or corrected: `cellRowOf` written; the `toString` message
+reformatted; the tile fixtures warmed with a **100 x 67** picture (the
+square canvas a real 48 x 32 thumbnail gets); `Settings::setThumbnailEdge`
+pins beside every `setTileEdge` that precedes a look switch (entering
+Tiles reads the edge back, see below); the theme-step comparison moved
+from tile-local positions (which the scheme's stylesheet relayout moves)
+to the picture's inside pixels; the tail of `ctrlWheelSizesTheTiles`
+reordered (the last `resizeTiles` writes the edge, so the
+Details-wheel check had to run before the activated check). The
+`everythingWorksInTheTileView` measurement method pins its 256 px edge
+the same way. `tests/fileview.cpp` grew `initTestCase` +
+`Settings::storeIn(m_settings.path())` (the redirected-settings pattern
+of `test_mainwindow`/`test_panewidget`) — with the look switch reading
+the remembered edge, nothing may touch the real user settings.
+
+**Built.**
+
+- `TileDelegate` (in `FileView.cpp`'s anonymous namespace, beside
+  `FileDelegate`; one delegate per look, both built in the view's
+  constructor, swapped by `setLook`): the picture square-fitted into the
+  top edge x edge of the cell (centred where the cell is wider), the
+  name below on the lines of `tileNameLines` in the model's
+  `ForegroundRole` colour (a marked tile in the highlight colour), a tile
+  without a picture painting the model's `DecorationRole` icon — the
+  dimmed one where the item is cut — at the tile's size, and the cursor
+  soft fill and outline of the list over the tile's own rect (the fill
+  keyed by the index, not the row: a tile row's other columns must not
+  fill). Found by the new test and fixed: `QPainter::drawImage(QRect,
+  QImage)` **scales** the image to the rect — the delegate draws the
+  fitted image at the square's top-left.
+- `FileView::tileNameLines(name, metrics, width)` (static): one line
+  when it fits, else the break after what fits, the rest on a second
+  line, `ElideRight` when that does not fit either.
+- `FileView::resizeTiles(angleDelta)` (`@MX:WARN` per plan §L): the angle
+  accumulates, every full 120 is a step of 16 px, a step past the 48..256
+  clamp drops the rest, every step writes
+  `Settings::setThumbnailEdge`; emits `activated()` so the pane becomes
+  the active one (the application wheel filter consumes the event, the
+  pane's own filter never sees it).
+- `FileView::changeEvent`: a font change (the text scale) re-lays the
+  tile heights out — the cell grows by the two lines of name, the picture
+  square stays at the edge (R-11).
+- `requestVisibleThumbnails` now works in **both** looks: the file range
+  read off the grid in Tiles (`rowAt(0)` .. `rowAt(height)`, a row of
+  tiles at a time), the pictures asked at the tile's edge; the list keeps
+  the 32 px. Entrances per plan §E: listing, scroll, resize, look change.
+- `setCutPaths` repaints in both looks; `tilePictureFor` gives the
+  delegate the store's picture of a tile, dimmed when cut (the shared
+  `dimmedPicture` helper beside `previewFor`).
+- `FileView::setLook(Tiles)` reads `Settings::thumbnailEdge()` (clamped
+  48..256, default 128) — how a new window's pane starts where the last
+  wheel left.
+- `PaneWidget`: `showsTiles`/`setShowsTiles`/`toggleTiles` (per session,
+  beside the previews); `setShowsThumbnails(false)` calls
+  `setShowsTiles(false)` first — the M4 deferral paid off: the pane
+  returns to the detailed list with the cursor and the marks, the
+  previews go off afterwards. `thumbnailsProvider()` accessor for the
+  render wait.
+- `MainWindow`: `a.tiles` ("layout-grid" icon, `Ctrl+1`,
+  `pane()->toggleTiles()`), enabled only while the active pane's
+  thumbnails switch is on (`refreshActions`), checked from
+  `showsTiles()` — `Ctrl+1` inert while the switch is off. The wheel
+  branch of `eventFilter` asks the widget under the pointer for a
+  `FileView` ancestor first (`@MX:WARN`): Tiles -> `resizeTiles` and the
+  event consumed; a detailed list keeps the text zoom exactly as
+  `theTextSizeStepsAndIsRemembered` pins it.
+- `Settings::thumbnailEdge()` / `setThumbnailEdge(int)` — key
+  `files/thumbnailEdge`, clamped on read, default 128.
+- `ThumbnailProvider::idle()` and `PaneWidget::thumbnailsProvider()` —
+  the `--tiles` render waits until no ask is in flight (5 s at most).
+- `src/main.cpp`: the `--tiles` flag — both panes get the switch and the
+  tiles, the wait, then the grab; the store is redirected under the
+  render's temp folder (a look render must not write the user's cache).
+- `resources/icons/layout-grid.svg` (Lucide, the same header as
+  `image.svg`, under the existing `LICENSE.lucide`) and its
+  `resources/resources.qrc` entry; `cmake` re-run (the qrc is read at
+  configure time).
+- Tests: `test_fileview` two slots (finished as described),
+  `test_panewidget` one slot (`ctrl1SwapsListAndTilesAndKeepsTheCursor`:
+  twelve files, cursor `k.png`, `a.png`+`c.png` marked, the status line
+  read in Details and again in Tiles and back, the switch off from tiles
+  returning the list with cursor and marks, and no
+  `files/thumbnailEdge` key from a pure switch), `test_mainwindow` one
+  slot (`theTileEdgeIsRemembered`: the action's gate, the wheel
+  arithmetic through the real filter, the details wheel zooming the text
+  and moving no edge, a second window at the remembered edge, the clamp
+  round-trips, the inactive pane made active by the wheel over its
+  tiles).
+
+**RED evidence** (captured before any implementation existed; the
+verbatim output at `/tmp/moai-thumb-run/m5-red.txt`, `ninja` exit 1,
+42 errors): `tests/fileview.cpp:1844:12: error: no member named
+'resizeTiles' in '(anonymous namespace)::RecordingView'` (and at `:1830`
+.. `:1841`), `:1799:44` and `:1808:23: error: no member named
+'tileNameLines' in 'FileView'`, `Settings::setThumbnailEdge` /
+`thumbnailEdge` (`:104`, `:1248`, `:1655`, `:1791`, `:1825`),
+`tests/panewidget.cpp:1467:73: error: no member named 'toggleTiles' in
+'PaneWidget'` and `showsTiles` (`:1474` .. `:1515`),
+`tests/mainwindow.cpp:1397` / `:1404` / `:1497:34: error: no member
+named 'tiles' in 'MainWindow::Actions'`, `showsTiles` / `setShowsTiles`
+(`:1408`, `:1434`, `:1449` ...), `Settings::thumbnailEdge` /
+`setThumbnailEdge` (`:1392` ... `:1471`).
+
+**Test totals.** `test_fileview` 23 -> **25** passed (23 test slots — the
+plan §J's 16 + 3 M0 + 2 M4 + 2 M5 — plus the two fixture slots).
+`test_panewidget` 42 -> **43** passed (41 slots + the two fixture
+slots). `test_mainwindow` 41 -> **42** passed (40 slots — the plan §J's
+36 + 2 M3 + 1 M4 + 1 M5 — plus the two fixture slots). The plan §I's M5
+figures ("23 / 42 / 40") count test slots; the `Totals:` lines show them
+with the fixtures on top, as every earlier milestone recorded.
+`test_thumbnails` unchanged (11 passed, 1 skipped — the AC-009b skip of
+this machine). Full suite:
+`RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120`
+-> `100% tests passed, 0 tests failed out of 19` (exit 0), run again
+after the last `main.cpp` change.
+
+**Per-AC** (observed lines from the offscreen runs):
+
+- AC-013 PASS — `PASS : TestFileView::tilesAreAGridOfPicturesWithNames()`
+  (3 columns at the view's 388-px viewport and edge 100; the cells
+  `edge + fontMetrics().height() * 2 + 8` exactly, the last column
+  taking the remainder; file 0 at (0,0), 3 at (1,0), 6 at (2,0),
+  `indexAt(cell centre)` naming each file back; every picture inside the
+  top 100 x 100 of its tile at **67 px high** — the aspect kept; notes.txt
+  and dir/ at the tile's size with no picture pixels; an 80-character
+  name on two lines, the second ending in the ellipsis; at text scale
+  2.0 the cells higher by the two lines, the square still 100)
+  - AC-013a PASS (inside the slot) — the 160-px pane: one column, the
+    files top down in the list's order, the Unicode names and the
+    200-character name laid in at most two lines, the long one ending in
+    the ellipsis
+  - AC-013b PASS (inside the slot) — `Theme::apply(Dark, "dracula")`
+    repaints the cursor tile (accent changed, tile differs) while the
+    picture's inside pixels stay identical
+- AC-014 PASS — `PASS :
+  TestPaneWidget::ctrl1SwapsListAndTilesAndKeepsTheCursor()` (the key
+  wired as the window wires it: tiles with cursor `k.png`, marks
+  `a.png`, `c.png` in that order, the status line what it read in
+  Details; back to Details with all three the same; nothing stored; off
+  from tiles returns the list with the cursor and the marks)
+- AC-016 PASS — `PASS : TestFileView::ctrlWheelSizesTheTiles()`
+  (120 -> one step of 16; 144, 160, 176; ten down land on 48 and not
+  below; thirteen up from 48 land **exactly** on 256 and the fourteenth
+  stays; four 30-deltas are one step; every step remembered —
+  `Settings::thumbnailEdge() == 240` at that point; a stored 9999 reads
+  256 and a stored 8 reads 48; in Details a delivered Ctrl+wheel moves
+  no edge and stores nothing; `activated` emitted for the pane) and
+  `PASS : TestMainWindow::theTileEdgeIsRemembered()` (the same
+  arithmetic through the window's real filter; the text scale untouched
+  while tiles resize; the details wheel zooms the text and moves no
+  edge; a second window enters Tiles at the remembered 256, at 128 with
+  nothing stored, 256 from a stored 9999 and 48 from a stored 8; the
+  wheel over the inactive right pane resizes it and makes it the active
+  pane, the text scale untouched; the switch off while tiles shown
+  returns the list and disables the action)
+
+**Measured / observed.** The M0 repaint measurement still prints inside
+`everythingWorksInTheTileView`: one cursor move at 1180 x 660 with
+256 px tiles, 1-2 ms (bound 16 ms) — M5 may keep repainting the whole
+viewport. The look-check pictures of the plan (`--render <png> --tiles`,
+a folder of eight images — six PNGs of different sizes and an SVG —
+light and dark, at 48, 128 and 256 px) are at
+`/tmp/moai-thumb-run/renders/tiles-{48,128,256}-{light,dark}.png`
+(outside the tracked tree, like the M0 probe artifacts); the dark ones
+carry the app's dark palette (window `#1b1d21`) and each edge differs,
+so the remembered edge is read by the render. The on-screen look beyond
+these pictures belongs to the review (acceptance.md §D.4).
+
+**Deviations and clarifications (with the plan line).**
+
+- **Entering Tiles reads the edge in `FileView::setLook`** (plan §G: "Read
+  by `FileView` when it enters Tiles") — and every test that pins a tile
+  geometry therefore stores the edge first (`Fixture::setTiles`, the
+  measurement method, the tile slots): without it, a bare `FileView`
+  test would inherit whatever a previous slot's wheel had stored. The
+  behaviour the ACs ask for (AC-016 step 4) is asserted in
+  `theTileEdgeIsRemembered`.
+- **`FileDelegate` and `TileDelegate` are two delegates swapped by
+  `setLook`** rather than one delegate branching on the look; both live
+  in `FileView.cpp`'s anonymous namespace as `FileDelegate` does (plan
+  §D says "a second delegate"; the §H sketch's `TileDelegate` forward in
+  the header is not needed with the swap approach).
+- **The Ctrl+wheel filter walks the widget under the pointer up to the
+  first `FileView`** and breaks there (plan §G "asks the widget under the
+  pointer for a FileView ancestor (qobject_cast upward)"): a pane whose
+  list is Details keeps the text zoom, as `theTextSizeStepsAndIsRemembered`
+  requires.
+- **`--tiles` renders redirect the thumbnail store** to the render's
+  temp folder: the plan promises that renders which never switch
+  thumbnails on leave the user's cache alone (§E); `--tiles` does switch
+  them on, so it redirects — a scripted look render must not write the
+  user's cache.
+- **`renderTo` applies `Theme::apply(mode, Settings::scheme())`** instead
+  of `Theme::apply(mode)`: the plan's M5 look pictures are "light and
+  dark", but `--theme dark` cannot darken a render — `Theme::apply(mode)`
+  uses the in-memory scheme "default", whose `dark = false` (the fact M3
+  recorded; `Theme` is not modifiable per plan §J). Unseeded the setting
+  reads "default" and the behaviour is byte-for-byte as it was.
+- **`theTileEdgeIsRemembered` drives the real `a.tiles` action with
+  `trigger()` rather than a QTest key press**: a QTest press of Ctrl+1
+  does not reach the action inside a `QMainWindow` on this machine
+  (offscreen, Qt 6.10.3) — probed at length (the key's ShortcutOverride
+  is delivered to the window and ignored, the action enabled, its
+  shortcut exactly `Ctrl+1`, and the same press of the same key through
+  the same wiring **fires** in `test_panewidget`'s plain `QWidget`
+  window). The pane test therefore carries the real key behaviour of
+  AC-014 and the inert half of AC-012; the platform's own key handling
+  on macOS hardware stays R-7's hand check (acceptance.md §D.4). The
+  action's enabled gate — the substance of the inert behaviour in the
+  window — is asserted through `trigger()`, which a disabled action
+  ignores.
+- `ThumbnailProvider::idle()` and `PaneWidget::thumbnailsProvider()` are
+  two small const accessors beyond the §E/§H sketches, the only window
+  the `--tiles` wait has on "nothing in flight".
+
+### M6 — CI and delivery (REQ-022; AC-022) — DONE, the CI half awaits its run
+
+Solo, serial; on top of M5 (`f4d4c8d`). Committed on `WT-thumb-images`
+with this evidence in one commit.
+
+**1. The local bundle check** — `macdeployqt` (Qt 6.10.3,
+`~/Qt/6.10.3/macos/bin/macdeployqt`) run on a **copy** of the built app
+(`cp -R build/bin/rust-commander.app /tmp/moai-thumb-run/deploy/`, never
+on the only copy; the deployed copy stays outside the repository and is
+not committed). Exit 0. The verbatim listing of
+`Contents/PlugIns/imageformats/`:
+
+```
+total 3344
+drwxr-xr-x@ 6 chimin  wheel      192 Dec  5 16:07 .
+drwxr-xr-x@ 8 chimin  wheel      256 Dec  5 16:07 ..
+-rwxr-xr-x@ 1 chimin  wheel   189104 Dec  5 16:07 libqgif.dylib
+-rwxr-xr-x@ 1 chimin  wheel   174704 Dec  5 16:07 libqico.dylib
+-rwxr-xr-x@ 1 chimin  wheel  1167328 Dec  5 16:07 libqjpeg.dylib
+-rwxr-xr-x@ 1 chimin  wheel   174352 Dec  5 16:07 libqsvg.dylib
+```
+
+**The finding, exactly as plan M6 provides for it:** the SVG plugin is
+in the bundle (`libqsvg.dylib`), but **no WebP plugin and no TIFF
+plugin** — this machine's Qt install lacks the `qtimageformats` add-on
+(the fact M0 recorded from `supportedImageFormats()`: no webp, no
+tiff). The local listing therefore cannot be AC-022's full evidence;
+per plan M6 item 1 the finding is recorded here and **the CI listing is
+the evidence instead**.
+
+**2. The CI change** (`.github/workflows/ci.yml`, 46 added lines, no
+step shortened or weakened):
+
+- both jobs' `jurplel/install-qt-action@v4` gained
+  **`modules: 'qtimageformats'`** beside the existing
+  `archives: 'qtbase qtsvg'` (macOS job's Install Qt, Windows job's
+  alike). **The `modules` beside `archives` form is UNVERIFIED until a
+  CI run reads its install log** — M0 could not establish it locally
+  (research §10 item 8); if the combination is rejected, the fallback
+  the research names is dropping `archives` and trying
+  `modules: 'qtsvg qtimageformats'`.
+- a step after each deployer that **lists `imageformats` and fails
+  unless the WebP, the TIFF and the SVG plugins are all there**:
+  "The image format plugins are in the bundle" (macOS, after Package,
+  before the packaged-app check) greps the listing for `libqwebp`,
+  `libqtiff` and `libqsvg`; "The image format plugins are in the stage"
+  (Windows, after Package, before the upload) filters
+  `dist/rust-commander/imageformats` for `qwebp`, `qtiff`, `qsvg` DLLs.
+  A missing plugin fails the job with `::error::` / `throw`.
+
+**3. The Windows half is a pre-merge gate**, per plan M6 item 3: the PR
+of Route B is not merged before the Windows job is green with that
+listing in its log. Nothing of that gate can be exercised from this
+machine.
+
+**AC-022 verdict for this run: PARTIAL, with the reason** — the local
+macdeployqt half holds for the SVG plugin and is a recorded finding
+(not a pass) for WebP and TIFF; the CI install form and both listing
+steps are in place but only a CI run can confirm them. Reported NOT
+FULLY MET rather than passed.
+
+### M7 — Build and verification — DONE (AC-022's CI half excepted, see M6)
+
+Solo, serial; on top of M6 (`edd606d`); the closure commit is
+**`8a0e364`**, the signal rides the commit after it.
+
+**The per-AC table, all 22 primaries and the 14 edge cases** (observed
+lines from `QT_QPA_PLATFORM=offscreen build/bin/test_<name>`; every
+program run again for this table after the last code change):
+
+| AC | Test | Verdict | Observed line / note |
+|---|---|---|---|
+| AC-001 | test_thumbnails `imagesAreFoundByTheReadersFormats` | PASS | `PASS : TestThumbnails::imagesAreFoundByTheReadersFormats()` |
+| AC-002 | test_thumbnails `aBrokenImageGivesNoThumbnail` | PASS | `PASS : TestThumbnails::aBrokenImageGivesNoThumbnail()` |
+| AC-002a | inside AC-002 (the handed-in suffix list) | PASS | inside the slot (M1/M2 evidence) |
+| AC-002b | inside AC-002 (`lock.png` unreadable) | PASS here | the non-Windows branch ran on macOS; its Windows half is `QSKIP`ped there by `Q_OS_WIN` |
+| AC-003 | test_thumbnails `memoryStaysWithinItsBound` | PASS | `PASS : TestThumbnails::memoryStaysWithinItsBound()` |
+| AC-004 | test_thumbnails `thumbnailsAreKeptOnDisk` | PASS | `PASS : TestThumbnails::thumbnailsAreKeptOnDisk()` |
+| AC-004a | corrupt cache file is a miss | PASS | through the provider's disk-hit flow (M2) |
+| AC-004b | unwritable root (under a regular file) | PASS | inside the slot (M1) |
+| AC-005 | test_thumbnails `aChangedFileGetsANewThumbnail` | PASS | `PASS : TestThumbnails::aChangedFileGetsANewThumbnail()` |
+| AC-006 | test_thumbnails `theDiskCacheShedsItsOldestFiles` | PASS | `PASS : TestThumbnails::theDiskCacheShedsItsOldestFiles()` |
+| AC-007 | test_thumbnails `onlyVisibleRowsAreMadeAndStaleOnesDropped` | PASS | `PASS : TestThumbnails::onlyVisibleRowsAreMadeAndStaleOnesDropped()` (re-run green after the AC-011a fix) |
+| AC-008 | test_thumbnails `aListingDoesNotWaitForThumbnails` | PASS | `PASS : TestThumbnails::aListingDoesNotWaitForThumbnails()` |
+| AC-009 | test_thumbnails `picturesAreDecodedSmallUprightAndBounded` | PASS | `PASS : TestThumbnails::picturesAreDecodedSmallUprightAndBounded()` |
+| AC-009a | HEIC/RAW documented | PASS (documented) | `AC-009a (documented): heic.heic detected = false / img.nef detected = false` |
+| AC-009b | WebP/TIFF | SKIP (expected here) | `SKIP : TestThumbnails::webpAndTiffAreDecodedLikeTheOtherFormats() the WebP and TIFF image format plugin is not installed on this machine` |
+| AC-009c | no size | PASS | inside the slot |
+| AC-009d | outside reference in an SVG | PASS | inside the slot |
+| AC-010 | test_fileview `theListShowsThumbnailsInPlaceOfTypeIcons` | PASS | `PASS : TestFileView::theListShowsThumbnailsInPlaceOfTypeIcons()` |
+| AC-010a | hidden and symlink | PASS | inside the slot (M4) |
+| AC-010b | cut | PASS | inside the slot (M4) |
+| AC-011 | test_fileview `aLateThumbnailLeavesCursorAndMarksAlone` | PASS | `PASS : TestFileView::aLateThumbnailLeavesCursorAndMarksAlone()` |
+| AC-011a | modified while shown, refresh | PASS | `PASS : TestPaneWidget::aRefreshedFolderShowsTheNewPicture()` (new, see below) |
+| AC-012 | test_panewidget `everyPaneStartsWithoutThumbnails` + the window switch | PASS | `PASS : TestPaneWidget::everyPaneStartsWithoutThumbnails()` and `PASS : TestMainWindow::theThumbnailsSwitchFollowsTheActivePane()` (M4); the tile steps (`Ctrl+1` inert, off from tiles) in AC-014's slot (M5) |
+| AC-013 | test_fileview `tilesAreAGridOfPicturesWithNames` | PASS | `PASS : TestFileView::tilesAreAGridOfPicturesWithNames()` |
+| AC-013a | narrow pane, RTL, Unicode | PASS | inside the slot |
+| AC-013b | theme switch | PASS | inside the slot |
+| AC-014 | test_panewidget `ctrl1SwapsListAndTilesAndKeepsTheCursor` | PASS | `PASS : TestPaneWidget::ctrl1SwapsListAndTilesAndKeepsTheCursor()` |
+| AC-015 | test_fileview `everythingWorksInTheTileView` + `navigationRestoresInTheTileView` + `liveFilterWorksInTheTileView` | PASS | the three `PASS` lines (M0), re-run green over the M5 delegate |
+| AC-016 | test_fileview `ctrlWheelSizesTheTiles` + test_mainwindow `theTileEdgeIsRemembered` | PASS | both `PASS` lines |
+| AC-017 | test_mainwindow `f3OpensAnImageInTheViewerEnterStillTheApp` | PASS | `PASS : TestMainWindow::f3OpensAnImageInTheViewerEnterStillTheApp()` (AC-018a's typed path inside) |
+| AC-018 | test_imageviewer `fitsZoomsAndPans` | PASS | `PASS : TestImageViewer::fitsZoomsAndPans()` |
+| AC-018a | typed path by name | PASS | `PASS : TestImageViewer::aTypedPathWalksTheFolderByName()` |
+| AC-019 | test_imageviewer `nextAndPreviousWalkTheFoldersImages` | PASS | `PASS : TestImageViewer::nextAndPreviousWalkTheFoldersImages()` |
+| AC-020 | test_imageviewer `anAnimatedGifPlays` | PASS | `PASS : TestImageViewer::anAnimatedGifPlays()` (QMovie ticks offscreen — M0's answer; no QSKIP) |
+| AC-021 | test_imageviewer `escClosesAndTheStatusTellsThePicture` + test_mainwindow `theViewerClosesWithTheWindow` | PASS | both `PASS` lines (the 257 MiB sparse file included) |
+| AC-022 | macdeployqt + CI | **PARTIAL / NOT FULLY MET** | the local listing holds the SVG plugin only — WebP and TIFF are absent because this machine's Qt lacks `qtimageformats` (M6's recorded finding); the CI install form and both listing steps are in place but **only a CI run can confirm them**; the Windows half is a pre-merge gate |
+
+Count: 21 of the 22 primaries PASS; AC-022 partial with the reason
+above. Edge cases: 12 PASS, AC-009a documented, AC-009b SKIP (expected
+on this machine; on a machine with the plugins the slot renders both
+formats — R-8's honest skip).
+
+**The AC-011a closure (commit `8a0e364`).** Writing the final table left
+AC-011a without an asserting test, and the slot written for it
+(`TestPaneWidget::aRefreshedFolderShowsTheNewPicture`: the store warmed
+with the old red picture, the row showing it, the file rewritten blue
+and `setModified` one second on, `refresh()`, the row must show the new
+picture and never the old one) **failed against the committed code**: a
+changed file's row kept its old picture for ever. The cause: the view
+skipped asking when `cached(path)` answered — and `cached()` maps the
+path to the key of its **last ask**, so after a change the stale key
+kept answering and no ask for the new key ever went out. The fix keeps
+REQ-007's economy where it belongs: the view now **always** asks, and
+the provider's own in-memory short-circuit (a key lookup, no read, no
+decode, no signal) answers unchanged files; the ask itself ties the
+path to the key of the file as it is now, so the old picture can
+neither stop the new ask nor be painted for it again (REQ-005). The
+slot is a characterisation test for behaviour that exists from M4's
+wiring plus this fix — it did not drive new API. AC-007's
+second-ask-stays-silent assertion still passes (the short-circuit is
+the provider's own).
+
+**The plan's M7 list, verbatim results:**
+
+1. `cmake --build build` — exit 0.
+2. The programs off screen: `test_thumbnails` **11 passed, 1 skipped**
+   (AC-009b), `test_imageviewer` **7 passed**, `test_fileview` **25
+   passed** (25 slots + the two fixture slots), `test_panewidget` **44
+   passed** (42 slots — 40 + the M5 slot + the AC-011a closure slot —
+   plus the two fixture slots), `test_mainwindow` **42 passed** (40
+   slots + the two fixture slots), `test_viewer` **11 passed**.
+3. `RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout
+   120` — `100% tests passed, 0 tests failed out of 19` (exit 0), run
+   twice after the last code change.
+4. `shasum -a 256 -c /tmp/moai-thumb-run/other-specs.sha256` — all 12
+   files of `.moai/specs/SPEC-PATH-001/` and `.moai/specs/SPEC-VIEW-001/`
+   OK (exit 0).
+5. `git diff --name-only 8dc3603 HEAD -- src tests CMakeLists.txt .github
+   README.md resources` — the 25 tracked files of plan §J and nothing
+   else (`README.md` untouched, the sync phase's; `FileProxyModel` never
+   needed, as M0 recorded).
+6. `git diff 8dc3603 HEAD -- src/panels/FileModel.cpp src/panels/FileModel.h
+   src/viewer/ViewerWindow.cpp` — empty; and `CMakeLists.txt`'s only
+   rewritten line is the `APP_TESTS` append the plan §H itself specifies
+   (`thumbnails imageviewer`), all other lines added.
+7. This section and §E.3.
+
+**Not met / not verifiable here** (honesty over completeness):
+AC-022's WebP and TIFF plugin listing locally (the finding is recorded
+in M6); the CI install form (`modules:` beside `archives:`) and both
+listing steps await a CI run; the Windows half is the PR's pre-merge
+gate. The on-screen look beyond the `--tiles` render pictures, and the
+real hardware handling of `Ctrl+1` / `Ctrl+wheel` on macOS, belong to
+the review (acceptance.md §D.4, R-7).
 
 ## §E.3 Run-phase Audit-Ready Signal
 
-_<pending run-phase>_
+```yaml
+run_complete_at: 2026-12-05T15:18:04Z
+run_commit_sha: 8a0e364   # the last code commit of the run (the AC-011a
+                          # closure); this signal itself rides the commit
+                          # after it, together with the M7 evidence above
+run_status: complete_with_one_partial_ac   # M0-M5, M7 done; AC-022 partial
+ac_pass_count: 21          # of the 22 primary ACs
+ac_fail_count: 0           # none failed; AC-022 is PARTIAL (not passed,
+                           # not failed): the local bundle holds the SVG
+                           # plugin, WebP and TIFF await the CI listing
+edge_case_counts: {pass: 12, documented: 1, skip: 1}   # AC-009a documented,
+                           # AC-009b skipped (no WebP/TIFF plugin locally)
+preserve_list_post_run_count: 27   # 26 tracked paths (the 25 of the scope
+                           # check + this progress.md) + the branch's
+                           # uncommitted telemetry file .moai/state/config-cache.json,
+                           # which is never committed
+l44_pre_commit_fetch: not_performed   # the worktree branch WT-thumb-images
+                           # is local-only; nothing was fetched, nothing
+                           # pulled (the SPEC documents ride the branch
+                           # commits and reach main at the merge)
+l44_post_push_fetch: n/a   # nothing was pushed, per the run rules
+new_warnings_or_lints_introduced: none  # the only compiler warning in the
+                           # range is the pre-existing -Wmultichar at
+                           # tests/mainwindow.cpp:493 (present at 8dc3603);
+                           # no lint toolchain exists in the repository
+cross_platform_build:
+  macos_local: pass        # arm64, Qt 6.10.3, Release; full suite green
+  windows_local: n/a       # no Windows machine; the Windows half of AC-022
+                           # is the PR's pre-merge CI gate
+  linux: n/a               # not built or tested (CI has no Linux job)
+total_run_phase_files: 26  # tracked: the 25 paths of the §J scope check
+                           # + progress.md; render/probe artifacts live
+                           # outside the repository under /tmp/moai-thumb-run/
+m1_to_mN_commit_strategy: one commit per milestone on WT-thumb-images
+                           # (code + its evidence together, the evidence
+                           # written before its commit): M0 3896b61, M1
+                           # 710c834 (+ the draft->in-progress frontmatter
+                           # flip), M2 4181b72, M3 b1d6c9c, M4 ec9455a,
+                           # M3+M4 evidence d8fdaf1 (written after those
+                           # commits, by the earlier pass), M5 f4d4c8d,
+                           # M6 edd606d, M7 closure 8a0e364, signal next
+test_totals_final:
+  test_thumbnails: "11 passed, 0 failed, 1 skipped"   # the AC-009b skip
+  test_imageviewer: "7 passed, 0 failed, 0 skipped"
+  test_fileview: "25 passed, 0 failed, 0 skipped"     # 25 slots incl. fixtures
+  test_panewidget: "44 passed, 0 failed, 0 skipped"   # 42 slots incl. fixtures
+  test_mainwindow: "42 passed, 0 failed, 0 skipped"   # 40 slots incl. fixtures
+  test_viewer: "11 passed, 0 failed, 0 skipped"
+  ctest: "100% tests passed, 0 tests failed out of 19"  # exit 0
+hand_checks_for_the_review:          # acceptance.md §D.4, R-7
+  - the on-screen look beyond the --tiles render pictures
+    (/tmp/moai-thumb-run/renders/tiles-{48,128,256}-{light,dark}.png)
+  - real Ctrl+1 / Ctrl+wheel on macOS hardware (the offscreen QTest press
+    of Ctrl+1 does not reach the action inside a QMainWindow; the plain
+    QWidget pane test carries the key behaviour)
+  - the WebP/TIFF listing of a CI bundle (AC-022) and the install form
+    (modules: 'qtimageformats' beside archives:)
+sync_phase_notes: >
+  The status stays in-progress for the sync phase (manager-docs owns the
+  close). README.md and .moai/project/{product,structure,tech}.md are
+  untouched ("17" -> "19" and the feature lines are the sync phase's).
+```
 
 ## §E.4 Sync-phase Audit-Ready Signal
 

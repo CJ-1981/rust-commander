@@ -2,7 +2,7 @@
 id: SPEC-SESS-001
 title: "Tab names survive a restart"
 version: "0.2.0"
-status: planned
+status: implemented
 created: 2026-12-05
 updated: 2026-12-05
 author: CJ-1981
