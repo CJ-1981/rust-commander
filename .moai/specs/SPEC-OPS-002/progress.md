@@ -404,11 +404,37 @@ includes `QProgressDialog`.
 
 ## §E.3 Run-phase Audit-Ready Signal
 
-_<pending run-phase>_
+- run_status: implemented
+- run_evidence_committed_at: 2026-12-05
+- run_branch: WT-ops-window, code at `315a6f9`
+- acceptance_criteria: 12 of 12 PASS (AC-008 with `RC_TEST_TRASH=1`;
+  skipped without it)
+- independent_review: PASS 95/100, no critical finding; the warning
+  fixed with a regression test (`enqueueingFromDoneHandsTheRowOverFirst`)
 
 ## §E.4 Sync-phase Audit-Ready Signal
 
-_<pending sync-phase>_
+- `main` merged into `WT-ops-window` (`e900de2`): one textual conflict
+  in `MainWindow.cpp`, both sides kept; the new test fixture follows
+  CLASH-001's answer type.
+- Suite on the merged branch, measured by the orchestrator:
+  `100% tests passed, 0 tests failed out of 18`, 42.98 s. Each of the
+  five programs three times, no failure: `test_operationswindow`
+  `10 passed, 0 failed, 1 skipped` (with `RC_TEST_TRASH=1` 11 passed),
+  `test_operationrunner` `23 passed, 0 failed, 1 skipped` (24 passed),
+  `test_fileops` `47 passed, 0 failed, 1 skipped` (48 passed),
+  `test_mainwindow` 52 passed, `test_panewidget` 48 passed.
+- Documents updated on the branch (`cdb74de`): `README.md` (the file
+  operations paragraph and the paste paragraph),
+  `.moai/project/product.md`, `.moai/project/structure.md`.
+- SPEC documents corrected on `main`: plan.md §B (the window is
+  destroyed, not hidden), §G (the totals measured at each step), §M;
+  spec-compact.md; the AC table of spec.md set to PASS; status
+  implemented.
+- Not verified by any test: how the window looks on a real screen, and
+  `Esc` and close there; no test clicks Stop in the new program (the
+  wiring is one connection, and stopping a held job is covered in
+  `test_operationrunner` through the same call).
 
 ## Plan audit
 

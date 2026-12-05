@@ -39,14 +39,14 @@ Twelve criteria; full Given-When-Then in `acceptance.md` §D.
 
 - `test_operationswindow` (new): `10 passed, 0 failed, 1 skipped`;
   with `RC_TEST_TRASH=1`: `11 passed, 0 failed, 0 skipped`.
-- `test_operationrunner`: `20 passed, 0 failed, 1 skipped`
-  (9 existing + 9 of OPS-001 + 1 new slots, plus the two cases Qt
-  counts on its own; OPS-001's `aJobWithoutProgressIsNotHeld` skips
-  without `RC_TEST_TRASH=1`); with it `21 passed, 0 failed, 0 skipped`.
-- `test_fileops`: `25 passed, 0 failed, 1 skipped` (24 recorded + 1).
-- `test_mainwindow`: recorded baseline (38) + 1 = 39, re-read.
-- `test_panewidget`: its recorded baseline (41), unchanged; re-read.
-- Suite: `0 tests failed out of 18`.
+- `test_operationrunner`: `23 passed, 0 failed, 1 skipped`; with
+  `RC_TEST_TRASH=1` `24 passed, 0 failed, 0 skipped`.
+- `test_fileops`: `47 passed, 0 failed, 1 skipped`.
+- `test_mainwindow`: 52 passed.
+- `test_panewidget`: 48 passed.
+- Measured in the sync phase after `main` was merged; plan.md §G has
+  the history.
+- Suite: `0 tests failed out of 18`
 
 ## Files to modify
 
