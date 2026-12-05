@@ -34,6 +34,9 @@ public:
     // Called on the GUI thread when the work is over. `error` is empty when
     // all is done, and when the user stopped it.
     using Done = std::function<void(const QString &error)>;
+    // The work itself, as the built-in operations build it.
+    using Work = std::function<bool(FileOps::Progress &progress, FileOps::OverwritePrompt &prompt,
+                                    QString *error)>;
 
     OperationRunner(Dialogs &dialogs, QWidget *parent);
     ~OperationRunner() override;
@@ -44,6 +47,11 @@ public:
     void move(const QStringList &sources, const QString &targetFolder, Done done = {});
     void remove(const QStringList &paths, Done done = {});
     void trash(const QStringList &paths, Done done = {});
+    // Runs a job the window composes itself — an undo, a redo: the same
+    // queue, the same progress window and Stop as the built-in operations.
+    // Unlike them it pushes no step of its own kind; its work records what
+    // it records.
+    void run(const QString &title, Work work, Done done = {});
     // Stops the running operation at its next progress report.
     void cancel();
     // Drops a queued operation that has not started: it never runs, nothing
@@ -77,9 +85,7 @@ signals:
 private:
     struct Job {
         QString title;
-        std::function<bool(FileOps::Progress &progress, FileOps::OverwritePrompt &prompt,
-                           QString *error)>
-                work;
+        Work work;
         Done done;
         quint64 id = 0;  // assigned by enqueue; it never repeats
     };

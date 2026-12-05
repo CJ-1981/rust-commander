@@ -167,6 +167,14 @@ void OperationRunner::trash(const QStringList &paths, Done done)
                 std::move(done)});
 }
 
+// The composed job's door: the enqueue path, callable for work the window
+// puts together itself. What such a job records is its own business; the
+// runner knows no step kind for it.
+void OperationRunner::run(const QString &title, Work work, Done done)
+{
+    enqueue(Job{title, std::move(work), std::move(done)});
+}
+
 void OperationRunner::cancel()
 {
     m_cancelled = true;

@@ -11,6 +11,7 @@
 #include "ops/FileOps.h"
 #include "ops/OperationRunner.h"
 #include "ops/Shell.h"
+#include "ops/UndoJournal.h"
 
 #include <QAction>
 #include <QClipboard>
@@ -571,6 +572,11 @@ void PaneWidget::setFileClipboard(FileClipboard *clipboard)
     clipboardChanged();
 }
 
+void PaneWidget::setUndoJournal(UndoJournal *journal)
+{
+    m_undoJournal = journal;
+}
+
 void PaneWidget::fillContextMenu(QMenu *menu)
 {
     menu->addAction(m_openAction);
@@ -1089,6 +1095,12 @@ void PaneWidget::newFolder()
         return;
     }
     m_selectNext = folder + QLatin1Char('/') + *name;
+    // A new folder is undone while it is empty; the executor refuses it
+    // politely once anything has been put inside.
+    if (m_undoJournal) {
+        m_undoJournal->pushStep(tr("New folder"), UndoJournal::Step::Kind::NewFolder,
+                                {UndoJournal::Record::created(m_selectNext)});
+    }
     refresh();
 }
 
@@ -1134,6 +1146,10 @@ void PaneWidget::renameCursor()
         return;
     }
     m_selectNext = QDir(QFileInfo(path).absolutePath()).filePath(*name);
+    if (m_undoJournal) {
+        m_undoJournal->pushStep(tr("Rename"), UndoJournal::Step::Kind::Rename,
+                                {UndoJournal::Record::renamed(m_selectNext, oldName, *name)});
+    }
     refresh();
 }
 

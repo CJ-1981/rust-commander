@@ -30,6 +30,7 @@
 #include "helpers.h"
 #include "ops/Clipboard.h"
 #include "ops/OperationRunner.h"
+#include "ops/UndoJournal.h"
 #include "panels/FileModel.h"
 #include "panels/FileProxyModel.h"
 #include "panels/FileView.h"
@@ -207,6 +208,20 @@ QFileSystemModel *treeFiles(QTreeView *tree)
     return proxy ? qobject_cast<QFileSystemModel *>(proxy->sourceModel()) : nullptr;
 }
 
+// Counts the undo executor's reports; enough for driving a journal by hand.
+class Progress : public FileOps::Progress {
+public:
+    bool tick(qint64 done, qint64 total, const QString &current) override
+    {
+        ++ticks;
+        lastCurrent = current;
+        return true;
+    }
+
+    int ticks = 0;
+    QString lastCurrent;
+};
+
 // The tree's row of a folder, found by its path. Not kept: a row may go
 // stale across a wait, so ask again each time.
 QModelIndex treeRow(QTreeView *tree, const QString &path)
@@ -282,6 +297,10 @@ private slots:
 
     // ---- the tab's name survives a restart (SPEC-SESS-001) ----
     void setTabTitleNamesAndUnnamesATab();
+
+    // ---- the journal: the quick ops record, and undo gives back (SPEC-UNDO-001) ----
+    void undoOfARenameGivesTheNameBack();
+    void undoOfANewFolderRemovesItWhileItIsEmpty();
 
 // ---------------------------------------------------------------------------
     // ---- the text copies: Copy path and name, Copy name, Copy path ----
@@ -1511,6 +1530,101 @@ void TestPaneWidget::copyNamesPutsOnlyTheNamesOnTheClipboard()
     f.pane.copyNames();
     QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("my file.txt"));
     clearClipboard();
+}
+
+// ---------------------------------------------------------------------------
+// SPEC-UNDO-001. The pane's quick ops record into the journal; the tests
+// drive the journal directly — stepForUndo(), the executor, commitUndo() —
+// because a pane test has no MainWindow to run the app-level undo for them.
+// ---------------------------------------------------------------------------
+
+// The rename is recorded with the name actually written, undo gives the old
+// name back, and redo puts the new one there again.
+void TestPaneWidget::undoOfARenameGivesTheNameBack()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    UndoJournal journal;
+    f.pane.setUndoJournal(&journal);
+    f.select("two.txt");
+    f.dialogs.textAnswer = QStringLiteral("renamed.txt");
+    f.pane.renameCursor();
+    QVERIFY(f.settle());
+    QVERIFY(QFileInfo::exists(f.path("a/renamed.txt")));
+
+    // The step is the rename's; the record holds the path written, the old
+    // name and the new one.
+    QCOMPARE(journal.undoTopTitle(), QStringLiteral("Rename"));
+    UndoJournal::Step step = journal.stepForUndo();
+    QCOMPARE(step.items.size(), 1);
+    QCOMPARE(step.items.at(0).kind, UndoJournal::Record::Kind::Renamed);
+    QCOMPARE(step.items.at(0).a, f.path("a/renamed.txt"));
+    QCOMPARE(step.items.at(0).b, QStringLiteral("two.txt"));
+    QCOMPARE(step.items.at(0).c, QStringLiteral("renamed.txt"));
+
+    Progress progress;
+    const UndoJournal::Result result = journal.reverse(step, progress);
+    QCOMPARE(result.reports, QStringList());
+    QCOMPARE(result.reversed, 1);
+    journal.commitUndo(step);
+    QVERIFY(!QFileInfo::exists(f.path("a/renamed.txt")));
+    QVERIFY(QFileInfo::exists(f.path("a/two.txt")));
+    f.pane.refresh();
+    QVERIFY(f.settle());
+    QVERIFY(f.names().contains(QStringLiteral("two.txt")));
+    QVERIFY(!f.names().contains(QStringLiteral("renamed.txt")));
+
+    // Redo puts the new name back.
+    step = journal.stepForRedo();
+    const UndoJournal::Result redone = journal.reapply(step, progress);
+    QCOMPARE(redone.reports, QStringList());
+    QCOMPARE(redone.reversed, 1);
+    journal.commitRedo(step);
+    QVERIFY(QFileInfo::exists(f.path("a/renamed.txt")));
+    QVERIFY(!QFileInfo::exists(f.path("a/two.txt")));
+}
+
+// A new folder is undone while it is empty; one with a file put in since
+// stays, and its undo is reported for the app to tell.
+void TestPaneWidget::undoOfANewFolderRemovesItWhileItIsEmpty()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    UndoJournal journal;
+    f.pane.setUndoJournal(&journal);
+    // The offered name is taken.
+    f.dialogs.echoOffered = true;
+    f.pane.newFolder();
+    QVERIFY(f.settle());
+    QVERIFY(QFileInfo::exists(f.path("a/New folder")));
+
+    UndoJournal::Step step = journal.stepForUndo();
+    QCOMPARE(step.items.size(), 1);
+    QCOMPARE(step.items.at(0).kind, UndoJournal::Record::Kind::Created);
+    QCOMPARE(step.items.at(0).a, f.path("a/New folder"));
+    Progress progress;
+    const UndoJournal::Result result = journal.reverse(step, progress);
+    QCOMPARE(result.reports, QStringList());
+    QCOMPARE(result.reversed, 1);
+    journal.commitUndo(step);
+    QVERIFY(!QFileInfo::exists(f.path("a/New folder")));
+
+    // Fresh: a new folder, and a file written into it before the undo. (The
+    // first folder's name is free again since its undo, so the pane offers
+    // it once more; the test asks for a different one.)
+    f.dialogs.echoOffered = false;
+    f.dialogs.textAnswer = QStringLiteral("New folder 2");
+    f.pane.newFolder();
+    QVERIFY(f.settle());
+    QVERIFY(QFileInfo::exists(f.path("a/New folder 2")));
+    writeFile(f.path("a/New folder 2/user file.txt"), "kept");
+    step = journal.stepForUndo();
+    const UndoJournal::Result blocked = journal.reverse(step, progress);
+    QCOMPARE(blocked.reversed, 0);
+    QCOMPARE(blocked.reports.size(), 1);
+    QVERIFY(blocked.reports.at(0).contains(f.path("a/New folder 2")));
+    journal.commitUndo(step);
+    QVERIFY(QFileInfo::exists(f.path("a/New folder 2/user file.txt")));
 }
 
 QTEST_MAIN(TestPaneWidget)

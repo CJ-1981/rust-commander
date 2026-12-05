@@ -3,6 +3,7 @@
 #include "app/Dialogs.h"
 #include "app/Theme.h"
 #include "ops/FileOps.h"
+#include "ops/UndoJournal.h"
 
 #include <QAbstractItemView>
 #include <QApplication>
@@ -312,16 +313,18 @@ QList<Placeholder> placeholders()
 
 }  // namespace
 
-MultiRenameWindow *MultiRenameWindow::open(const QStringList &files, Dialogs &dialogs, QWidget *parent)
+MultiRenameWindow *MultiRenameWindow::open(const QStringList &files, Dialogs &dialogs,
+                                           UndoJournal *journal, QWidget *parent)
 {
-    auto *window = new MultiRenameWindow(dialogs, parent);
+    auto *window = new MultiRenameWindow(dialogs, journal, parent);
     window->setFiles(files);
     window->show();
     return window;
 }
 
-MultiRenameWindow::MultiRenameWindow(Dialogs &dialogs, QWidget *parent)
+MultiRenameWindow::MultiRenameWindow(Dialogs &dialogs, UndoJournal *journal, QWidget *parent)
     : QDialog(parent)
+    , m_journal(journal)
     , m_timer(new QTimer(this))
 {
     Q_UNUSED(dialogs);
@@ -333,6 +336,12 @@ MultiRenameWindow::MultiRenameWindow(Dialogs &dialogs, QWidget *parent)
     m_timer->setInterval(kFollowDelay);
     buildUi();
     updateStatus();
+    // The Undo button follows the journal's newest step live, while the
+    // window stands open and a pane pushes a copy or a move: on only while
+    // that is a batch rename, so it can undo nobody else's step.
+    if (m_journal) {
+        connect(m_journal, &UndoJournal::changed, this, [this] { updateStatus(); });
+    }
     // A new mask is what most come for: the old one is selected, ready to be typed over.
     m_mask->setFocus();
     m_mask->selectAll();
@@ -500,8 +509,21 @@ void MultiRenameWindow::buildUi()
     connect(m_case, &QComboBox::currentIndexChanged, this, follow);
     connect(m_timer, &QTimer::timeout, this, [this] { rebuild(); });
     connect(m_renameButton, &QPushButton::clicked, this, [this] { renameAll(); });
-    connect(m_undoButton, &QPushButton::clicked, this, [this] { undo(); });
+    // @MX:NOTE: [SPEC-UNDO-001] the Undo button fires the trigger the app wires to undoLast() — the window never calls the journal's executor itself, so the batch is undone on the worker thread, with the progress window and its Stop; the enabled state comes from the changed() connection above and holds only while topStepIsBatchRename() does, and the window keeps no batch list of its own
+    // @MX:REASON: two lists of the same renames would drift — a batch the journal already reversed but the window still held would be renamed back twice
+    connect(m_undoButton, &QPushButton::clicked, this, [this] {
+        if (m_undoTrigger) {
+            m_undoTrigger();
+        }
+    });
     connect(close, &QPushButton::clicked, this, &QWidget::close);
+}
+
+// The app wires the button to its undoLast(): the window never reverses
+// anything by itself.
+void MultiRenameWindow::setUndoTrigger(std::function<void()> trigger)
+{
+    m_undoTrigger = std::move(trigger);
 }
 
 int MultiRenameWindow::number(QLineEdit *field, bool atLeastOne)
@@ -649,7 +671,9 @@ int MultiRenameWindow::problemCount() const
 
 bool MultiRenameWindow::canUndo() const
 {
-    return !m_batches.isEmpty();
+    // What Undo can give back is held by the journal alone: a batch
+    // outlives the window, and a step of another kind is not the button's.
+    return m_journal && m_journal->topStepIsBatchRename();
 }
 
 void MultiRenameWindow::scheduleUpdate()
@@ -838,7 +862,7 @@ int MultiRenameWindow::renameAll()
 {
     // What the table shows is the plan; this is the plan that is carried out.
     updatePreview();
-    QList<Renaming> batch;
+    QList<UndoJournal::Record> records;
     QHash<int, Outcome> outcomes;
     for (int row = 0; row < m_rows.size(); ++row) {
         if (m_rows.at(row).state != State::Rename) {
@@ -855,81 +879,26 @@ int MultiRenameWindow::renameAll()
             // Gone since the files were read? Then the row is to say so from now on.
             file.exists = QFileInfo::exists(file.path);
         } else {
-            Renaming renaming;
-            renaming.path = file.folder + QLatin1Char('/') + outcome.after;
-            renaming.oldName = file.name;
-            batch.append(renaming);
+            // The record carries the path written, the old name and the new
+            // one: what the journal's undo gives back from.
+            records.append(UndoJournal::Record::renamed(
+                    file.folder + QLatin1Char('/') + outcome.after, file.name, outcome.after));
             m_rowOfPath.remove(file.path);
-            file.path = renaming.path;
+            file.path = file.folder + QLatin1Char('/') + outcome.after;
             file.name = outcome.after;
             m_rowOfPath.insert(file.path, row);
         }
         outcomes.insert(row, outcome);
     }
-    if (!batch.isEmpty()) {
-        m_batches.append(batch);
+    // A non-empty batch only: an empty one would be a step of nothing.
+    if (!records.isEmpty() && m_journal) {
+        m_journal->pushStep(tr("Batch rename"), UndoJournal::Step::Kind::BatchRename, records);
     }
     rebuild(outcomes);
-    if (!batch.isEmpty()) {
+    if (!records.isEmpty()) {
         emit filesChanged();
     }
-    return int(batch.size());
-}
-
-int MultiRenameWindow::undo()
-{
-    if (m_batches.isEmpty()) {
-        return 0;
-    }
-    const QList<Renaming> batch = m_batches.takeLast();
-    QList<Renaming> stillToDo;
-    QHash<int, Outcome> outcomes;
-    int restored = 0;
-    // The file that was renamed last goes back first.
-    for (int i = int(batch.size()) - 1; i >= 0; --i) {
-        const Renaming &renaming = batch.at(i);
-        Outcome outcome;
-        outcome.state = State::Restored;
-        outcome.before = QFileInfo(renaming.path).fileName();
-        outcome.after = renaming.oldName;
-
-        int row = rowOf(renaming.path);
-        if (row < 0) {
-            // Not in the table any more, because other files were set since: it comes back with its report.
-            const QFileInfo info(renaming.path);
-            row = int(m_files.size());
-            File file;
-            file.path = renaming.path;
-            file.folder = info.absolutePath();
-            file.name = info.fileName();
-            file.modified = info.lastModified();
-            file.exists = info.exists();
-            m_rowOfPath.insert(file.path, row);
-            m_files.append(file);
-        }
-        File &file = m_files[row];
-        if (FileOps::rename(renaming.path, renaming.oldName, &outcome.message)) {
-            ++restored;
-            m_rowOfPath.remove(file.path);
-            file.path = file.folder + QLatin1Char('/') + renaming.oldName;
-            file.name = renaming.oldName;
-            m_rowOfPath.insert(file.path, row);
-        } else {
-            outcome.state = State::RestoreFailed;
-            stillToDo.append(renaming);
-            file.exists = QFileInfo::exists(file.path);
-        }
-        outcomes.insert(row, outcome);
-    }
-    // What couldn't be given back stays in, to be tried again.
-    if (!stillToDo.isEmpty()) {
-        m_batches.append(stillToDo);
-    }
-    rebuild(outcomes);
-    if (restored > 0) {
-        emit filesChanged();
-    }
-    return restored;
+    return int(records.size());
 }
 
 int MultiRenameWindow::rowOf(const QString &path) const

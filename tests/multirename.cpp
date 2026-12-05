@@ -22,6 +22,7 @@
 #include "app/Theme.h"
 #include "helpers.h"
 #include "ops/FileOps.h"
+#include "ops/UndoJournal.h"
 #include "tools/MultiRenameWindow.h"
 #include "tools/RenameRules.h"
 
@@ -130,6 +131,7 @@ struct Fixture {
     QString folder;
     QString other;  // a second folder, empty
     ScriptedDialogs dialogs;
+    UndoJournal journal;
 
     Fixture()
         : folder(root.path() + "/one")
@@ -149,12 +151,49 @@ struct Fixture {
     std::unique_ptr<MultiRenameWindow> open(const QStringList &paths)
     {
         // The window deletes itself when it is closed, which the unique_ptr would then delete again.
-        auto *window = new MultiRenameWindow(dialogs);
+        auto *window = new MultiRenameWindow(dialogs, &journal);
         window->setAttribute(Qt::WA_DeleteOnClose, false);
         window->setFiles(paths);
         return std::unique_ptr<MultiRenameWindow>(window);
     }
 };
+
+// Counts the undo executor's reports; enough for driving a journal by hand.
+class Progress : public FileOps::Progress {
+public:
+    bool tick(qint64 done, qint64 total, const QString &current) override
+    {
+        ++ticks;
+        lastCurrent = current;
+        return true;
+    }
+
+    int ticks = 0;
+    QString lastCurrent;
+};
+
+// The app-level undo's core, driven directly: what MainWindow::undoLast runs
+// (the Undo action itself is M4's, and a test here has no MainWindow) — take
+// the newest step, reverse or skip it, commit by the outcome. Returns the
+// records the pass reversed.
+int undoNewestStep(UndoJournal &journal, Progress &progress)
+{
+    if (!journal.canUndo()) {
+        return 0;
+    }
+    UndoJournal::Step step = journal.stepForUndo();
+    if (!step.undoable) {
+        journal.commitSkipped();
+        return 0;
+    }
+    const UndoJournal::Result result = journal.reverse(step, progress);
+    if (result.reports.isEmpty() || result.reversed > 0 || result.stopped) {
+        journal.commitUndo(step);
+    } else {
+        journal.commitSkipped();  // reversed nothing: the step is dead (D8)
+    }
+    return result.reversed;
+}
 
 }  // namespace
 
@@ -193,6 +232,8 @@ private slots:
     void anUndoThatFailsCanBeTriedAgain();
     void filesThatAreGoneAndFilesSetAgain();
     void openedForASelection();
+    // ---- the journal: the batch goes into the history (SPEC-UNDO-001) ----
+    void aBatchGoesIntoTheJournalUndoesThroughItAndOutlivesItsWindow();
 };
 
 // The window is shown with the app's light look, as a user with that setting sees it.
@@ -856,7 +897,8 @@ void TestMultiRename::aNameThatIsTaken()
         QCOMPARE(window->renameCount(), 1);
         QCOMPARE(window->renameAll(), 1);
         QCOMPARE(folderHolds(f.folder), QStringList{"CASE.TXT"});
-        QCOMPARE(window->undo(), 1);
+        Progress progress;
+        QCOMPARE(undoNewestStep(f.journal, progress), 1);
         QCOMPARE(folderHolds(f.folder), QStringList{"Case.txt"});
     }
     // Of three files, the one whose new name is taken stays as it is.
@@ -926,7 +968,6 @@ void TestMultiRename::renamingAndUndo()
 {
     Fixture f;
     std::unique_ptr<MultiRenameWindow> window = f.window({"a.txt", "b.txt", "README"});
-    const QStringList paths = window->files();
     QSignalSpy changed(window.get(), &MultiRenameWindow::filesChanged);
     window->setMask("[C]_[N].[E]");
     QCOMPARE(newNames(window->rows()), (QStringList{"1_a.txt", "2_b.txt", "3_README"}));
@@ -952,24 +993,18 @@ void TestMultiRename::renamingAndUndo()
     QCOMPARE(window->files(),
              (QStringList{f.folder + "/1_a.txt", f.folder + "/2_b.txt", f.folder + "/3_README"}));
 
-    // Undo gives the batch its names back.
+    // Undo gives the batch its names back — the batch is the journal's now,
+    // so the undo is driven the way the app's Undo command drives it, and
+    // the window keeps saying what its rename did.
     QVERIFY(window->canUndo());
     QVERIFY(window->undoButton()->isEnabled());
-    QCOMPARE(window->undo(), 3);
-    QCOMPARE(changed.size(), 2);
+    Progress progress;
+    QCOMPARE(undoNewestStep(f.journal, progress), 3);
     QCOMPARE(folderHolds(f.folder), (QStringList{"README", "a.txt", "b.txt"}));
-    QCOMPARE(window->files(), paths);
-    rows = window->rows();
-    QCOMPARE(rows.at(0).name, QStringLiteral("1_a.txt"));
-    QCOMPARE(rows.at(0).newName, QStringLiteral("a.txt"));
-    for (const MultiRenameWindow::Row &row : rows) {
-        QCOMPARE(row.state, State::Restored);
-    }
-    QCOMPARE(window->statusText(), QStringLiteral("3 files given back their names"));
     QVERIFY(!window->canUndo());
     QVERIFY(!window->undoButton()->isEnabled());
-    QCOMPARE(window->undo(), 0);
-    QCOMPARE(changed.size(), 2);
+    QCOMPARE(undoNewestStep(f.journal, progress), 0);
+    QCOMPARE(changed.size(), 1);  // the window's own; the undo ran outside it
 
     // All of it without one question or message.
     QVERIFY(f.dialogs.questions.isEmpty());
@@ -993,10 +1028,11 @@ void TestMultiRename::undoStepByStep()
     QCOMPARE(folderHolds(f.folder), (QStringList{"a_1_2.txt", "b_1_2.txt"}));
 
     // Each rename is a batch of its own, the last one undone first.
-    QCOMPARE(window->undo(), 2);
+    Progress progress;
+    QCOMPARE(undoNewestStep(f.journal, progress), 2);
     QCOMPARE(folderHolds(f.folder), (QStringList{"a_1.txt", "b_1.txt"}));
-    QVERIFY(window->canUndo());
-    QCOMPARE(window->undo(), 2);
+    QVERIFY(window->canUndo());  // the first batch is the newest step now
+    QCOMPARE(undoNewestStep(f.journal, progress), 2);
     QCOMPARE(folderHolds(f.folder), (QStringList{"a.txt", "b.txt"}));
     QVERIFY(!window->canUndo());
 }
@@ -1035,18 +1071,12 @@ void TestMultiRename::aFileThatFailsDoesNotStopTheOthers()
     const QString said = window->table()->model()->index(1, 3).data().toString();
     QVERIFY2(said.startsWith(QStringLiteral("Could not be renamed: ")), qPrintable(said));
 
-    // Undo gives back what was renamed; the two that failed were never touched.
-    QCOMPARE(window->undo(), 2);
+    // Undo gives back what was renamed; the two that failed were never
+    // touched, and the window's rows still say what its rename did.
+    Progress progress;
+    QCOMPARE(undoNewestStep(f.journal, progress), 2);
     QCOMPARE(folderHolds(f.folder), (QStringList{"a.txt", "c.txt", "c_new.txt"}));
     QCOMPARE(folderHolds(f.other), QStringList{"d.txt"});
-    rows = window->rows();
-    QCOMPARE(rows.at(0).state, State::Restored);
-    QCOMPARE(rows.at(3).state, State::Restored);
-    QCOMPARE(rows.at(1).state, State::Problem);  // gone
-    QCOMPARE(rows.at(2).state, State::Problem);  // name taken
-    QVERIFY(!rows.at(1).message.isEmpty());
-    QVERIFY(!rows.at(2).message.isEmpty());
-    QCOMPARE(window->statusText(), QStringLiteral("2 files given back their names"));
     QVERIFY(!window->canUndo());
 }
 
@@ -1060,31 +1090,27 @@ void TestMultiRename::anUndoThatFailsCanBeTriedAgain()
 
     // Before Undo, the old name of one of them is taken by another file.
     writeFile(f.folder + "/a.txt", "in the way");
-    QCOMPARE(window->undo(), 1);
+    Progress progress;
+    QCOMPARE(undoNewestStep(f.journal, progress), 1);
     QCOMPARE(folderHolds(f.folder), (QStringList{"A", "a.txt", "b.txt"}));
-    QList<MultiRenameWindow::Row> rows = window->rows();
-    QCOMPARE(rowFor(rows, "a.txt").state, State::RestoreFailed);
-    QVERIFY(!rowFor(rows, "a.txt").message.isEmpty());
-    QCOMPARE(rowFor(rows, "b.txt").state, State::Restored);
-    QCOMPARE(window->statusText(), QStringLiteral("1 file given back their names, 1 file could not be"));
 
-    // What could not be given back stays to be tried again, and is once the way is free.
+    // What could not be given back stays to be tried again, and is once the
+    // way is free: the half-done step is still the newest of the history.
     QVERIFY(window->canUndo());
     QVERIFY(QFile::remove(f.folder + "/a.txt"));
-    QCOMPARE(window->undo(), 1);
+    QCOMPARE(undoNewestStep(f.journal, progress), 1);
     QCOMPARE(folderHolds(f.folder), (QStringList{"a.txt", "b.txt"}));
     QVERIFY(!window->canUndo());
 
-    // A file that was renamed and then deleted can't be given back either.
+    // A file that was renamed and then deleted can't be given back either:
+    // its step reverses nothing, so the pass drops it (D8).
     Fixture g;
     std::unique_ptr<MultiRenameWindow> other = g.window({"a.txt"});
     other->setMask("[U][N]");
     QCOMPARE(other->renameAll(), 1);
     QVERIFY(QFile::remove(g.folder + "/A"));
-    QCOMPARE(other->undo(), 0);
-    QCOMPARE(other->rows().at(0).state, State::RestoreFailed);
-    QVERIFY(!other->rows().at(0).message.isEmpty());
-    QVERIFY(other->canUndo());
+    QCOMPARE(undoNewestStep(g.journal, progress), 0);
+    QVERIFY(!other->canUndo());
 }
 
 void TestMultiRename::filesThatAreGoneAndFilesSetAgain()
@@ -1104,7 +1130,8 @@ void TestMultiRename::filesThatAreGoneAndFilesSetAgain()
     QCOMPARE(window->renameAll(), 2);
     QCOMPARE(folderHolds(f.folder), (QStringList{"A", "B"}));
 
-    // Other files are set: the table is about them, and Undo still knows the batch before.
+    // Other files are set: the table is about them, and Undo still knows the
+    // batch before — the journal holds it, not the window.
     const QString c = f.folder + "/c.txt";
     writeFile(c, "c");
     window->setFiles(QStringList{c});
@@ -1112,20 +1139,13 @@ void TestMultiRename::filesThatAreGoneAndFilesSetAgain()
     QCOMPARE(window->rows().size(), 1);
     QCOMPARE(window->statusText(), QStringLiteral("No file will be renamed, 1 unchanged"));
     QVERIFY(window->canUndo());
-    QCOMPARE(window->undo(), 2);
+    Progress progress;
+    QCOMPARE(undoNewestStep(f.journal, progress), 2);
     QCOMPARE(folderHolds(f.folder), (QStringList{"a.txt", "b.txt", "c.txt"}));
-
-    // The files that got their names back are in the table again, with what happened to them.
-    QCOMPARE(window->rows().size(), 3);
-    QCOMPARE(window->files().size(), 3);
-    for (const QString &name : {QString("a.txt"), QString("b.txt")}) {
-        const MultiRenameWindow::Row row = rowFor(window->rows(), name);
-        QCOMPARE(row.state, State::Restored);
-        // The name the file had while it was renamed.
-        QCOMPARE(row.name, name.left(1).toUpper());
-        QCOMPARE(row.path, f.folder + "/" + name);
-    }
-    QCOMPARE(window->statusText(), QStringLiteral("2 files given back their names"));
+    // The window is not in the undo's way: its table stayed what its rename
+    // left it, and nothing can be given back any more.
+    QCOMPARE(window->rows().size(), 1);
+    QCOMPARE(window->files(), QStringList{c});
     QVERIFY(!window->canUndo());
 }
 
@@ -1150,6 +1170,74 @@ void TestMultiRename::openedForASelection()
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QVERIFY(window.isNull());
     QCOMPARE(folderHolds(f.folder), (QStringList{"a.txt", "b.txt"}));
+}
+
+// ---------------------------------------------------------------------------
+// SPEC-UNDO-001. The window pushes the batch into the journal and keeps no
+// list of its own; its Undo button fires the trigger the app wires to the
+// app-level undo, and follows the journal's newest step live.
+// ---------------------------------------------------------------------------
+
+// Two batches renamed; the button's trigger undoes the newest batch through
+// the journal; a copy step pushed while the window stands open flips the
+// button by itself; the window closed, the app-level undo still gives the
+// first batch's names back.
+void TestMultiRename::aBatchGoesIntoTheJournalUndoesThroughItAndOutlivesItsWindow()
+{
+    Fixture f;
+    std::unique_ptr<MultiRenameWindow> window = f.window({"a.txt", "b.txt"});
+    window->setMask("[N]_1.[E]");
+    QCOMPARE(window->renameAll(), 2);
+    window->setMask("[N]_2.[E]");
+    QCOMPARE(window->renameAll(), 2);
+    QCOMPARE(folderHolds(f.folder), (QStringList{"a_1_2.txt", "b_1_2.txt"}));
+    // The newest step of the history is a batch rename: the button is on.
+    QVERIFY(window->canUndo());
+    QVERIFY(window->undoButton()->isEnabled());
+    QVERIFY(f.journal.topStepIsBatchRename());
+
+    // The button's trigger runs the app-level undo: one path, the journal's.
+    Progress progress;
+    int undone = 0;
+    window->setUndoTrigger([&] { undone = undoNewestStep(f.journal, progress); });
+    QTest::mouseClick(window->undoButton(), Qt::LeftButton);
+    QCOMPARE(undone, 2);
+    QCOMPARE(folderHolds(f.folder), (QStringList{"a_1.txt", "b_1.txt"}));
+
+    // What a pane pushes after a copy: a real copy of a_1.txt, recorded —
+    // and its copy removed right away, so that the undo presses below stay
+    // out of the real Trash (the step's item is gone for good; its undo
+    // fails and the dead step is dropped, D8).
+    QVERIFY(QFile::copy(f.folder + "/a_1.txt", f.other + "/a_1.txt"));
+    f.journal.pushStep(QStringLiteral("Copying"), UndoJournal::Step::Kind::Copy,
+                       {UndoJournal::Record::copied(f.folder + "/a_1.txt", f.other + "/a_1.txt")});
+    QVERIFY(QFile::remove(f.other + "/a_1.txt"));
+    // The button disabled itself, live, on the journal's changed() alone.
+    QCOMPARE(window->undoButton()->isEnabled(), false);
+
+    // A fresh batch step newest: the button enables itself again.
+    QString error;
+    QVERIFY(FileOps::rename(f.folder + "/a_1.txt", QStringLiteral("a_1_x.txt"), &error));
+    QVERIFY(FileOps::rename(f.folder + "/b_1.txt", QStringLiteral("b_1_x.txt"), &error));
+    f.journal.pushStep(QStringLiteral("Batch rename"), UndoJournal::Step::Kind::BatchRename,
+                       {UndoJournal::Record::renamed(f.folder + "/a_1_x.txt",
+                                                     QStringLiteral("a_1.txt"),
+                                                     QStringLiteral("a_1_x.txt")),
+                        UndoJournal::Record::renamed(f.folder + "/b_1_x.txt",
+                                                     QStringLiteral("b_1.txt"),
+                                                     QStringLiteral("b_1_x.txt"))});
+    QCOMPARE(window->undoButton()->isEnabled(), true);
+
+    // The window closed, the app-level undo still works — the history is
+    // the journal's, not the window's: the third batch back, the dead copy
+    // dropped, and the first batch's names back.
+    window.reset();
+    QCOMPARE(undoNewestStep(f.journal, progress), 2);
+    QCOMPARE(folderHolds(f.folder), (QStringList{"a_1.txt", "b_1.txt"}));
+    QCOMPARE(undoNewestStep(f.journal, progress), 0);
+    QCOMPARE(undoNewestStep(f.journal, progress), 2);
+    QCOMPARE(folderHolds(f.folder), (QStringList{"a.txt", "b.txt"}));
+    QVERIFY(!f.journal.canUndo());
 }
 
 QTEST_MAIN(TestMultiRename)

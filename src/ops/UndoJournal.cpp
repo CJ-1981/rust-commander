@@ -556,13 +556,16 @@ bool UndoJournal::reapplyRecord(Record &record, FileOps::Progress &progress, QSt
         return moveBetweenVolumes(record.a, record.b, progress, report);
     }
     case Record::Kind::Renamed: {
-        if (!existsAt(record.a)) {
-            return fail(report, tr("%1 is not there any more.").arg(record.a));
+        // The item is back at its old name; the rename goes forward again.
+        const QString current =
+                QFileInfo(record.a).absolutePath() + QLatin1Char('/') + record.b;
+        if (!existsAt(current)) {
+            return fail(report, tr("%1 is not there any more.").arg(current));
         }
         QString error;
-        if (!FileOps::rename(record.a, record.c, &error)) {
+        if (!FileOps::rename(current, record.c, &error)) {
             return fail(report,
-                        error.isEmpty() ? tr("%1 could not be renamed.").arg(record.a) : error);
+                        error.isEmpty() ? tr("%1 could not be renamed.").arg(current) : error);
         }
         return true;
     }

@@ -29,6 +29,7 @@ class QTabBar;
 class QToolBar;
 class QToolButton;
 class QTimer;
+class UndoJournal;
 
 // One side of the window: a row of folder tabs, the path, a row of icon
 // buttons for what can be done without function keys, the file table and a
@@ -144,6 +145,9 @@ public:
     void setFileClipboard(FileClipboard *clipboard);
     // The window's clipboard, or none.
     FileClipboard *fileClipboard() const { return m_clipboard; }
+    // The app's undo history: the quick ops that can be undone record into
+    // it. Without one, they work as before and record nothing.
+    void setUndoJournal(UndoJournal *journal);
     // Puts what is marked (or the row under the cursor) on the clipboard,
     // to be copied or to be moved by a paste.
     void copySelected();
@@ -264,6 +268,7 @@ private:
     QAction *m_openAction;
     QAction *m_terminalAction;
     FileClipboard *m_clipboard = nullptr;
+    UndoJournal *m_undoJournal = nullptr;
     QHash<QString, Selection> m_remembered;
     QString m_selectNext;  // what to select once the listing is there
     int m_lastCursorRow = -1;

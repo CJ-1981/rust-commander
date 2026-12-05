@@ -14,6 +14,7 @@ class Dialogs;
 class FileClipboard;
 class OperationRunner;
 class PaneWidget;
+class UndoJournal;
 
 // The application window: two file panes side by side, and menus and
 // shortcuts, which act on the pane that was used last.
@@ -89,6 +90,8 @@ public:
     const Actions &actions() const { return m_actions; }
     // What Copy and Cut put aside, for Paste in either pane.
     FileClipboard *fileClipboard() const { return m_clipboard; }
+    // The app's one undo history, for both panes and the multi-rename tool.
+    UndoJournal *undoJournal() const { return m_undoJournal; }
     QMenu *volumesMenu() const { return m_volumes; }
     QMenu *favoritesMenu() const { return m_favorites; }
     QMenu *workspacesMenu() const { return m_workspaces; }
@@ -110,6 +113,10 @@ private:
     void transfer(PaneWidget *from, const QStringList &paths, bool move);
     // Enables what the active pane can do, and marks what is on there.
     void refreshActions();
+    // The Undo and Redo commands' work: the newest step reversed or
+    // re-applied as an operation, on the runner's worker thread.
+    void undoLast();
+    void redoLast();
     void createCommandLine();
     // Marks or unmarks the rows the Select group dialog names.
     void selectGroup(bool select);
@@ -132,6 +139,7 @@ private:
     bool m_ownsDialogs = false;
     OperationRunner *m_runner = nullptr;
     FileClipboard *m_clipboard = nullptr;
+    UndoJournal *m_undoJournal = nullptr;
     Actions m_actions;
     QMenu *m_volumes = nullptr;
     QMenu *m_favorites = nullptr;
