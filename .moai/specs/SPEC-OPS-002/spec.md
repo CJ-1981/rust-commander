@@ -1,8 +1,8 @@
 ---
 id: SPEC-OPS-002
 title: "Operations window: the queue, speed and time left"
-version: "0.2.0"
-status: planned
+version: "0.2.1"
+status: in-progress
 created: 2026-12-05
 updated: 2026-12-05
 author: MoAI (orchestrator)
@@ -23,6 +23,7 @@ depends_on: [SPEC-OPS-001]
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase) |
 | 2026-12-05 | MoAI (orchestrator) | Plan audit iteration 1 (0.81, FAIL) applied: the expected `test_operationrunner` total corrected for OPS-001's skipping slot (D1, blocking); the queue-empty decision and the same-volume move prose fixed (D2, D3); REQ-OPS2-003/006 name the operation-end notification instead of the signal (D4); AC-003's fixture pinned at 400 files (D5); AC-012 additionally mapped to REQ-OPS2-004 (D6) (0.2.0) |
+| 2026-12-05 | MoAI (orchestrator) | Run phase: implemented on `WT-ops-window` (`315a6f9`), independent review PASS at 95/100, 12 of 12 acceptance criteria PASS; status in-progress. The expected totals in plan.md and the plan's "hidden, not destroyed" wording are left for the sync phase to reconcile (0.2.1) |
 
 ## §A Overview
 
