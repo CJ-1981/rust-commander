@@ -271,7 +271,18 @@ other themes and text sizes of the app, and on Windows is not verified.
 
 ## §E.4 Sync-phase Audit-Ready Signal
 
-_<pending sync-phase>_
+- sync_complete_at: 2026-12-05
+- sync_commit_sha: bb90cf6 (docs on the branch), merge 9f479c0 on `main`
+- sync_status: complete
+- Docs: `README.md` (the paragraph on file operations), `.moai/project/product.md`, `.moai/project/structure.md` (two bullets in the threading model). No `CHANGELOG.md` exists in the repository.
+- Quality review (sync-auditor role, run by a general-purpose agent): PASS, 93/100 — Functionality 95, Security 96, Craft 82, Consistency 95. No critical or blocking finding. The report is `.moai/reports/sync-audit/SPEC-OPS-001-review.md` in the worktree, not tracked.
+- Warnings of that review, not fixed (the owner asked for sync then merge; both are small code changes outside the sync phase):
+  1. `showProgress` calls `updateProgress` (whose `setValue` pumps the event loop) and then uses `m_progress` without the re-check that `updateProgress` has. No reachable ordering was found; hardening.
+  2. The pause row is placed once; when the second button's text grows from "Pause all" to "Resume all" the row keeps its width, so the text may clip. The owner saw the window on a real screen and found it right; whether "Resume all" clips was not specifically checked.
+- Suggestions: drop a hold-tell whose job is already cancelled; a regression test for the re-entrancy guard in `updateProgress`; if/else instead of a ternary as a statement in the two click lambdas; skip the tell post when closing.
+- frontmatter: spec.md `in-progress -> completed` on `main`
+- Before the merge: `main` was merged into the branch (`b700e62`) so the docs were edited on current text; the combined tree was rebuilt and the suite run again — `0 tests failed out of 17`, `test_operationrunner` 19/0/1.
+- Not verified: Windows; the "Resume all" text width on a real window; the style-change branch of the progress window; a coverage figure.
 
 ## Plan audit
 

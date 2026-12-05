@@ -29,7 +29,6 @@ work sits in the main checkout.
 
 | SPEC | Phase | Started | Branch | Session note |
 |---|---|---|---|---|
-| SPEC-OPS-001 | sync | 2026-12-05 | WT-ops-pause | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-ops-001`. The code is committed on the branch at `6317165` and verified (19 passed, 1 skipped); it is not on `main` until the owner decides on the merge. The owner looked at the pause buttons on a real window (macOS) and found them right |
 | CLASH-001 | run | 2026-12-05 | WT-clash-choices | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-clash-001`, cut from `main`. Planned as `SPEC-CLASH-001` (Tier M), plan audit PASS at 0.91 |
 | OPS-002 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet |
 | SPEC-THUMB-001 | run | 2026-12-05 | WT-thumb-images | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-thumb-001`, cut from `main` by the owner's request while SPEC-VIEW-001 (also on the F3/F4 path) is still being run |
@@ -74,7 +73,7 @@ comments, iCloud sync of connections, the license).
 | Views and sorting | Four columns, sort by column, live filter, folder sizes, nine colour schemes, text size | Tile view with thumbnails, tile zoom | Date created, kind, extension, tags and other columns; choose and reorder columns; in-list tree; column view; pin to top; flat view; find big files; natural sort and folders-first as settings; empty-folder message; fonts; custom theme |
 | Previews | Text viewer | Image viewer with fit and zoom, more image formats | Quick Look, a preview in the other pane, a preview pane, hover preview, folder preview, hex viewer, slideshow |
 | Working with files | Copy, cut, paste, F5 and F6, new folder and file, trash, delete for good, checksums, duplicates, multi-rename, compare, keyboard marking | Copy path and name | Undo, Duplicate, Keep both and Rename on a clash, Move To and Copy To with recent folders, new folder with selection, paste text as a file, hide or unhide, permissions, Put Back, folder tree as text, Open With several files |
-| Copying | Progress window with Stop, jobs queued one at a time | — | Pause and resume, speed graph and time left, a visible queue, close the window and keep copying, instant same-disk copies |
+| Copying | Progress window with Stop, Pause, Pause all and Resume, jobs queued one at a time | Speed and time left, a visible queue, close the window and keep copying (OPS-002) | Speed graph, instant same-disk copies |
 | Clipboard history | — | — | All of it |
 | Organize Automatically | — | — | All of it |
 | Batch Rename | Masks, counters, dates, find and replace with regex, case, preview | — | Swap names, all-or-nothing on error, undo, saved settings |
@@ -124,7 +123,8 @@ to be decided or checked first.
 
 #### OPS-001 — Pause and resume for file operations (S)
 
-Planned on 2026-12-05 as `SPEC-OPS-001` (Tier S). Not run yet.
+Planned, run and merged on 2026-12-05 as `SPEC-OPS-001` (Tier S),
+`main` at `9f479c0`.
 
 - **Closes:** Pause and Resume for the running job, and Pause all, which
   also starts the waiting jobs held.
