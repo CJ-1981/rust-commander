@@ -1,7 +1,7 @@
 ---
 id: SPEC-OPS-002
 title: "Operations window: the queue, speed and time left"
-version: "0.2.0"
+version: "0.2.2"
 status: implemented
 created: 2026-12-05
 updated: 2026-12-05
@@ -23,6 +23,8 @@ depends_on: [SPEC-OPS-001]
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase) |
 | 2026-12-05 | MoAI (orchestrator) | Plan audit iteration 1 (0.81, FAIL) applied: the expected `test_operationrunner` total corrected for OPS-001's skipping slot (D1, blocking); the queue-empty decision and the same-volume move prose fixed (D2, D3); REQ-OPS2-003/006 name the operation-end notification instead of the signal (D4); AC-003's fixture pinned at 400 files (D5); AC-012 additionally mapped to REQ-OPS2-004 (D6) (0.2.0) |
+| 2026-12-05 | MoAI (orchestrator) | Run phase: implemented on `WT-ops-window` (`315a6f9`), independent review PASS at 95/100, 12 of 12 acceptance criteria PASS; status in-progress. The expected totals in plan.md and the plan's "hidden, not destroyed" wording are left for the sync phase to reconcile (0.2.1) |
+| 2026-12-05 | MoAI (orchestrator) | Sync phase: status implemented. plan.md's "hidden, not destroyed" wording and its expected totals corrected to what was measured, before and after `main` was merged into the branch (0.2.2) |
 
 ## §A Overview
 
@@ -196,18 +198,18 @@ derived in plan.md §G and re-read from the tree at the start of the run.
 
 | AC | Requirement | Test | Status |
 |---|---|---|---|
-| AC-001 | REQ-OPS2-001 | `test_operationswindow` `theWindowOpensItselfForALongJob` | pending |
-| AC-002 | REQ-OPS2-001, REQ-OPS2-004 | `test_operationswindow` `theWindowDoesNotShowForSmallWorkAndNothingIsLeftOpen` | pending |
-| AC-003 | REQ-OPS2-002 | `test_mainwindow` `theWindowMenuItemFollowsTheJobs` | pending |
-| AC-004 | REQ-OPS2-003 | `test_operationswindow` `closingTheWindowKeepsTheWorkGoing` | pending |
-| AC-005 | REQ-OPS2-004 | `test_operationswindow` `theWindowClosesWhenTheLastJobEnds` | pending |
-| AC-006 | REQ-OPS2-005, REQ-OPS2-011 | `test_operationswindow` `thePauseControlsOfOps001LiveInTheWindow` | pending |
-| AC-007 | REQ-OPS2-006 | `test_operationswindow` `cancellingAQueuedJobEndsWithoutRunning` | pending |
-| AC-008 | REQ-OPS2-007 | `test_operationswindow` `aTrashJobIsListedWithoutABar` (edge case, skipped without `RC_TEST_TRASH=1`) | pending |
-| AC-009 | REQ-OPS2-008 | `test_fileops` `tickCarriesTheBytesAlongsideTheUnits` | pending |
-| AC-010 | REQ-OPS2-009 | `test_operationswindow` `theEstimateLineRefreshesAtMostTwiceASecond` | pending |
-| AC-011 | REQ-OPS2-010 | `test_operationswindow` `theEstimateStaysOutWhenItCannotBeMade` | pending |
-| AC-012 | REQ-OPS2-003, REQ-OPS2-004, REQ-OPS2-005 | `test_operationrunner` `goingAwayWithTheWindowOpenDoesNotHang` (edge case) | pending |
+| AC-001 | REQ-OPS2-001 | `test_operationswindow` `theWindowOpensItselfForALongJob` | PASS |
+| AC-002 | REQ-OPS2-001, REQ-OPS2-004 | `test_operationswindow` `theWindowDoesNotShowForSmallWorkAndNothingIsLeftOpen` | PASS |
+| AC-003 | REQ-OPS2-002 | `test_mainwindow` `theWindowMenuItemFollowsTheJobs` | PASS |
+| AC-004 | REQ-OPS2-003 | `test_operationswindow` `closingTheWindowKeepsTheWorkGoing` | PASS |
+| AC-005 | REQ-OPS2-004 | `test_operationswindow` `theWindowClosesWhenTheLastJobEnds` | PASS |
+| AC-006 | REQ-OPS2-005, REQ-OPS2-011 | `test_operationswindow` `thePauseControlsOfOps001LiveInTheWindow` | PASS |
+| AC-007 | REQ-OPS2-006 | `test_operationswindow` `cancellingAQueuedJobEndsWithoutRunning` | PASS |
+| AC-008 | REQ-OPS2-007 | `test_operationswindow` `aTrashJobIsListedWithoutABar` (edge case, skipped without `RC_TEST_TRASH=1`) | PASS |
+| AC-009 | REQ-OPS2-008 | `test_fileops` `tickCarriesTheBytesAlongsideTheUnits` | PASS |
+| AC-010 | REQ-OPS2-009 | `test_operationswindow` `theEstimateLineRefreshesAtMostTwiceASecond` | PASS |
+| AC-011 | REQ-OPS2-010 | `test_operationswindow` `theEstimateStaysOutWhenItCannotBeMade` | PASS |
+| AC-012 | REQ-OPS2-003, REQ-OPS2-004, REQ-OPS2-005 | `test_operationrunner` `goingAwayWithTheWindowOpenDoesNotHang` (edge case) | PASS |
 
 ## §G Out of Scope
 

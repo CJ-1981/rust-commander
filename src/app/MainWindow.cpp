@@ -157,6 +157,12 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
         m_right->refresh();
     });
 
+    // The Window menu's entry exists while operations do.
+    connect(m_runner, &OperationRunner::jobStarted, this,
+            [this] { m_actions.operations->setEnabled(true); });
+    connect(m_runner, &OperationRunner::finished, this,
+            [this] { m_actions.operations->setEnabled(m_runner->isBusy()); });
+
     // The tabs come back where they were, names included; the last tab added
     // is the one shown, as at every start.
     const QStringList leftNames = Settings::tabNames(0);
@@ -506,6 +512,14 @@ void MainWindow::createActions()
     m_quit->setShortcuts({QKeySequence(QKeySequence::Quit), key("Ctrl+Q")});
     connect(m_quit, &QAction::triggered, this, &QWidget::close);
 
+    // The one fixed door to the operations window. Made without `make`
+    // because it has no icon, and with NoRole so the macOS menu bar keeps it
+    // in the Window menu instead of a system one (as the text copies are).
+    a.operations = new QAction(tr("&Operations"), this);
+    a.operations->setMenuRole(QAction::NoRole);
+    a.operations->setEnabled(false);  // it exists while operations do
+    connect(a.operations, &QAction::triggered, this, [this] { m_runner->showOperationsWindow(); });
+
     // What the panes' context menus offer, besides their own.
     const QList<QAction *> menuActions = {a.view,    a.edit,     a.rename,  a.copy,    a.move,
                                           a.trash,  a.erase,    a.newFolder, a.newFile, a.cut,
@@ -622,6 +636,9 @@ void MainWindow::createMenus()
     view->addAction(m_biggerText);
     view->addAction(m_smallerText);
     view->addAction(m_normalText);
+
+    QMenu *windowMenu = menuBar()->addMenu(tr("&Window"));
+    windowMenu->addAction(a.operations);
 
     QMenu *help = menuBar()->addMenu(tr("&Help"));
     help->addAction(m_updaterCheck);

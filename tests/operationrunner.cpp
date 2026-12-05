@@ -2,7 +2,8 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QProgressDialog>
+#include <QLabel>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTest>
@@ -16,6 +17,7 @@
 #include "app/Dialogs.h"
 #include "helpers.h"
 #include "ops/OperationRunner.h"
+#include "ops/OperationsWindow.h"
 
 namespace {
 
@@ -101,31 +103,36 @@ struct Fixture {
 
 // A sparse file of 256 MiB, so that copying it lasts a moment and can be
 // paused in the middle. It goes away with the fixture's temporary folder.
-void bigFile(const QString &folder, const QString &name)
+// How fast a sparse copy runs varies several-fold between runs on this
+// machine, so the slot adapted for the operations window asks for 512 MiB:
+// the checks it makes after a Resume need the copy to still be running.
+void bigFile(const QString &folder, const QString &name, qint64 mib = 256)
 {
     QFile file(folder + "/" + name);
     QVERIFY(file.open(QIODevice::WriteOnly));
-    QVERIFY(file.resize(256 * 1024 * 1024));
+    QVERIFY(file.resize(mib * 1024 * 1024));
 }
 
-// Waits until the worker has arrived in the hold: the runner's window is up
-// and its label says "Paused". Null if it never got there.
-QProgressDialog *waitPaused(QWidget *parent)
+// Waits until the worker has arrived in the hold: the operations window is up
+// and its file line says "Paused". Null if it never got there.
+OperationsWindow *waitPaused(QWidget *parent)
 {
-    QProgressDialog *dialog = nullptr;
+    OperationsWindow *window = nullptr;
     const bool arrived = QTest::qWaitFor(
             [&]() -> bool {
-                dialog = parent->findChild<QProgressDialog *>();
-                return dialog && dialog->labelText().startsWith("Paused");
+                window = parent->findChild<OperationsWindow *>();
+                QLabel *file = window ? window->findChild<QLabel *>(QStringLiteral("fileLabel"))
+                                      : nullptr;
+                return file && file->text().startsWith("Paused");
             },
             5000);
-    return arrived ? dialog : nullptr;
+    return arrived ? window : nullptr;
 }
 
-// The first button under `dialog` whose text is exactly `text`.
-QPushButton *buttonWithText(const QProgressDialog &dialog, const char *text)
+// The first button under `parent` whose text is exactly `text`.
+QPushButton *buttonWithText(const QWidget &parent, const char *text)
 {
-    const auto buttons = dialog.findChildren<QPushButton *>();
+    const auto buttons = parent.findChildren<QPushButton *>();
     for (QPushButton *button : buttons) {
         if (button->text() == QLatin1String(text)) {
             return button;
@@ -166,6 +173,10 @@ private slots:
     void theGuiStaysFreeWhileAJobIsHeld();
     void goingAwayWhileHeldDoesNotHang();
     void aPauseAskedDuringTheOverwriteQuestionTakesEffectAfterIt();
+
+    // ---- SPEC-OPS-002: the operations window ----
+    void goingAwayWithTheWindowOpenDoesNotHang();
+    void enqueueingFromDoneHandsTheRowOverFirst();
 };
 
 // The user presses F6 (or the Move button) twice before the pane shows that
@@ -467,42 +478,50 @@ void TestOperationRunner::pauseHoldsAJobUntilItIsResumed()
 
 // While held the window shows at once, says "Paused", and the buttons read
 // Resume and Pause all; released, they read Pause and Pause all again.
+// Adapted for SPEC-OPS-002 (plan H-2): the per-job progress dialog became the
+// operations window, and the same claims are read from its file line, bar and
+// buttons.
 void TestOperationRunner::theWindowShowsAtOnceAndTheButtonsFollow()
 {
     Fixture f;
-    bigFile(f.source(), "big.bin");
+    bigFile(f.source(), "big.bin", 512);  // outlasts the checks after the Resume
     int done = 0;
     f.runner.copy({f.source() + "/big.bin"}, f.target(), [&](const QString &) { ++done; });
     f.runner.pause();
     // No 400 ms delay: the window is up while the job is being held.
-    QProgressDialog *dialog = nullptr;
-    QTRY_VERIFY_WITH_TIMEOUT((dialog = f.window.findChild<QProgressDialog *>()) != nullptr, 400);
-    QTRY_VERIFY_WITH_TIMEOUT(dialog->labelText().startsWith("Paused"), 2000);
-    QTRY_VERIFY_WITH_TIMEOUT(buttonWithText(*dialog, "Resume") != nullptr, 2000);
-    QVERIFY(buttonWithText(*dialog, "Pause all"));
+    OperationsWindow *window = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((window = f.window.findChild<OperationsWindow *>()) != nullptr, 400);
+    QLabel *file = window->findChild<QLabel *>(QStringLiteral("fileLabel"));
+    QVERIFY(file);
+    QTRY_VERIFY_WITH_TIMEOUT(file->text().startsWith("Paused"), 2000);
+    QTRY_VERIFY_WITH_TIMEOUT(buttonWithText(*window, "Resume") != nullptr, 2000);
+    QVERIFY(buttonWithText(*window, "Pause all"));
 
     // Held: the bar keeps its value.
-    const int barWas = dialog->value();
+    QProgressBar *bar = window->findChild<QProgressBar *>();
+    QVERIFY(bar);
+    const int barWas = bar->value();
     QTest::qWait(200);
-    QCOMPARE(dialog->value(), barWas);
-    QVERIFY(dialog->labelText().startsWith("Paused"));
+    QCOMPARE(bar->value(), barWas);
+    QVERIFY(file->text().startsWith("Paused"));
 
     f.runner.resume();
-    QTRY_VERIFY_WITH_TIMEOUT(buttonWithText(*dialog, "Pause") != nullptr, 2000);
-    QVERIFY(buttonWithText(*dialog, "Pause all"));
-    QVERIFY(dialog->isVisible());  // the window stayed open
+    QTRY_VERIFY_WITH_TIMEOUT(buttonWithText(*window, "Pause") != nullptr, 2000);
+    QVERIFY(buttonWithText(*window, "Pause all"));
+    QVERIFY(window->isVisible());  // the window stayed open
 
     f.runner.pauseAll();
-    QTRY_VERIFY_WITH_TIMEOUT(buttonWithText(*dialog, "Resume all") != nullptr, 2000);
-    QVERIFY(buttonWithText(*dialog, "Resume"));
+    QTRY_VERIFY_WITH_TIMEOUT(buttonWithText(*window, "Resume all") != nullptr, 2000);
+    QVERIFY(buttonWithText(*window, "Resume"));
 
     f.runner.resumeAll();
     QTRY_COMPARE_WITH_TIMEOUT(done, 1, 15000);
     QVERIFY(!f.runner.isBusy());
 }
 
-// Stop (Esc, or closing the window) pressed while held: the job stops as
-// always, and what was copied so far of the current file is removed.
+// Stop pressed while held (Esc and the close button now only hide the
+// operations window; only Stop stops): the job stops as always, and what was
+// copied so far of the current file is removed.
 void TestOperationRunner::stopWhileHeldEndsTheJobAsBefore()
 {
     Fixture f;
@@ -519,7 +538,7 @@ void TestOperationRunner::stopWhileHeldEndsTheJobAsBefore()
     QTRY_COMPARE_WITH_TIMEOUT(f.runner.isPaused(), true, 2000);
     QVERIFY(waitPaused(&f.window));  // the worker is in the hold
 
-    f.runner.cancel();  // what Stop, Esc and the close button do
+    f.runner.cancel();  // what the window's Stop button does
     QTRY_COMPARE_WITH_TIMEOUT(done, 1, 15000);
     QCOMPARE(error, QString());  // stopping is not a failure
     QCOMPARE(finished.count(), 1);
@@ -692,6 +711,83 @@ void TestOperationRunner::aPauseAskedDuringTheOverwriteQuestionTakesEffectAfterI
     f.runner.resume();
     QTRY_COMPARE_WITH_TIMEOUT(done, 1, 15000);
     QCOMPARE(f.dialogs.asked, 1);
+}
+
+// ---- SPEC-OPS-002: the operations window ----
+
+// The runner goes away while its window is open: deleting it must not hang,
+// and nothing of the window is left over the parent.
+void TestOperationRunner::goingAwayWithTheWindowOpenDoesNotHang()
+{
+    Fixture f;
+    bigFile(f.source(), "big.bin");
+    auto *runner = new OperationRunner(f.dialogs, &f.window);
+    int done = 0;
+    runner->copy({f.source() + "/big.bin"}, f.target(), [&](const QString &) { ++done; });
+    // The window comes up at once over the held job, which then goes on.
+    runner->pause();
+    QTRY_VERIFY_WITH_TIMEOUT(f.window.findChild<OperationsWindow *>() != nullptr, 5000);
+    runner->resume();
+
+    const qint64 started = QDateTime::currentMSecsSinceEpoch();
+    delete runner;
+    const qint64 taken = QDateTime::currentMSecsSinceEpoch() - started;
+    qInfo() << "destructor took" << taken << "ms with the window open";
+    QVERIFY2(taken < 5000, "the destructor waited on the window or the worker");
+    // Once events are pumped, no window is left under the parent.
+    QTest::qWait(200);
+    QVERIFY2(f.window.findChild<OperationsWindow *>() == nullptr,
+             "the operations window outlived the runner");
+    QTest::qWait(200);
+    QCOMPARE(done, 0);  // the runner is gone: the Done callback never came
+}
+
+// A Done callback that queues more work: the finished job's row and window
+// are handed over (cleared, then retired) before the callback runs, the way
+// the per-job dialog was torn down before its callbacks. What the callback
+// enqueues runs to its end, and the window is gone only when the whole
+// queue is over.
+void TestOperationRunner::enqueueingFromDoneHandsTheRowOverFirst()
+{
+    Fixture f;
+    writeFile(f.source() + "/gone.txt", "gone");  // job 1: a removal, titled "Deleting"
+    writeFile(f.source() + "/next.txt", "next");  // job 2: a copy, enqueued by job 1's Done
+    const QString rowUnread = QStringLiteral("<unread>");
+    QString rowAtDone = rowUnread;
+    bool hadWindowAtDone = false;
+    int doneRemove = 0;
+    int doneCopy = 0;
+    QString errorCopy = QStringLiteral("not done");
+    f.runner.remove({f.source() + "/gone.txt"}, [&](const QString &) {
+        ++doneRemove;
+        // The window still exists here (its deletion is queued), but its row
+        // must already be handed over: retired before anyone is told.
+        OperationsWindow *window = f.window.findChild<OperationsWindow *>();
+        hadWindowAtDone = window != nullptr;
+        rowAtDone = window ? window->findChild<QLabel *>(QStringLiteral("titleLabel"))->text()
+                           : rowUnread;
+    });
+    f.runner.copy({f.source() + "/next.txt"}, f.target(), [&](const QString &why) {
+        ++doneCopy;
+        errorCopy = why;
+    });
+    // The window comes up at once over the held removal, which then goes on.
+    f.runner.pause();
+    QTRY_VERIFY_WITH_TIMEOUT(f.window.findChild<OperationsWindow *>() != nullptr, 5000);
+    f.runner.resume();
+
+    QTRY_COMPARE_WITH_TIMEOUT(doneRemove, 1, 15000);
+    QVERIFY2(hadWindowAtDone, "the job's window was gone before its own Done callback");
+    QVERIFY2(rowAtDone.isEmpty(), qPrintable(QStringLiteral(
+            "the row still said '%1' when Done ran; it must be handed over first").arg(rowAtDone)));
+
+    // What the callback enqueued runs to its end, and nothing is left over.
+    QTRY_COMPARE_WITH_TIMEOUT(doneCopy, 1, 15000);
+    QCOMPARE(errorCopy, QString());
+    QVERIFY(QFileInfo::exists(f.target() + "/next.txt"));
+    QVERIFY(!QFileInfo::exists(f.source() + "/gone.txt"));
+    QTRY_VERIFY_WITH_TIMEOUT(f.window.findChild<OperationsWindow *>() == nullptr, 15000);
+    QVERIFY(!f.runner.isBusy());
 }
 
 QTEST_MAIN(TestOperationRunner)
