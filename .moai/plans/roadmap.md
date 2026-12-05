@@ -41,9 +41,13 @@ work sits in the main checkout.
 
 ### Before the first new SPEC is run
 
-- `SPEC-THUMB-001`'s plan audit did not pass: iteration 1 scored 0.69
-  against the 0.85 a Tier L SPEC needs, and a second audit was not run.
-  Have it audited again before its run phase.
+- `SPEC-THUMB-001`'s plan audit has no pass yet. Iteration 1 scored 0.69
+  against the 0.85 a Tier L SPEC needs. Iteration 2 scored 0.88 and
+  returned NEEDS REVISION: the 24 findings of iteration 1 are fixed, but
+  six blocking errors remained in the acceptance criteria and the plan
+  (0.2.0). They are applied in 0.3.0, checked against the files by the
+  orchestrator and not by an auditor. Have the six fixes audited before
+  its run phase; a check of those alone is enough.
 - The baselines in the three plans were each measured before `SPEC-CLIP-001`
   was committed, and each SPEC adds tests to programs the others change too.
   Re-read the counts at the start of each run.

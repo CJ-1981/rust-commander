@@ -1,7 +1,7 @@
 ---
 id: SPEC-THUMB-001
 title: "Thumbnails and image preview"
-version: "0.2.0"
+version: "0.3.0"
 status: draft
 created: 2026-11-29
 updated: 2026-11-29
@@ -21,6 +21,7 @@ tier: L
 | Date | Author | Change |
 |---|---|---|
 | 2026-11-29 | MoAI (manager-spec) | Initial draft (plan-phase) |
+| 2026-11-29 | MoAI (manager-spec) | Plan-audit iteration 2 (NEEDS REVISION 0.88) applied in place: the store NFR scoped per provider (§E), §C requirement list and §D constraints corrected (anchors, CMake range, the icon files added); no requirement or criterion added or retired |
 | 2026-11-29 | MoAI (manager-spec) | Plan-audit iteration 1 (FAIL 0.69) applied in place and the switch model settled by the owner as switch + `Ctrl+1` (§A, REQ-011, REQ-013); REQ-009 fixes the preview edge (32 px) and the row height; REQ-014 says how a band selects in a grid; REQ-018 covers a path that did not come from a pane; REQ-020 bounds the input and decodes off the GUI thread, with the fallback button; §B corrected (Icons uses QSvgRenderer) |
 
 ## §A Overview
@@ -98,7 +99,8 @@ the app — without leaving the app or waiting for a thumbnail twice.
 
 Delta markers: `[ADD]` `src/ops/Thumbnails.{h,cpp}`,
 `src/viewer/ImageViewerWindow.{h,cpp}`, `src/panels/GridProxyModel.{h,cpp}`,
-`tests/thumbnails.cpp`, `tests/imageviewer.cpp`; `[MODIFY]` `FileView`,
+`tests/thumbnails.cpp`, `tests/imageviewer.cpp`,
+`resources/icons/image.svg`, `resources/icons/layout-grid.svg`; `[MODIFY]` `FileView`,
 `FileProxyModel` (index mapping), `PaneWidget`, `MainWindow`, `Settings`,
 `CMakeLists.txt`, `.github/workflows/ci.yml`, `README.md`, and the test
 programs `fileview`, `panewidget`, `mainwindow`.
@@ -149,7 +151,7 @@ programs `fileview`, `panewidget`, `mainwindow`.
 - The cache location is not a setting. The tile edge is the only thing
   this SPEC stores across sessions.
 - HEIC/HEIF and RAW are not worked for (`spec.md` §G).
-- `CMakeLists.txt` lists every source by hand (`:21-78`); a new file
+- `CMakeLists.txt` lists every source by hand (`:21-82`); a new file
   is a new line there. CTest times out at 60 s per test (`:140`).
 - `FileView` stays the single view class of a pane. A second pane view
   class is not added.
@@ -163,7 +165,11 @@ programs `fileview`, `panewidget`, `mainwindow`.
 - Two worker threads per provider at most; decoding one picture is
   bounded by REQ-THUMB-008.
 - The disk cache is written by one small PNG per thumbnail; a
-  thumbnail is never written twice for the same key in a session.
+  provider never makes or writes the same key twice (the in-flight
+  set is per provider). Two panes on the same folder are two
+  providers; both may write the same key once each — the writes are
+  atomic and idempotent (same bytes), so this is accepted rather than
+  routed through a shared lock.
 - Memory: 64 MiB of thumbnails per process (REQ-THUMB-003); the tile
   view at 256 px edge on a 2x display is 512 px square, 1 MiB each.
 - A folder of 500 small pictures: the listing is there as today; the

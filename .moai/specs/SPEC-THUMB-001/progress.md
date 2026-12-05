@@ -2,8 +2,11 @@
 
 ## Plan-phase record
 
-- **Tier:** L (about 24 files, 8 new, milestones M0-M7; ceilings 25 REQ
-  / 25 AC). **Route:** B (PR route; late-branch, nothing created at plan
+- **Tier:** L (about 24 files; §J adds 12 new files — four source
+  pairs, two test programs, two icons — milestones M0-M7; ceilings 25
+  REQ / 25 AC, and the SPEC counts **22 primary** acceptance criteria,
+  its 13 edge cases being sub-cases of the primaries, not separate
+  entries against the ceiling). **Route:** B (PR route; late-branch, nothing created at plan
   time). **Mode:** tdd (RED -> GREEN -> REFACTOR, requirement by
   requirement).
 - **Interview:** skipped. The owner's decisions were given as binding
@@ -87,9 +90,13 @@
 - [x] Independent plan review (plan-auditor), iteration 1: **FAIL**,
   score 0.69 (Tier L needs 0.85). Every finding — B-1..B-24 — was
   applied in place (`plan.md` §B carries the owner's decision that
-  resolved B-1). A second independent audit was **not** run: the owner
-  chose not to; the revision was checked by the orchestrator's spot
-  check only.
+  resolved B-1).
+- [x] Independent plan review, iteration 2: **NEEDS REVISION**, score
+  0.88 (above the 0.85 Tier L bar; all must-pass checks pass; B-1..
+  B-24 confirmed fixed except B-23 partly, closed by the End/Home and
+  rectangle wording of iteration 2). Every finding — C-1..C-13 — was
+  applied in place. The deltas were re-checked by the orchestrator
+  only; no third audit was run.
 
 ## §E.1 Plan-phase Audit-Ready Signal
 
@@ -104,8 +111,15 @@
   010a/b, 011a, 013a/b, 018a); ceiling 25. None added, none retired.
 - Open-question markers: **0**. The one marker of the first draft
   (switch model) was resolved by the owner during audit iteration 1.
-- Audit: iteration 1 FAIL 0.69; all findings applied in place;
-  iteration 2 not run (owner's choice; orchestrator spot check only).
+- Audit: iteration 1 FAIL 0.69, iteration 2 NEEDS REVISION 0.88; all
+  findings of both applied in place; the iteration-2 deltas re-checked
+  by the orchestrator only (no third audit).
+- Requirement / AC ceiling: the SPEC carries 22 requirements and 22
+  primary acceptance criteria (ceilings 25 / 25). Its 13 edge cases
+  (AC-002a/b, 004a/b, 009a/b/c/d, 010a/b, 011a, 013a/b, 018a) are
+  sub-cases inside their primary ACs, not counted against the ceiling;
+  a stricter count that included them (35) would breach it. This
+  counting is the one `acceptance.md` §D and this signal use.
 - plan_complete_at: 2026-11-29T20:01:23Z (read from the system clock after
   the orchestrator's spot check)
 - plan_status: audit-ready
@@ -127,9 +141,10 @@ _<pending sync-phase>_
 - plan-audit iteration 1: FAIL (0.69) — every finding applied in place;
   B-1 resolved by the owner's decision (switch + `Ctrl+1`), not by a
   marker.
-- plan-audit iteration 2: not run — the owner chose not to run a second
-  independent audit after the revisions; the orchestrator spot-checked
-  the revised files.
+- plan-audit iteration 2: NEEDS REVISION (0.88, above the 0.85 bar;
+  all must-pass checks pass) — every finding C-1..C-13 applied in
+  place; the deltas re-checked by the orchestrator only (no third
+  audit).
 - Phase 12 (GitHub issue): skipped, no `--issue` flag
 - Phase 13 (git): late-branch, no branch created, nothing pushed
 - Phase 14 (MX tags): full-depth plan in plan.md §L

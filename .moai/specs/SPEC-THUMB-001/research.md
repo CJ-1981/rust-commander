@@ -197,7 +197,7 @@ The fixes are in `plan.md` §D; M0 is the test that proves them
 
 - `src/viewer/ViewerWindow.h:11-59`: `enum class Mode { View, Edit }`
   (`:15-18`), `static open(path, Mode, Dialogs&, QWidget *parent)`
-  (`:22`), constructor `:24`, `filePath()` `:26`, `isText()` `:28`.
+  (`:21`), constructor `:23`, `filePath()` `:25`, `isText()` `:28`.
 - `ViewerWindow.cpp:55-60` — `open()` makes the window and shows it.
   `:62-69` — constructor: `QWidget(parent, Qt::Window)`,
   `WA_DeleteOnClose` (`:68`), `resize(760, 560)` (`:69`). `:25`

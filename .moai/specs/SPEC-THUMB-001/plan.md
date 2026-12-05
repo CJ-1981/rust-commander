@@ -93,8 +93,13 @@ protected:
 - Cell `(row, column)` is file `row * columns + column`. `columns`
   changes on resize; the proxy then resets itself (the view's marks are
   restored by path, §D).
-- `data()` answers Name / Decoration / ToolTip / the custom roles from
-  the source file index and nothing else; `flags()` forwards.
+- `data()` answers, from the source file index: Name, Decoration,
+  ToolTip, **Foreground** (the hidden-file dimming,
+  `FileModel.cpp:393-397`) and the custom roles the list uses; it
+  drops `TextAlignmentRole` (no cell of a tile aligns) and
+  `SortRole` (the proxy never sorts, §C), and forwards nothing else;
+  `flags()` forwards. `FileModel::data` answers no `FontRole`
+  (verified), so nothing to forward there.
 - **It never sorts:** `setDynamicSortFilter(false)`, no sort role, no
   `lessThan`. `FileView::setFileModel` calls `setSortingEnabled(true)`
   (`FileView.cpp:207`), which would otherwise sort through the proxy;
@@ -138,7 +143,7 @@ first two are the helpers the others use.
 | `FileView.cpp:195-196`, `PaneWidget.cpp:389-392` (connections on `selectionModel()`) | `setModel` installs a new selection model; the old connections are dead: no cursor repaint, no status update | `FileView` makes its selection model itself (`createSelectionModel` is not overridden; instead a private `bindSelectionModel()` is called after every `setModel`) and re-emits `cursorChanged()` and `selectionChanged()`; `PaneWidget` connects to those two signals of the view instead of to the selection model |
 | `PaneWidget.cpp:893-950` (`restoreSelection`) and `:872` | `FileProxyModel` indexes handed to the view's selection model; a cell row read as a file row | `FileView` gets `setCurrentPath(path)`, `setMarkedPaths(paths)` and `scrollToPath(path)`, each mapping by `FileProxyModel::indexForPath` + `viewIndexOfFile` and spanning the view's own columns; `PaneWidget` calls those and `currentPath()` instead of `currentIndex().row()` |
 | `FileView.cpp:207` (`setSortingEnabled(true)`) | cells could be sorted through the proxy | off in Tiles, on in Details (§C) |
-| `FileView.cpp:512-528`, `:727-731` (keys, `visibleRows()`) | Up/Down and PgUp/PgDn count rows, not tile rows | Up/Down by `columns()`, PgUp/PgDn by `visibleRows() * columns()`; Home/End as today; `visibleRows()` stays `viewport height / row height`, which is a tile row in Tiles |
+| `FileView.cpp:512-528`, `:727-731` (keys, `visibleRows()`) | Up/Down and PgUp/PgDn count rows, not tile rows; End lands on the first cell of the last tile row | Up/Down by `columns()`, PgUp/PgDn by `visibleRows() * columns()`; **End** = the last occupied cell, found through `viewIndexOfFile(fileCount - 1)` (today `model()->rowCount() - 1` gives file 9 of 12 at 3 columns); Home stays file 0; `visibleRows()` stays `viewport height / row height`, which is a tile row in Tiles |
 | `FileView.cpp:574-659` | quick search over `model()` | over `m_model` by file row, hit mapped with `viewIndexOfFile` |
 | `FileView.cpp:195-196` | cursor repaint connected to `selectionModel()` | moved into `bindSelectionModel()` (re-made after every `setModel`) |
 | `FileView.cpp:207` | `setSortingEnabled(true)` | Details only |
@@ -173,7 +178,11 @@ of Finder and Explorer. The anchors are stored as **cells**
   and `rowRect()` (`:257-266`, `rowHeight(row)`) follow the new height
   by themselves; nothing there changes. Tiles: a second delegate,
   `TileDelegate`, paints picture, two-line elided name, the same
-  cursor fill and outline colours as `FileDelegate`.
+  cursor fill and outline colours as `FileDelegate`; for a tile
+  without a picture it paints the model's **dimmed** DecorationRole
+  icon, and the name is painted in the model's ForegroundRole colour
+  (hidden files muted, cut names at the cut opacity — the same roles
+  Details shows, AC-010b and AC-015's dimming step).
 - **The store is the only cache.** The view holds no images of its
   own: `FileDelegate::paint` asks `m_provider->cached(path)`, which
   reads the store's memory cache (`QCache`, bounded by REQ-THUMB-003)
@@ -241,7 +250,17 @@ signals:
   (`FileModel.cpp:44-45`).
 - **Staleness:** a `quint64 m_generation` per provider, raised by
   `clear()` and by every edge change; a result whose generation is old
-  is dropped. Requests are coalesced by key (`QSet` of keys in flight).
+  is dropped **before delivery** (the worker's result is discarded and
+  nothing reaches the GUI thread, so `cached()` stays null and no
+  `ready` fires). Requests are coalesced by key (`QSet` of keys in
+  flight).
+- **Test seam:** the provider has a `setPaused(bool)` gate, consulted
+  by the worker **before it reads or decodes** (a `QWaitCondition` or
+  a spin on an atomic, so no result can slip past a closed gate).
+  Tests close it, interpose (`request`, `clear`, a listing), then open
+  it; AC-007 and AC-008 depend on this and hold on any machine speed.
+  It is test-only code in the class, one flag and one wait, not a
+  subclass.
 - **Visible rows:** the view asks for the rows between
   `rowAt(0)` and `rowAt(viewport()->height())` on listing, scroll
   (vertical scrollbar `valueChanged`), resize and look change.
@@ -408,7 +427,7 @@ public:
   (`PaneWidget.cpp:617-624`) never sees a Ctrl+wheel and does not make
   the pane active, as it does for a plain wheel. Therefore
   `FileView::resizeTiles` emits the existing `FileView::activated`
-  signal (`FileView.h:86`), which `PaneWidget.cpp:385-388` already
+  signal (`FileView.h:87`), which `PaneWidget.cpp:385-388` already
   turns into `setActive(true)`. The tile zoom activates its pane by
   itself; the text zoom keeps today's behaviour (unchanged, not this
   SPEC's).
@@ -703,10 +722,14 @@ look, not a criterion).
   read the status text after a switch.
 - **R-10 Line numbers shift** after M3 (`MainWindow.cpp`) and M4
   (`FileView.cpp`, `PaneWidget.cpp`); re-read before each edit.
-- **R-11 Theme and text scale.** The tile at 48 px with scale 3.0 has
-  no room for two lines; the name area takes `fontMetrics.height() * 2
-  + padding` whatever the edge, the picture square shrinks instead.
-  AC-013 measures at scale 1.0 and 2.0.
+- **R-11 Theme and text scale.** Policy (matching REQ-THUMB-012 and
+  AC-013): the cell grows, the picture square does not. The picture
+  square is always the chosen edge; the name area is
+  `fontMetrics.height() * 2 + 8` at any scale, and the cell height is
+  `edge + name area + padding` — at text scale 3.0 and edge 48 the
+  name area is taller than the picture, and that is the accepted
+  result. AC-013 measures at scale 1.0 and 2.0; AC-013a at a 160 px
+  pane.
 
 ## §L MX tag plan
 
