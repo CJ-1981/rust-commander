@@ -174,6 +174,15 @@ struct Fixture {
     }
 };
 
+// Delivers a Ctrl+wheel of `angle` over `pane`'s file list, the way the
+// application filter receives it; whether the widget took the event.
+bool ctrlWheel(PaneWidget &pane, int angle)
+{
+    QWheelEvent event(QPointF(40, 40), QPointF(40, 40), QPoint(), QPoint(0, angle),
+                      Qt::NoButton, Qt::ControlModifier, Qt::ScrollUpdate, false);
+    return QApplication::sendEvent(pane.files()->viewport(), &event);
+}
+
 }  // namespace
 
 class TestMainWindow : public QObject {
@@ -206,6 +215,9 @@ private slots:
 
     // ---- the thumbnails switch (SPEC-THUMB-001, M4) ----
     void theThumbnailsSwitchFollowsTheActivePane();
+
+    // ---- the tile view (SPEC-THUMB-001, M5) ----
+    void theTileEdgeIsRemembered();
 
     // ---- added by the reviewer; each asserts what a user would expect ----
     void reviewDeleteInAFieldEditsTheText();
@@ -1365,6 +1377,127 @@ void TestMainWindow::theThumbnailsSwitchFollowsTheActivePane()
     // the redirected folder is still empty.
     QCOMPARE(QDir(cacheRoot.path()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot),
              QStringList());
+}
+
+// AC-016 (SPEC-THUMB-001, M5): the tile edge steps with the Ctrl+wheel over
+// tiles — accumulated angle, clamped 48..256, the details wheel untouched —
+// and is remembered across windows, the way the text scale is. The Ctrl+1
+// action is enabled only while the thumbnails switch is on. The key press
+// itself is the pane test's (a QTest press of Ctrl+1 does not reach the
+// action inside a QMainWindow on macOS, offscreen — R-7, a hand check);
+// here the real action is driven, whose enabled gate does the same thing.
+void TestMainWindow::theTileEdgeIsRemembered()
+{
+    QTemporaryDir cacheRoot;
+    ThumbnailStore::setSharedRoot(cacheRoot.path());
+    Fixture f;
+    QVERIFY(f.ready);
+    QCOMPARE(Settings::thumbnailEdge(), 128);  // nothing stored yet
+    QCOMPARE(Settings::textScale(), 1.0);
+
+    // Inert while the switch is off: the action is disabled, and a trigger
+    // of it changes no look.
+    QVERIFY(!f.window->actions().tiles->isEnabled());
+    f.window->actions().tiles->trigger();
+    QCOMPARE(f.left()->files()->look(), Look::Details);
+
+    // The switch on: the action wakes up, and swaps the active pane's looks.
+    f.left()->setShowsThumbnails(true);
+    f.click(f.left(), "one.txt");  // the actions follow the active pane
+    QVERIFY(f.window->actions().tiles->isEnabled());
+    f.window->actions().tiles->trigger();
+    QVERIFY(f.left()->showsTiles());
+    QCOMPARE(f.left()->files()->look(), Look::Tiles);
+    QCOMPARE(f.left()->files()->tileEdge(), 128);
+    QCOMPARE(f.left()->files()->look(), Look::Tiles);
+    QCOMPARE(f.left()->files()->tileEdge(), 128);
+
+    // Three up, ten down, thirteen up from the floor, one more: 144, 160,
+    // 176, 48, 256, 256 — through the window's own wheel filter.
+    QVERIFY(ctrlWheel(*f.left(), 120));
+    QCOMPARE(f.left()->files()->tileEdge(), 144);
+    QVERIFY(ctrlWheel(*f.left(), 120));
+    QCOMPARE(f.left()->files()->tileEdge(), 160);
+    QVERIFY(ctrlWheel(*f.left(), 120));
+    QCOMPARE(f.left()->files()->tileEdge(), 176);
+    for (int i = 0; i < 10; ++i) {
+        ctrlWheel(*f.left(), -120);
+    }
+    QCOMPARE(f.left()->files()->tileEdge(), 48);
+    for (int i = 0; i < 13; ++i) {
+        ctrlWheel(*f.left(), 120);
+    }
+    QCOMPARE(f.left()->files()->tileEdge(), 256);
+    QVERIFY(ctrlWheel(*f.left(), 120));
+    QCOMPARE(f.left()->files()->tileEdge(), 256);  // the clamp holds
+    QCOMPARE(Settings::thumbnailEdge(), 256);      // every step remembered
+    QCOMPARE(Settings::textScale(), 1.0);          // the text untouched
+
+    // The same wheel in the detailed list zooms the text and moves no edge.
+    f.left()->setShowsTiles(false);
+    QCOMPARE(f.left()->files()->look(), Look::Details);
+    QVERIFY(ctrlWheel(*f.left(), 120));
+    QCOMPARE(f.left()->files()->tileEdge(), 256);
+    QVERIFY(Settings::textScale() > 1.0);
+    QCOMPARE(Settings::thumbnailEdge(), 256);
+    f.window->normalText()->trigger();  // the text back, for what follows
+    QCOMPARE(Settings::textScale(), 1.0);
+
+    // A second window starts its tiles at the edge the first left.
+    {
+        Fixture second;
+        QVERIFY(second.ready);
+        QCOMPARE(Settings::thumbnailEdge(), 256);
+        second.left()->setShowsThumbnails(true);
+        second.left()->setShowsTiles(true);
+        QCOMPARE(second.left()->files()->look(), Look::Tiles);
+        QCOMPARE(second.left()->files()->tileEdge(), 256);
+    }
+    // With nothing stored, a new window's tiles start at 128; a stored value
+    // out of range is clamped where it is read.
+    Settings::values().clear();
+    {
+        Fixture second;
+        QVERIFY(second.ready);
+        second.left()->setShowsThumbnails(true);
+        second.left()->setShowsTiles(true);
+        QCOMPARE(second.left()->files()->tileEdge(), 128);
+    }
+    Settings::setThumbnailEdge(9999);
+    {
+        Fixture second;
+        QVERIFY(second.ready);
+        second.left()->setShowsThumbnails(true);
+        second.left()->setShowsTiles(true);
+        QCOMPARE(second.left()->files()->tileEdge(), 256);
+    }
+    Settings::setThumbnailEdge(8);
+    {
+        Fixture second;
+        QVERIFY(second.ready);
+        second.left()->setShowsThumbnails(true);
+        second.left()->setShowsTiles(true);
+        QCOMPARE(second.left()->files()->tileEdge(), 48);
+    }
+
+    // The wheel over the tiles of the pane that is NOT active sizes its
+    // tiles and makes it the active one; the text scale is untouched.
+    QCOMPARE(f.window->activePane(), f.left());
+    f.right()->setShowsThumbnails(true);
+    f.right()->setShowsTiles(true);
+    QCOMPARE(f.right()->files()->look(), Look::Tiles);
+    const int rightEdge = f.right()->files()->tileEdge();
+    QVERIFY(ctrlWheel(*f.right(), 120));
+    QCOMPARE(f.window->activePane(), f.right());
+    QCOMPARE(f.right()->files()->tileEdge(), rightEdge + 16);
+    QCOMPARE(Settings::textScale(), 1.0);
+
+    // The switch off while the pane shows tiles: the list comes back, and
+    // the tile action goes to sleep with the switch.
+    f.right()->setShowsThumbnails(false);
+    f.click(f.right(), "note.txt");
+    QCOMPARE(f.right()->files()->look(), Look::Details);
+    QVERIFY(!f.window->actions().tiles->isEnabled());
 }
 
 QTEST_MAIN(TestMainWindow)

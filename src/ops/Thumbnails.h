@@ -148,6 +148,9 @@ public:
     // The provider's own pool, never the global one. A test's view of
     // REQ-006.
     const QThreadPool *threadPool() const { return &m_pool; }
+    // Whether no ask is in flight: the `--tiles` render waits for the
+    // moment every picture of the screen is in the store.
+    bool idle() const { return m_inFlight.isEmpty(); }
 
 signals:
     // The picture is in the store; the pane repaints the row. Delivered on

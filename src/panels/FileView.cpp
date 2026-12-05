@@ -3,6 +3,7 @@
 #include "FileModel.h"
 #include "FileProxyModel.h"
 #include "GridProxyModel.h"
+#include "app/Settings.h"
 #include "app/Theme.h"
 #include "ops/Thumbnails.h"
 
@@ -161,6 +162,127 @@ private:
     std::function<bool()> m_previewsOn;
 };
 
+// The delegate of the tile view: the picture square-fitted into the top
+// edge x edge of the cell, the name below it on the lines it breaks into,
+// and the cursor fill and outline colours of the list. A tile without a
+// picture paints the model's icon — its dimmed variant where the item is
+// cut — and its name in the model's ForegroundRole colour, the muted one of
+// a hidden file.
+class TileDelegate : public QStyledItemDelegate {
+public:
+    // The seams to the view, in the style of FileDelegate's: the cursor
+    // colour of a tile, the rect the outline spans, the picture of a tile
+    // and the edge of the squares.
+    TileDelegate(QObject *parent, std::function<QColor(const QModelIndex &)> cursorColor,
+                 std::function<QRect(const QModelIndex &)> rowRect,
+                 std::function<QImage(const QModelIndex &)> picture,
+                 std::function<int()> edge)
+        : QStyledItemDelegate(parent)
+        , m_cursorColor(std::move(cursorColor))
+        , m_rowRect(std::move(rowRect))
+        , m_picture(std::move(picture))
+        , m_edge(std::move(edge))
+    {
+    }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option,
+               const QModelIndex &index) const override
+    {
+        // The tile the cursor stands on is filled softly, as a row of the
+        // list is; the selection keeps its own fill, painted by the view.
+        const QColor line = m_cursorColor(index);
+        if (line.isValid() && !(option.state & QStyle::State_Selected)) {
+            QColor fill = line;
+            fill.setAlpha(36);
+            painter->fillRect(option.rect, fill);
+        }
+
+        const QFontMetrics metrics(option.fontMetrics);
+        const int tile = m_edge();
+        // The square sits at the top of the cell, centred where the cell is
+        // wider than the edge (the last column takes the remainder).
+        const QRect square(option.rect.left() + (option.rect.width() - tile) / 2,
+                           option.rect.top(), tile, tile);
+        const QImage picture = m_picture(index);
+        if (!picture.isNull()) {
+            // The store holds the picture square-fitted already; scaled once
+            // more only when the store's canvas is not the square of the
+            // moment. (drawImage with a target rect would stretch the image
+            // to the whole square.)
+            const QImage fitted = picture.scaled(square.size(), Qt::KeepAspectRatio,
+                                                 Qt::SmoothTransformation);
+            painter->drawImage(square.topLeft(), fitted);
+        } else {
+            const QIcon icon = index.data(Qt::DecorationRole).value<QIcon>();
+            if (!icon.isNull()) {
+                icon.paint(painter, square);
+            }
+        }
+
+        // The name below the square, on one line when it fits, two when it
+        // does not: the colour of a hidden file comes from the model, a
+        // marked tile's from the highlight.
+        QColor text;
+        if (option.state & QStyle::State_Selected) {
+            text = option.palette.color(QPalette::HighlightedText);
+        } else {
+            const QVariant foreground = index.data(Qt::ForegroundRole);
+            text = foreground.isValid() ? foreground.value<QColor>()
+                                        : option.palette.color(QPalette::Text);
+        }
+        painter->setPen(text);
+        const QStringList lines = FileView::tileNameLines(index.data().toString(), metrics,
+                                                          option.rect.width() - 8);
+        QRect lineRect(option.rect.left() + 4, square.bottom() + 1, option.rect.width() - 8,
+                       metrics.height());
+        for (const QString &textLine : lines) {
+            painter->drawText(lineRect, Qt::AlignHCenter | Qt::AlignTop, textLine);
+            lineRect.translate(0, metrics.height());
+        }
+
+        // The outline marks the tile the cursor stands on — over a marked
+        // tile too, in a colour that reads against the mark's fill.
+        if (!line.isValid()) {
+            return;
+        }
+        QColor outline = line;
+        if (option.state & QStyle::State_Selected) {
+            outline = QColor(Qt::white);
+            outline.setAlpha(220);
+        }
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setBrush(Qt::NoBrush);
+        painter->setPen(QPen(outline, 1.0));
+        painter->drawRoundedRect(QRectF(m_rowRect(index)).adjusted(1.5, 1.5, -1.5, -1.5), 4, 4);
+        painter->restore();
+    }
+
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        Q_UNUSED(index)
+        return QSize(m_edge(), m_edge() + option.fontMetrics.height() * 2 + 8);
+    }
+
+private:
+    std::function<QColor(const QModelIndex &)> m_cursorColor;
+    std::function<QRect(const QModelIndex &)> m_rowRect;
+    std::function<QImage(const QModelIndex &)> m_picture;
+    std::function<int()> m_edge;
+};
+
+// The picture at the cut opacity, the way FileModel draws cut icons.
+QImage dimmedPicture(const QImage &picture)
+{
+    QImage dimmed(picture.size(), QImage::Format_ARGB32_Premultiplied);
+    dimmed.fill(Qt::transparent);
+    QPainter painter(&dimmed);
+    painter.setOpacity(kCutOpacity);
+    painter.drawImage(0, 0, picture);
+    painter.end();
+    return dimmed;
+}
+
 }  // namespace
 
 bool FileView::samePath(const QString &a, const QString &b)
@@ -197,17 +319,30 @@ FileView::FileView(QWidget *parent)
     verticalHeader()->hide();
     horizontalHeader()->setHighlightSections(false);
 
-    setItemDelegate(new FileDelegate(this,
-                                     [this](int row) -> QColor {
-                                         // The cursor is drawn the same whether
-                                         // the list has the keyboard or not: a
-                                         // faint outline reads as no outline.
-                                         return currentIndex().row() == row ? Theme::accent()
-                                                                            : QColor();
-                                     },
-                                     [this](const QModelIndex &index) { return rowRect(index); },
-                                     [this](const QModelIndex &index) { return previewFor(index); },
-                                     [this] { return m_previews && m_look == Look::Details; }));
+    m_detailsDelegate = new FileDelegate(
+            this,
+            [this](int row) -> QColor {
+                // The cursor is drawn the same whether the list has the
+                // keyboard or not: a faint outline reads as no outline.
+                return currentIndex().row() == row ? Theme::accent() : QColor();
+            },
+            [this](const QModelIndex &index) { return rowRect(index); },
+            [this](const QModelIndex &index) { return previewFor(index); },
+            [this] { return m_previews && m_look == Look::Details; });
+    setItemDelegate(m_detailsDelegate);
+    m_tileDelegate = new TileDelegate(this,
+                                      [this](const QModelIndex &index) -> QColor {
+                                          // The tile the cursor stands on, as
+                                          // one cell: the tile row alone would
+                                          // fill its three neighbours too.
+                                          return currentIndex() == index ? Theme::accent()
+                                                                         : QColor();
+                                      },
+                                      [this](const QModelIndex &index) { return rowRect(index); },
+                                      [this](const QModelIndex &index) {
+                                          return tilePictureFor(index);
+                                      },
+                                      [this] { return m_tileEdge; });
     // A scroll brings rows in whose pictures are not asked for yet.
     connect(verticalScrollBar(), &QScrollBar::valueChanged, this,
             [this] { if (m_previews) requestVisibleThumbnails(); });
@@ -251,12 +386,17 @@ void FileView::setLook(Look look)
     m_shiftAnchorFile = -1;
     m_inGridChange = true;
     if (look == Look::Tiles) {
+        // The edge comes back from the settings: a pane enters the tile view
+        // at the edge the last wheel left, clamped 48..256, 128 when nothing
+        // is stored — how a new window starts where the last one was.
+        setTileEdge(Settings::thumbnailEdge());
         // One mark per tile: the row-expansion of the list would mark whole
         // rows of tiles.
         setSelectionBehavior(QAbstractItemView::SelectItems);
         setSortingEnabled(false);
         setModel(m_grid);
         bindSelectionModel();
+        setItemDelegate(m_tileDelegate);
         horizontalHeader()->hide();
         verticalHeader()->setDefaultSectionSize(tileHeight());
         updateGridGeometry();
@@ -264,6 +404,7 @@ void FileView::setLook(Look look)
         setSelectionBehavior(QAbstractItemView::SelectRows);
         setModel(m_model);
         bindSelectionModel();
+        setItemDelegate(m_detailsDelegate);
         horizontalHeader()->show();
         setSortingEnabled(true);
         setupDetailsHeader();
@@ -273,6 +414,10 @@ void FileView::setLook(Look look)
     setMarkedPaths(marks);
     setCurrentPath(cursor);
     scrollToPath(cursor);
+    // A look change brings rows in whose pictures are not asked for yet.
+    if (m_previews) {
+        requestVisibleThumbnails();
+    }
 }
 
 void FileView::setTileEdge(int edge)
@@ -286,6 +431,53 @@ void FileView::setTileEdge(int edge)
         verticalHeader()->setDefaultSectionSize(tileHeight());
         updateGridGeometry();
     }
+}
+
+// @MX:WARN: [AUTO] resizeTiles — the application wheel filter consumes a Ctrl+wheel over tiles, so PaneWidget's own filter never sees it
+// @MX:REASON: MainWindow::eventFilter returns true for the event, which would leave the pane inactive; this function emits activated() itself, which the pane turns into setActive(true)
+void FileView::resizeTiles(int angleDelta)
+{
+    if (m_look != Look::Tiles) {
+        return;
+    }
+    // The angle adds up over the events of a gesture: a wheel notch sends
+    // 120 at once, a trackpad many small deltas. Every full 120 is one step
+    // of 16 pixels; what is left over waits for the next event. A step that
+    // would pass a clamp drops what is left, so that pushing against it
+    // stores none of it.
+    m_wheelAngle += angleDelta;
+    while (qAbs(m_wheelAngle) >= 120) {
+        const int next = m_tileEdge + (m_wheelAngle > 0 ? 16 : -16);
+        m_wheelAngle += m_wheelAngle > 0 ? -120 : 120;
+        if (next < 48 || next > 256) {
+            m_wheelAngle = 0;
+            break;
+        }
+        setTileEdge(next);
+        Settings::setThumbnailEdge(m_tileEdge);
+    }
+    // The wheel over a pane's tiles is work in that pane: it becomes the
+    // active one, as a plain wheel over it does.
+    emit activated();
+}
+
+// The lines a tile's name is painted in: one line when it fits, else a break
+// after what fits, the rest on a second line, elided when that does not fit
+// either.
+QStringList FileView::tileNameLines(const QString &name, const QFontMetrics &metrics, int width)
+{
+    if (width <= 0 || metrics.horizontalAdvance(name) <= width) {
+        return {name};
+    }
+    int cut = name.size();
+    while (cut > 1 && metrics.horizontalAdvance(name.left(cut)) > width) {
+        --cut;
+    }
+    const QString rest = name.mid(cut);
+    if (metrics.horizontalAdvance(rest) > width) {
+        return {name.left(cut), metrics.elidedText(rest, Qt::ElideRight, width)};
+    }
+    return {name.left(cut), rest};
 }
 
 void FileView::setThumbnailProvider(ThumbnailProvider *provider)
@@ -326,9 +518,10 @@ void FileView::setCutPaths(const QStringList &paths)
         return;
     }
     m_cutPaths = paths;
-    // The rows that show a picture now show it dimmed (or the other way
-    // round); a repaint is all that is needed, the model is not touched.
-    if (m_previews && m_look == Look::Details) {
+    // The rows and tiles that show a picture now show it dimmed (or the
+    // other way round); a repaint is all that is needed, the model is not
+    // touched.
+    if (m_previews) {
         viewport()->update();
     }
 }
@@ -352,13 +545,30 @@ QImage FileView::previewFor(const QModelIndex &index) const
         return {};
     }
     if (m_cutPaths.contains(entry->path)) {
-        QImage dimmed(picture.size(), QImage::Format_ARGB32_Premultiplied);
-        dimmed.fill(Qt::transparent);
-        QPainter painter(&dimmed);
-        painter.setOpacity(kCutOpacity);
-        painter.drawImage(0, 0, picture);
-        painter.end();
-        return dimmed;
+        return dimmedPicture(picture);
+    }
+    return picture;
+}
+
+// The picture of a tile of the grid, or a null image when none is shown:
+// previews off, not an image, nothing arrived yet — the type icon stays
+// until the picture is in the store. A cut tile's picture comes back dimmed,
+// the way the model dims its icons.
+QImage FileView::tilePictureFor(const QModelIndex &index) const
+{
+    if (!m_previews || !m_thumbnails) {
+        return {};
+    }
+    const FileEntry *entry = entryOf(index);
+    if (!entry) {
+        return {};
+    }
+    const QImage picture = m_thumbnails->cached(entry->path);
+    if (picture.isNull()) {
+        return {};
+    }
+    if (m_cutPaths.contains(entry->path)) {
+        return dimmedPicture(picture);
     }
     return picture;
 }
@@ -366,23 +576,31 @@ QImage FileView::previewFor(const QModelIndex &index) const
 // @MX:ANCHOR: [AUTO] requestVisibleThumbnails — the one place the pane's pictures are asked for: called when a listing lands, when the previews are switched on, on a scroll and on a resize
 // @MX:REASON: every caller goes through the same guards (previews on, Details, provider there), so a missed ask cannot split across the four entrances
 // The rows that are on the screen now are asked for their pictures; what is
-// in the store's memory already is not asked again (the provider knows).
+// in the store's memory already is not asked again (the provider knows). In
+// the tile view the rows are rows of tiles: the range of files is read off
+// the grid, and the pictures are asked at the tile's edge. In the list they
+// are asked at the 32 px of the previews.
 void FileView::requestVisibleThumbnails()
 {
-    if (!m_previews || m_look != Look::Details || !m_thumbnails || !m_model) {
+    if (!m_previews || !m_thumbnails || !m_model) {
         return;
     }
+    const int cols = columns();
     const int first = rowAt(0);
     if (first < 0) {
         return;
     }
-    int last = rowAt(viewport()->height());
-    if (last < 0) {
-        last = m_model->rowCount() - 1;  // below the last row: that row is on the screen
+    int lastRow = rowAt(viewport()->height());
+    if (lastRow < 0) {
+        // Below the last row: that row is on the screen.
+        lastRow = m_look == Look::Tiles ? (m_model->rowCount() - 1) / cols
+                                        : m_model->rowCount() - 1;
     }
+    const int last = qMin(lastRow * cols + (cols - 1), m_model->rowCount() - 1);
     const qreal ratio = devicePixelRatioF();
-    for (int row = first; row <= last; ++row) {
-        const FileEntry *entry = m_model->entry(m_model->index(row, FileModel::NameColumn));
+    const int edge = m_look == Look::Tiles ? m_tileEdge : kPreviewSize;
+    for (int file = first * cols; file <= last; ++file) {
+        const FileEntry *entry = m_model->entry(m_model->index(file, FileModel::NameColumn));
         if (!entry || entry->isDir || !Thumbnails::isImagePath(entry->path)) {
             continue;
         }
@@ -393,7 +611,7 @@ void FileView::requestVisibleThumbnails()
         request.path = entry->path;
         request.size = entry->size;
         request.modified = entry->modified;
-        request.edge = kPreviewSize;
+        request.edge = edge;
         request.ratio = ratio;
         m_thumbnails->request(request);
     }
@@ -748,9 +966,21 @@ void FileView::resizeEvent(QResizeEvent *event)
         updateGridGeometry();
     } else {
         updateColumns();
-        if (m_previews) {
-            requestVisibleThumbnails();
-        }
+    }
+    // A resize brings rows (or tiles) in whose pictures are not asked for yet.
+    if (m_previews) {
+        requestVisibleThumbnails();
+    }
+}
+
+// A change of the font — the text scale — is the height of the two lines of
+// name: the tiles are laid out again for it, while the picture square stays
+// at the chosen edge (the cell grows, the picture does not).
+void FileView::changeEvent(QEvent *event)
+{
+    QTableView::changeEvent(event);
+    if (m_look == Look::Tiles && event->type() == QEvent::FontChange) {
+        verticalHeader()->setDefaultSectionSize(tileHeight());
     }
 }
 

@@ -310,6 +310,12 @@ void MainWindow::createActions()
     a.thumbnails = make(nullptr, "image", tr("Thumbnails"), {},
                         [pane] { pane()->toggleThumbnails(); });
     a.thumbnails->setCheckable(true);
+    // The tile view: Ctrl+1 swaps the active pane between the detailed list
+    // and the tiles. It is enabled only while the pane's thumbnails switch
+    // is on — while the switch is off, the key does nothing.
+    a.tiles = make(nullptr, "layout-grid", tr("Tiles"), {key("Ctrl+1")},
+                   [pane] { pane()->toggleTiles(); });
+    a.tiles->setCheckable(true);
     a.folderTree = make(nullptr, "folder-tree", tr("Folder tree"), {key("Ctrl+Shift+T")},
                         [pane] { pane()->toggleFolderTree(); });
     a.folderTree->setCheckable(true);
@@ -758,6 +764,10 @@ void MainWindow::refreshActions()
     m_actions.hidden->setChecked(pane->files()->fileModel()->showHidden());
     m_actions.folderSizes->setChecked(pane->showsFolderSizes());
     m_actions.thumbnails->setChecked(pane->showsThumbnails());
+    // Ctrl+1 only while the thumbnails are on: the look swap has nothing to
+    // swap between without the previews.
+    m_actions.tiles->setEnabled(pane->showsThumbnails());
+    m_actions.tiles->setChecked(pane->showsTiles());
     m_actions.folderTree->setChecked(pane->showsFolderTree());
     // An open eye over files that are shown, a closed one over files that are not.
     Icons::setIcon(m_actions.hidden, m_actions.hidden->isChecked() ? "eye" : "eye-off");
@@ -873,7 +883,8 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
     // Some wheel events arrive for receivers that are not widgets at all
     // (macOS reports scroll over the native chrome), and a blind cast of
     // the receiver crashed the app. Command or Control over the window
-    // zooms, as the platform convention goes.
+    // zooms, as the platform convention goes — the tiles of a tile view
+    // first, the text everywhere else.
     if (event->type() == QEvent::Wheel && watched->isWidgetType()) {
         auto *wheel = static_cast<QWheelEvent *>(event);
         QWidget *over = static_cast<QWidget *>(watched);
@@ -881,6 +892,24 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                 wheel->modifiers() & (Qt::ControlModifier | Qt::MetaModifier);
         if (over && over->window() == this && wheel->buttons() == Qt::NoButton
             && zoomKeys && !wheel->angleDelta().isNull()) {
+            // Over the tiles of a pane, the wheel sizes the tiles: the view
+            // is asked directly and the event is consumed here, so the
+            // pane's own filter never sees it — which is why resizeTiles
+            // makes the pane the active one itself. The first FileView up
+            // the chain decides: a detailed list keeps the text zoom.
+            // @MX:WARN: [AUTO] the tile view must be tried before the text zoom in this branch
+            // @MX:REASON: a Ctrl+wheel over the detailed list zooms the text (tests/mainwindow.cpp theTextSizeStepsAndIsRemembered pins it); a branch the other way round would resize tiles there and the text in tiles
+            for (QWidget *under = over; under; under = under->parentWidget()) {
+                auto *view = qobject_cast<FileView *>(under);
+                if (!view) {
+                    continue;
+                }
+                if (view->look() == Look::Tiles) {
+                    view->resizeTiles(wheel->angleDelta().y());
+                    return true;
+                }
+                break;
+            }
             zoomText(wheel->angleDelta().y() > 0 ? 1.1 : 1.0 / 1.1);
             return true;
         }

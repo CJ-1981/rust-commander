@@ -201,6 +201,15 @@ QModelIndex treeRow(QTreeView *tree, const QString &path)
     return (proxy && files) ? proxy->mapFromSource(files->index(path)) : QModelIndex();
 }
 
+// Presses the first key of a portable sequence ("Ctrl+1" and friends), as
+// the platform turned it into. Pressing the raw modifier from QTest can
+// disagree with what the sequence says on macOS.
+void pressSequence(QWidget *window, const char *portable)
+{
+    const QKeySequence seq{QLatin1String(portable)};
+    QTest::keyClick(window, seq[0].key(), seq[0].keyboardModifiers());
+}
+
 // The whole row of a folder lies in what the tree shows.
 bool treeRowIsInView(QTreeView *tree, const QString &path)
 {
@@ -262,6 +271,9 @@ private slots:
 
     // ---- the thumbnails switch (SPEC-THUMB-001, M4) ----
     void everyPaneStartsWithoutThumbnails();
+
+    // ---- the tile view (SPEC-THUMB-001, M5) ----
+    void ctrl1SwapsListAndTilesAndKeepsTheCursor();
 
 private:
     QTemporaryDir m_settings;
@@ -1420,6 +1432,90 @@ void TestPaneWidget::everyPaneStartsWithoutThumbnails()
     QCOMPARE(f.pane.files()->rowHeight(0), height);
     QCOMPARE(redPixels(f.pane), 0);
     QCOMPARE(f.pane.cursorPath(), cursor);
+}
+
+// AC-014, with the tiles half of AC-012 (SPEC-THUMB-001, M5). While the
+// thumbnails switch is on, Ctrl+1 carries the pane between the detailed list
+// and the tile view with the cursor, the marks and the status line carried
+// over; the key does nothing of the sort while the switch is off, and
+// turning the switch off while tiles show brings the list back.
+void TestPaneWidget::ctrl1SwapsListAndTilesAndKeepsTheCursor()
+{
+    ThumbnailStore::setSharedRoot(m_settings.path() + "/cache-root");
+    Fixture f;
+    QVERIFY(f.ready);
+
+    // A folder of twelve files, pictures by name, to walk and mark.
+    makeFolder(f.home + "/twelve");
+    const QStringList pictures = {QStringLiteral("a.png"), QStringLiteral("b.png"),
+                                  QStringLiteral("c.png"), QStringLiteral("d.png"),
+                                  QStringLiteral("e.png"), QStringLiteral("f.png"),
+                                  QStringLiteral("g.png"), QStringLiteral("h.png"),
+                                  QStringLiteral("i.png"), QStringLiteral("j.png"),
+                                  QStringLiteral("k.png"), QStringLiteral("l.png")};
+    for (const QString &name : pictures) {
+        writeFile(f.home + "/twelve/" + name, "picture");
+    }
+    f.pane.navigateTo(f.home + "/twelve");
+    QVERIFY(f.settle());
+    QCOMPARE(f.rows(), 12);
+
+    // Ctrl+1 as the window wires it: one action with the key, telling the
+    // pane to swap the looks.
+    QAction tiles{&f.window};
+    tiles.setShortcut(QKeySequence(QStringLiteral("Ctrl+1")));
+    QObject::connect(&tiles, &QAction::triggered, &f.pane, &PaneWidget::toggleTiles);
+    f.window.addAction(&tiles);
+
+    // The switch on: the pane shows the previews of the detailed list, no
+    // tiles yet.
+    f.pane.setShowsThumbnails(true);
+    QVERIFY(f.pane.showsThumbnails());
+    QVERIFY(!f.pane.showsTiles());
+    QVERIFY(f.pane.files()->look() != Look::Tiles);
+
+    // The cursor on k.png, a.png and c.png marked, in the detailed list.
+    auto *marks = f.pane.files()->selectionModel();
+    const QStringList marked = {f.path("twelve/a.png"), f.path("twelve/c.png")};
+    marks->setCurrentIndex(f.index("k.png"), QItemSelectionModel::NoUpdate);
+    marks->select(f.index("a.png"), QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    marks->select(f.index("c.png"), QItemSelectionModel::Select | QItemSelectionModel::Rows);
+    QCOMPARE(f.pane.files()->currentPath(), f.path("twelve/k.png"));
+    QCOMPARE(f.pane.selectedPaths(), marked);
+    const QString status = f.pane.statusLabel()->text();
+    QVERIFY(!status.isEmpty());
+
+    // Ctrl+1: the tile view, the cursor and the marks carried over by path,
+    // the status line what it read in the list.
+    pressSequence(&f.window, "Ctrl+1");
+    QVERIFY(f.pane.showsTiles());
+    QCOMPARE(f.pane.files()->look(), Look::Tiles);
+    QCOMPARE(f.pane.files()->currentPath(), f.path("twelve/k.png"));
+    QCOMPARE(f.pane.selectedPaths(), marked);
+    QCOMPARE(f.pane.statusLabel()->text(), status);
+
+    // Ctrl+1 again: the detailed list, the same cursor, marks and status.
+    pressSequence(&f.window, "Ctrl+1");
+    QVERIFY(!f.pane.showsTiles());
+    QCOMPARE(f.pane.files()->look(), Look::Details);
+    QCOMPARE(f.pane.files()->currentPath(), f.path("twelve/k.png"));
+    QCOMPARE(f.pane.selectedPaths(), marked);
+    QCOMPARE(f.pane.statusLabel()->text(), status);
+
+    // A pure switch of the look stores nothing: the tile edge is written by
+    // the wheel, never by Ctrl+1.
+    QVERIFY(!Settings::values().contains(QStringLiteral("files/thumbnailEdge")));
+
+    // Tiles once more, and then the switch off: the pane returns to the
+    // detailed list and keeps the cursor and the marks.
+    pressSequence(&f.window, "Ctrl+1");
+    QVERIFY(f.pane.showsTiles());
+    f.pane.setShowsThumbnails(false);
+    QVERIFY(!f.pane.showsThumbnails());
+    QVERIFY(!f.pane.showsTiles());
+    QCOMPARE(f.pane.files()->look(), Look::Details);
+    QCOMPARE(f.pane.files()->currentPath(), f.path("twelve/k.png"));
+    QCOMPARE(f.pane.selectedPaths(), marked);
 }
 
 QTEST_MAIN(TestPaneWidget)

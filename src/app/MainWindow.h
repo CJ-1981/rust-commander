@@ -49,6 +49,7 @@ public:
         QAction *hidden = nullptr;
         QAction *folderSizes = nullptr;
         QAction *thumbnails = nullptr;
+        QAction *tiles = nullptr;  // Ctrl+1: list <-> tiles in the active pane
         QAction *folderTree = nullptr;
 
         QAction *newTab = nullptr;

@@ -61,6 +61,9 @@ public:
     FileView *files() const { return m_view; }
     QLineEdit *filterField() const { return m_filter; }
     QLabel *statusLabel() const { return m_status; }
+    // The maker of this pane's thumbnails. The `--tiles` render waits on it
+    // before it grabs the window.
+    ThumbnailProvider *thumbnailsProvider() const { return m_thumbnailsProvider; }
 
     // What tells whether this pane has something for a button to do.
     using Ready = bool (PaneWidget::*)() const;
@@ -101,9 +104,15 @@ public:
     // Sets, remembers (Settings) and starts the computing of folder sizes.
     void setShowsFolderSizes(bool show);
     // Switches the mini previews of the detailed list on and off; off, the
-    // pane is exactly as it was before them.
+    // pane is exactly as it was before them — the tile view included, which
+    // comes back to the detailed list when the switch goes off.
     void setShowsThumbnails(bool show);
     void toggleThumbnails();
+    // The tile view of the pane, which Ctrl+1 swaps in while the thumbnails
+    // switch is on. Per session, like the previews; nothing of it is stored.
+    bool showsTiles() const { return m_tiles; }
+    void setShowsTiles(bool show);
+    void toggleTiles();
     // Marks the pane as the one the shortcuts act on.
     void setActive(bool active);
     // Moves the keyboard focus to the file table.
@@ -258,6 +267,7 @@ private:
     bool m_active = false;
     bool m_folderSizes = false;
     bool m_thumbnails = false;
+    bool m_tiles = false;  // the pane shows the tile view
     // One maker of thumbnails per pane, on the store every pane of the
     // process shares. It asks for nothing until the previews are on.
     ThumbnailProvider *m_thumbnailsProvider = nullptr;

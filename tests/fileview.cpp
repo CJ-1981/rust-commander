@@ -11,9 +11,12 @@
 #include <QSignalSpy>
 #include <QTest>
 #include <QUrl>
+#include <QWheelEvent>
 
 #include <memory>
 
+#include "app/Settings.h"
+#include "app/Theme.h"
 #include "helpers.h"
 #include "ops/Thumbnails.h"
 #include "panels/FileProxyModel.h"
@@ -93,9 +96,12 @@ struct Fixture {
     }
     // Switches the fixture to Tiles and checks the column count the edge gives,
     // so that a geometry drift fails loudly instead of shifting every point.
+    // Entering Tiles reads the edge back from Settings (the remembered tile
+    // edge), so it is pinned here as well.
     void setTiles(int edge, int expectedColumns)
     {
         view.setTileEdge(edge);
+        Settings::setThumbnailEdge(edge);
         view.setLook(Look::Tiles);
         listed = listed && columnsCount() == expectedColumns;
     }
@@ -256,17 +262,22 @@ int countPixels(const QImage &image, const QColor &colour, int tolerance = 30)
 }
 
 // The picture the store is warmed with for `path`, under the request the
-// view makes at 32 logical pixels.
-void warmStore(ThumbnailStore &store, const QString &path, const QColor &colour, qreal ratio)
+// view makes: 32 logical pixels in the list, the tile's edge in the grid.
+// `pictureHeight` is the height of the stored picture, a real thumbnail
+// keeping its aspect inside the square canvas; a negative value means a
+// square one.
+void warmStore(ThumbnailStore &store, const QString &path, const QColor &colour, qreal ratio,
+               int edge = 32, int pictureHeight = -1)
 {
     const QFileInfo info(path);
     Thumbnails::Request request;
     request.path = path;
     request.size = info.size();
     request.modified = info.lastModified();
-    request.edge = 32;
+    request.edge = edge;
     request.ratio = ratio;
-    QImage picture(32, 32, QImage::Format_ARGB32_Premultiplied);
+    QImage picture(edge, pictureHeight < 0 ? edge : pictureHeight,
+                   QImage::Format_ARGB32_Premultiplied);
     picture.fill(colour);
     store.insert(Thumbnails::keyFor(request), picture);
 }
@@ -277,6 +288,7 @@ class TestFileView : public QObject {
     Q_OBJECT
 
 private slots:
+    void initTestCase();
     void clickSelectsShiftExtendsCtrlToggles();
     void pressAndDragSweepsARange();
     void dragStartsOnlyFromSelectedRows();
@@ -302,6 +314,10 @@ private slots:
     void theListShowsThumbnailsInPlaceOfTypeIcons();
     void aLateThumbnailLeavesCursorAndMarksAlone();
 
+    // ---- the tile view (SPEC-THUMB-001, M5) ----
+    void tilesAreAGridOfPicturesWithNames();
+    void ctrlWheelSizesTheTiles();
+
 private:
     // The bodies of the sixteen behaviours, against either look of the view:
     // every slot above calls its check with Details, and
@@ -326,7 +342,17 @@ private:
     // synchronous repaint; the number goes to the output, the bound lives in
     // plan.md §D (16 ms) and is recorded in the SPEC's progress, not asserted.
     void measureCursorMoveAt256PxTiles();
+
+private:
+    QTemporaryDir m_settings;
 };
+
+void TestFileView::initTestCase()
+{
+    // Nothing here may touch the real settings: the tile view reads the
+    // remembered tile edge when it is entered.
+    Settings::storeIn(m_settings.path());
+}
 
 void TestFileView::clickSelectsShiftExtendsCtrlToggles()
 {
@@ -1219,6 +1245,7 @@ void TestFileView::measureCursorMoveAt256PxTiles()
     Fixture m;
     m.view.resize(1180, 660);
     m.view.setTileEdge(256);
+    Settings::setThumbnailEdge(256);
     m.view.setLook(Look::Tiles);
     QVERIFY(QTest::qWaitForWindowExposed(&m.view));
     QCOMPARE(m.columnsCount(), 4);
@@ -1508,6 +1535,365 @@ void TestFileView::aLateThumbnailLeavesCursorAndMarksAlone()
     QVERIFY(countPixels(paintNameCell(view, 2), red) > 100);
     QVERIFY(countPixels(paintNameCell(view, 8), red) > 100);
     QVERIFY(countPixels(paintNameCell(view, 15), red) > 100);
+}
+
+// A picture's pixels within `tolerance` per channel, counted over the whole
+// image.
+int countColour(const QImage &image, const QColor &colour, int tolerance = 30)
+{
+    int count = 0;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            const QColor pixel = image.pixelColor(x, y);
+            if (qAbs(pixel.red() - colour.red()) <= tolerance
+                && qAbs(pixel.green() - colour.green()) <= tolerance
+                && qAbs(pixel.blue() - colour.blue()) <= tolerance) {
+                ++count;
+            }
+        }
+    }
+    return count;
+}
+
+// The bounding rect of the pixels of `colour`, or a null rect when there is
+// none.
+QRect boundsOfColour(const QImage &image, const QColor &colour, int tolerance = 30)
+{
+    QRect bounds;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            const QColor pixel = image.pixelColor(x, y);
+            if (qAbs(pixel.red() - colour.red()) <= tolerance
+                && qAbs(pixel.green() - colour.green()) <= tolerance
+                && qAbs(pixel.blue() - colour.blue()) <= tolerance) {
+                bounds = bounds.isNull() ? QRect(x, y, 1, 1) : bounds.united(QRect(x, y, 1, 1));
+            }
+        }
+    }
+    return bounds;
+}
+
+// How many pixels carry ink at all (something is drawn there).
+int countInk(const QImage &image)
+{
+    int count = 0;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            const QColor pixel = image.pixelColor(x, y);
+            if (pixel.red() < 240 || pixel.green() < 240 || pixel.blue() < 240) {
+                ++count;
+            }
+        }
+    }
+    return count;
+}
+
+// Renders the tile of `index` into an image, as the view paints it.
+QImage paintTile(FileView &view, const QModelIndex &index)
+{
+    const QRect rect = view.visualRect(index);
+    QImage image(rect.size(), QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::white);
+    view.viewport()->render(&image, QPoint(), QRegion(rect));
+    return image;
+}
+
+// The grid row of `file`'s tile.
+int cellRowOf(FileView &view, int file)
+{
+    return static_cast<const GridProxyModel *>(view.model())->fileIndex(file).row();
+}
+
+// AC-013, with its edges AC-013a and AC-013b. The tile view at a known
+// geometry: the columns follow the pane's width, the cell is the edge plus
+// two lines of name plus 8, the picture is square-fitted into the top
+// edge x edge of its cell, what has no picture shows the model's icon at
+// the tile's size, a long name breaks onto two lines with the second
+// elided; the cell grows with the text, the square does not; a change of
+// scheme repaints the cursor colours and leaves the pictures alone.
+void TestFileView::tilesAreAGridOfPicturesWithNames()
+{
+    QTemporaryDir root;
+    const QString dir = root.path();
+    const QList<QColor> colours = {QColor(200, 0, 0), QColor(0, 150, 0), QColor(0, 0, 200),
+                                   QColor(220, 200, 0), QColor(0, 170, 170)};
+    makeFolder(dir + "/dir");
+    for (int i = 0; i < colours.size(); ++i) {
+        QVERIFY(writePng(dir + QString("/p%1.png").arg(i), solidPicture(48, 32, colours.at(i))));
+    }
+    writeFile(dir + "/notes.txt", "text");
+
+    ThumbnailStore::setSharedRoot(dir + "/cache");
+    ThumbnailStore store(dir + "/cache");
+    ThumbnailProvider provider(store);
+
+    FileModel model;
+    FileProxyModel proxy;
+    FileView view;
+    proxy.setSourceModel(&model);
+    view.setFileModel(&proxy);
+    view.setThumbnailProvider(&provider);
+    model.setPath(dir);
+    QVERIFY(waitListed(model));
+    view.resize(400, 600);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    QTest::qWait(20);
+
+    // The store is warm at the tile edge, so the tiles paint at once. Each
+    // stored picture keeps the aspect of its 48 x 32 source inside the
+    // square canvas, as a real thumbnail does.
+    const qreal ratio = view.devicePixelRatioF();
+    for (int i = 0; i < colours.size(); ++i) {
+        warmStore(store, dir + QString("/p%1.png").arg(i), colours.at(i), ratio, 100, 67);
+    }
+
+    const QStringList order = names(proxy);
+    QCOMPARE(order.size(), 7);
+    view.setShowsPreviews(true);
+    view.setTileEdge(100);
+    Settings::setThumbnailEdge(100);  // entering Tiles reads the edge back
+    view.setLook(Look::Tiles);
+    QTest::qWait(20);
+
+    const int edge = 100;
+    const int columns = 3;  // the viewport is 388 at a view 400 wide; 388 / 100 = 3
+    QCOMPARE(view.model()->columnCount(), columns);
+    const int width = view.viewport()->width();
+    QVERIFY(width < 400 && width >= 388);
+    const int cell = width / columns;
+    QCOMPARE(view.columnWidth(0), cell);
+    QCOMPARE(view.columnWidth(1), cell);
+    QCOMPARE(view.columnWidth(2), width - 2 * cell);  // the last column takes the remainder
+    QCOMPARE(view.rowHeight(0), edge + view.fontMetrics().height() * 2 + 8);
+
+    // file 0 at cell (0,0), file 3 at (1,0), file 6 at (2,0); indexAt on the
+    // cell's centre names the file again.
+    auto *grid = static_cast<GridProxyModel *>(view.model());
+    const auto cellOf = [grid](int fileRow) { return grid->fileIndex(fileRow); };
+    QCOMPARE(cellOf(0).row(), 0);
+    QCOMPARE(cellOf(0).column(), 0);
+    QCOMPARE(cellOf(3).row(), 1);
+    QCOMPARE(cellOf(3).column(), 0);
+    QCOMPARE(cellOf(6).row(), 2);
+    QCOMPARE(cellOf(6).column(), 0);
+    for (int file = 0; file < order.size(); ++file) {
+        const QModelIndex at = view.indexAt(view.visualRect(cellOf(file)).center());
+        QVERIFY(at.isValid());
+        QCOMPARE(at.data().toString().normalized(QString::NormalizationForm_C), order.at(file));
+    }
+
+    // Every picture sits inside the top edge x edge of its tile,
+    // square-fitted (a 48 x 32 source does not fill the square's height).
+    QImage shot(view.viewport()->size(), QImage::Format_ARGB32_Premultiplied);
+    const auto grab = [&shot, &view] {
+        shot.fill(Qt::white);
+        view.viewport()->render(&shot);
+    };
+    grab();
+    for (int i = 0; i < colours.size(); ++i) {
+        const int file = order.indexOf(QString("p%1.png").arg(i));
+        QVERIFY(file >= 0);
+        const QRect tile = view.visualRect(cellOf(file));
+        const QRect top(tile.left(), tile.top(), tile.width(), edge);
+        const QRect bounds = boundsOfColour(shot, colours.at(i));
+        QVERIFY2(!bounds.isNull(), qPrintable(QStringLiteral("no picture of p%1.png").arg(i)));
+        QVERIFY2(top.contains(bounds),
+                 qPrintable(QStringLiteral("p%1.png outside the top square: (%2, %3, %4 x %5) in (%6, %7, %8 x %9)")
+                                    .arg(QString::number(i), QString::number(bounds.left()),
+                                         QString::number(bounds.top()), QString::number(bounds.width()),
+                                         QString::number(bounds.height()), QString::number(top.left()),
+                                         QString::number(top.top()), QString::number(top.width()),
+                                         QString::number(top.height()))));
+        QVERIFY2(bounds.height() < edge,  // the aspect is kept
+                 qPrintable(QStringLiteral("p%1.png fills the square: (%2, %3, %4 x %5), square %6")
+                                    .arg(QString::number(i), QString::number(bounds.left()),
+                                         QString::number(bounds.top()), QString::number(bounds.width()),
+                                         QString::number(bounds.height()), QString::number(edge))));
+    }
+    // notes.txt and dir/ show the model's icon at the tile's size, and no
+    // picture at all.
+    for (const QString &plain : {QStringLiteral("notes.txt"), QStringLiteral("dir")}) {
+        const int file = order.indexOf(plain);
+        QVERIFY(file >= 0);
+        const QImage tile = paintTile(view, cellOf(file));
+        for (const QColor &colour : colours) {
+            QCOMPARE(countColour(tile, colour), 0);
+        }
+        const QRect top(0, 0, tile.width(), edge);
+        QVERIFY2(countInk(tile.copy(top)) > 150,
+                 qPrintable(QStringLiteral("no icon in the top square of %1").arg(plain)));
+    }
+
+    // A name that cannot fit on one line breaks onto two; one that cannot
+    // fit on two either ends in the ellipsis character on the second.
+    const QFontMetrics metrics = view.fontMetrics();
+    const int textWidth = view.columnWidth(0) - 8;
+    QString longName = QStringLiteral("brilliant-sunset-over-the-harbour-with-sails-and-gulls-");
+    longName += QStringLiteral("photographed-at-dusk-in-june-final.png");
+    QVERIFY(longName.size() >= 80);
+    const QStringList lines = FileView::tileNameLines(longName, metrics, textWidth);
+    QCOMPARE(lines.size(), 2);
+    QVERIFY(lines.at(0).size() < longName.size());
+    QCOMPARE(lines.at(1).right(1), QString(QChar(0x2026)));
+    QCOMPARE(FileView::tileNameLines(QStringLiteral("p0.png"), metrics, textWidth).size(), 1);
+
+    // At text scale 2.0 the cells are higher by the two taller lines of
+    // name; the picture square stays 100 px.
+    const int heightBefore = view.rowHeight(0);
+    Theme::applyTextScale(2.0);
+    QTest::qWait(50);
+    QCOMPARE(view.rowHeight(0), edge + view.fontMetrics().height() * 2 + 8);
+    QVERIFY(view.rowHeight(0) > heightBefore);
+    grab();
+    const QRect tile = view.visualRect(cellOf(order.indexOf(QStringLiteral("p0.png"))));
+    const QRect bounds = boundsOfColour(shot, colours.at(0));
+    QVERIFY(!bounds.isNull());
+    QVERIFY(QRect(tile.left(), tile.top(), tile.width(), edge).contains(bounds));
+    Theme::applyTextScale(1.0);
+    QTest::qWait(50);
+    QCOMPARE(view.rowHeight(0), heightBefore);
+
+    // AC-013b: a change of the scheme repaints the cursor colours and
+    // leaves the pictures alone.
+    view.setCurrentPath(dir + "/p0.png");
+    QTest::qWait(20);
+    const QColor accentBefore = Theme::accent();
+    grab();
+    const QModelIndex pictureCell = cellOf(order.indexOf(QStringLiteral("p0.png")));
+    const QImage cursorTileBefore = paintTile(view, pictureCell);
+    Theme::apply(Theme::Mode::Dark, QStringLiteral("dracula"));
+    QTest::qWait(50);
+    QVERIFY(Theme::accent() != accentBefore);
+    grab();
+    const QImage cursorTileAfter = paintTile(view, pictureCell);
+    QVERIFY2(cursorTileBefore != cursorTileAfter, "the tile did not repaint in the new scheme");
+    // The picture itself is unchanged: its inside pixels are the same,
+    // whatever the scheme did around them and wherever the square now sits
+    // in its tile (the scheme's stylesheet takes the view's frame away, and
+    // the grid lays itself out again to the width that is left; the cursor
+    // outline then crosses the picture's edge, so the inside is compared).
+    const QRect insideBefore = boundsOfColour(cursorTileBefore, colours.at(0)).adjusted(4, 4, -4, -4);
+    const QRect insideAfter = boundsOfColour(cursorTileAfter, colours.at(0)).adjusted(4, 4, -4, -4);
+    QVERIFY(!insideAfter.isNull());
+    QCOMPARE(cursorTileAfter.copy(insideAfter), cursorTileBefore.copy(insideBefore));
+    Theme::apply(Theme::Mode::Light, QStringLiteral("default"));
+    QTest::qWait(50);
+
+    // AC-013a: a pane too narrow for one tile at the edge lays one column
+    // out, in the order of the list; a name that cannot fit is elided on
+    // its second line.
+    makeFolder(dir + "/narrow");
+    writeFile(dir + "/narrow/사진-1.png", "picture");
+    writeFile(dir + "/narrow/صورة ٢.png", "picture");
+    writeFile(dir + "/narrow/" + QString(200, QLatin1Char('b')) + ".png", "picture");
+    FileModel narrowModel;
+    FileProxyModel narrowProxy;
+    FileView narrowView;
+    narrowProxy.setSourceModel(&narrowModel);
+    narrowView.setFileModel(&narrowProxy);
+    narrowModel.setPath(dir + "/narrow");
+    QVERIFY(waitListed(narrowModel));
+    narrowView.resize(160, 400);
+    narrowView.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&narrowView));
+    QTest::qWait(20);
+    narrowView.setTileEdge(128);
+    Settings::setThumbnailEdge(128);
+    narrowView.setLook(Look::Tiles);
+    QTest::qWait(20);
+    QCOMPARE(narrowView.model()->columnCount(), 1);
+    const QStringList narrowOrder = names(narrowProxy);
+    QCOMPARE(narrowOrder.size(), 3);
+    for (int file = 0; file < narrowOrder.size(); ++file) {
+        QCOMPARE(cellRowOf(narrowView, file), file);  // one column: the list's order, top down
+        const QStringList laid = FileView::tileNameLines(
+                narrowOrder.at(file), narrowView.fontMetrics(),
+                narrowView.columnWidth(0) - 8);
+        QVERIFY2(laid.size() <= 2, "a name of the narrow pane is on more than two lines");
+    }
+    // The name of two hundred b's cannot fit on one line: it is elided on
+    // its second line. (The two Unicode names fit a 160 px pane and stand
+    // on one line each.)
+    const QStringList laid =
+            FileView::tileNameLines(QString(200, QLatin1Char('b')) + ".png",
+                                    narrowView.fontMetrics(), narrowView.columnWidth(0) - 8);
+    QCOMPARE(laid.size(), 2);
+    QCOMPARE(laid.at(1).right(1), QString(QChar(0x2026)));
+}
+
+// AC-016, the arithmetic and the remembered edge. The window's wheel filter
+// calls this very resizeTiles with the angle; the filter side itself, and
+// the pane the wheel activates, are theTileEdgeIsRemembered's.
+void TestFileView::ctrlWheelSizesTheTiles()
+{
+    QTemporaryDir settingsDir;
+    Settings::storeIn(settingsDir.path());
+    Settings::values().clear();
+
+    Fixture f;
+    QVERIFY(f.listed);
+    QCOMPARE(Settings::thumbnailEdge(), 128);  // nothing stored yet
+    f.setTiles(128, 5);
+
+    // A Ctrl+wheel of 120 is one step of 16 px; the angle accumulates over
+    // the events, and the edge is clamped 48..256.
+    f.view.resizeTiles(120);
+    QCOMPARE(f.view.tileEdge(), 144);
+    f.view.resizeTiles(120);
+    QCOMPARE(f.view.tileEdge(), 160);
+    f.view.resizeTiles(120);
+    QCOMPARE(f.view.tileEdge(), 176);
+    for (int i = 0; i < 10; ++i) {
+        f.view.resizeTiles(-120);
+    }
+    QCOMPARE(f.view.tileEdge(), 48);  // down to 48, and not below
+    for (int i = 0; i < 13; ++i) {
+        f.view.resizeTiles(120);
+    }
+    QCOMPARE(f.view.tileEdge(), 256);  // 48 + 13 x 16 lands exactly on the clamp
+    f.view.resizeTiles(120);
+    QCOMPARE(f.view.tileEdge(), 256);  // the fourteenth leaves it there
+
+    // A trackpad's small deltas add up: four 30s are one step of 16.
+    f.view.resizeTiles(-120);
+    f.view.resizeTiles(-120);  // 224, two steps down
+    f.view.resizeTiles(30);
+    QCOMPARE(f.view.tileEdge(), 224);
+    f.view.resizeTiles(30);
+    QCOMPARE(f.view.tileEdge(), 224);
+    f.view.resizeTiles(30);
+    QCOMPARE(f.view.tileEdge(), 224);
+    f.view.resizeTiles(30);
+    QCOMPARE(f.view.tileEdge(), 240);  // 120 accumulated: one step
+
+    // Every step is remembered.
+    QCOMPARE(Settings::thumbnailEdge(), 240);
+
+    // A stored key out of range is clamped where it is read.
+    Settings::setThumbnailEdge(9999);
+    QCOMPARE(Settings::thumbnailEdge(), 256);
+    Settings::setThumbnailEdge(8);
+    QCOMPARE(Settings::thumbnailEdge(), 48);
+
+    // In the detailed list the wheel is the text's: an event delivered here
+    // moves no edge and stores nothing. (The application filter that turns a
+    // Ctrl+wheel over tiles into resizeTiles belongs to the main window; the
+    // filter side is theTileEdgeIsRemembered's.)
+    f.view.setLook(Look::Details);
+    const int edge = f.view.tileEdge();
+    QWheelEvent wheel(QPointF(40, 40), QPointF(40, 40), QPoint(), QPoint(0, 120),
+                      Qt::NoButton, Qt::ControlModifier, Qt::ScrollUpdate, false);
+    QVERIFY(QApplication::sendEvent(f.view.viewport(), &wheel));
+    QCOMPARE(f.view.tileEdge(), edge);
+    QCOMPARE(Settings::thumbnailEdge(), 48);
+
+    // The wheel over a tile view is how its pane becomes the active one:
+    // resizeTiles says so itself, the filter having consumed the event.
+    f.view.setLook(Look::Tiles);
+    QSignalSpy activated(&f.view, &FileView::activated);
+    f.view.resizeTiles(120);
+    QVERIFY(activated.count() >= 1);
 }
 
 QTEST_MAIN(TestFileView)

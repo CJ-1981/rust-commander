@@ -58,6 +58,16 @@ void Settings::setTextScale(double scale)
     values().setValue("appearance/textScale", scale);
 }
 
+int Settings::thumbnailEdge()
+{
+    return qBound(48, values().value("files/thumbnailEdge", 128).toInt(), 256);
+}
+
+void Settings::setThumbnailEdge(int edge)
+{
+    values().setValue("files/thumbnailEdge", edge);
+}
+
 bool Settings::folderTree()
 {
     return values().value("files/folderTree", false).toBool();

@@ -853,6 +853,238 @@ and again after a re-configure):
   (plan §B); it was deliberately not added to the View menu, which the
   plan does not assign for it.
 
+### M5 — Tile view (REQ-012..015; AC-013, AC-014, AC-016) — DONE
+
+Solo, serial; on top of M4 (`ec9455a`, whose uncommitted `tests/fileview.cpp`
+draft this milestone finished and corrected). Committed on
+`WT-thumb-images` together with the milestone's code, in one commit.
+
+**The resumed draft.** The stopped pass had left, uncommitted and never
+compiled, 350 added lines of `tests/fileview.cpp`: the two M5 slots'
+bodies (`tilesAreAGridOfPicturesWithNames`,
+`ctrlWheelSizesTheTiles`), the `warmStore` edge parameter, and helpers
+(`countColour`, `boundsOfColour`, `countInk`, `paintTile`). It referenced
+a `cellRowOf` helper it never wrote, asserted `QRect::toString()` (which
+does not exist), compared tile-local bounds across a relayout, and —
+the one real bug — warmed the tile pictures as solid squares, which
+defeats its own aspect assertion (a square source fills the square).
+What was kept: the slot structure, the geometry assertions (they match
+AC-013), the wheel arithmetic (it matches AC-016 exactly). What was
+finished or corrected: `cellRowOf` written; the `toString` message
+reformatted; the tile fixtures warmed with a **100 x 67** picture (the
+square canvas a real 48 x 32 thumbnail gets); `Settings::setThumbnailEdge`
+pins beside every `setTileEdge` that precedes a look switch (entering
+Tiles reads the edge back, see below); the theme-step comparison moved
+from tile-local positions (which the scheme's stylesheet relayout moves)
+to the picture's inside pixels; the tail of `ctrlWheelSizesTheTiles`
+reordered (the last `resizeTiles` writes the edge, so the
+Details-wheel check had to run before the activated check). The
+`everythingWorksInTheTileView` measurement method pins its 256 px edge
+the same way. `tests/fileview.cpp` grew `initTestCase` +
+`Settings::storeIn(m_settings.path())` (the redirected-settings pattern
+of `test_mainwindow`/`test_panewidget`) — with the look switch reading
+the remembered edge, nothing may touch the real user settings.
+
+**Built.**
+
+- `TileDelegate` (in `FileView.cpp`'s anonymous namespace, beside
+  `FileDelegate`; one delegate per look, both built in the view's
+  constructor, swapped by `setLook`): the picture square-fitted into the
+  top edge x edge of the cell (centred where the cell is wider), the
+  name below on the lines of `tileNameLines` in the model's
+  `ForegroundRole` colour (a marked tile in the highlight colour), a tile
+  without a picture painting the model's `DecorationRole` icon — the
+  dimmed one where the item is cut — at the tile's size, and the cursor
+  soft fill and outline of the list over the tile's own rect (the fill
+  keyed by the index, not the row: a tile row's other columns must not
+  fill). Found by the new test and fixed: `QPainter::drawImage(QRect,
+  QImage)` **scales** the image to the rect — the delegate draws the
+  fitted image at the square's top-left.
+- `FileView::tileNameLines(name, metrics, width)` (static): one line
+  when it fits, else the break after what fits, the rest on a second
+  line, `ElideRight` when that does not fit either.
+- `FileView::resizeTiles(angleDelta)` (`@MX:WARN` per plan §L): the angle
+  accumulates, every full 120 is a step of 16 px, a step past the 48..256
+  clamp drops the rest, every step writes
+  `Settings::setThumbnailEdge`; emits `activated()` so the pane becomes
+  the active one (the application wheel filter consumes the event, the
+  pane's own filter never sees it).
+- `FileView::changeEvent`: a font change (the text scale) re-lays the
+  tile heights out — the cell grows by the two lines of name, the picture
+  square stays at the edge (R-11).
+- `requestVisibleThumbnails` now works in **both** looks: the file range
+  read off the grid in Tiles (`rowAt(0)` .. `rowAt(height)`, a row of
+  tiles at a time), the pictures asked at the tile's edge; the list keeps
+  the 32 px. Entrances per plan §E: listing, scroll, resize, look change.
+- `setCutPaths` repaints in both looks; `tilePictureFor` gives the
+  delegate the store's picture of a tile, dimmed when cut (the shared
+  `dimmedPicture` helper beside `previewFor`).
+- `FileView::setLook(Tiles)` reads `Settings::thumbnailEdge()` (clamped
+  48..256, default 128) — how a new window's pane starts where the last
+  wheel left.
+- `PaneWidget`: `showsTiles`/`setShowsTiles`/`toggleTiles` (per session,
+  beside the previews); `setShowsThumbnails(false)` calls
+  `setShowsTiles(false)` first — the M4 deferral paid off: the pane
+  returns to the detailed list with the cursor and the marks, the
+  previews go off afterwards. `thumbnailsProvider()` accessor for the
+  render wait.
+- `MainWindow`: `a.tiles` ("layout-grid" icon, `Ctrl+1`,
+  `pane()->toggleTiles()`), enabled only while the active pane's
+  thumbnails switch is on (`refreshActions`), checked from
+  `showsTiles()` — `Ctrl+1` inert while the switch is off. The wheel
+  branch of `eventFilter` asks the widget under the pointer for a
+  `FileView` ancestor first (`@MX:WARN`): Tiles -> `resizeTiles` and the
+  event consumed; a detailed list keeps the text zoom exactly as
+  `theTextSizeStepsAndIsRemembered` pins it.
+- `Settings::thumbnailEdge()` / `setThumbnailEdge(int)` — key
+  `files/thumbnailEdge`, clamped on read, default 128.
+- `ThumbnailProvider::idle()` and `PaneWidget::thumbnailsProvider()` —
+  the `--tiles` render waits until no ask is in flight (5 s at most).
+- `src/main.cpp`: the `--tiles` flag — both panes get the switch and the
+  tiles, the wait, then the grab; the store is redirected under the
+  render's temp folder (a look render must not write the user's cache).
+- `resources/icons/layout-grid.svg` (Lucide, the same header as
+  `image.svg`, under the existing `LICENSE.lucide`) and its
+  `resources/resources.qrc` entry; `cmake` re-run (the qrc is read at
+  configure time).
+- Tests: `test_fileview` two slots (finished as described),
+  `test_panewidget` one slot (`ctrl1SwapsListAndTilesAndKeepsTheCursor`:
+  twelve files, cursor `k.png`, `a.png`+`c.png` marked, the status line
+  read in Details and again in Tiles and back, the switch off from tiles
+  returning the list with cursor and marks, and no
+  `files/thumbnailEdge` key from a pure switch), `test_mainwindow` one
+  slot (`theTileEdgeIsRemembered`: the action's gate, the wheel
+  arithmetic through the real filter, the details wheel zooming the text
+  and moving no edge, a second window at the remembered edge, the clamp
+  round-trips, the inactive pane made active by the wheel over its
+  tiles).
+
+**RED evidence** (captured before any implementation existed; the
+verbatim output at `/tmp/moai-thumb-run/m5-red.txt`, `ninja` exit 1,
+42 errors): `tests/fileview.cpp:1844:12: error: no member named
+'resizeTiles' in '(anonymous namespace)::RecordingView'` (and at `:1830`
+.. `:1841`), `:1799:44` and `:1808:23: error: no member named
+'tileNameLines' in 'FileView'`, `Settings::setThumbnailEdge` /
+`thumbnailEdge` (`:104`, `:1248`, `:1655`, `:1791`, `:1825`),
+`tests/panewidget.cpp:1467:73: error: no member named 'toggleTiles' in
+'PaneWidget'` and `showsTiles` (`:1474` .. `:1515`),
+`tests/mainwindow.cpp:1397` / `:1404` / `:1497:34: error: no member
+named 'tiles' in 'MainWindow::Actions'`, `showsTiles` / `setShowsTiles`
+(`:1408`, `:1434`, `:1449` ...), `Settings::thumbnailEdge` /
+`setThumbnailEdge` (`:1392` ... `:1471`).
+
+**Test totals.** `test_fileview` 23 -> **25** passed (23 test slots — the
+plan §J's 16 + 3 M0 + 2 M4 + 2 M5 — plus the two fixture slots).
+`test_panewidget` 42 -> **43** passed (41 slots + the two fixture
+slots). `test_mainwindow` 41 -> **42** passed (40 slots — the plan §J's
+36 + 2 M3 + 1 M4 + 1 M5 — plus the two fixture slots). The plan §I's M5
+figures ("23 / 42 / 40") count test slots; the `Totals:` lines show them
+with the fixtures on top, as every earlier milestone recorded.
+`test_thumbnails` unchanged (11 passed, 1 skipped — the AC-009b skip of
+this machine). Full suite:
+`RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120`
+-> `100% tests passed, 0 tests failed out of 19` (exit 0), run again
+after the last `main.cpp` change.
+
+**Per-AC** (observed lines from the offscreen runs):
+
+- AC-013 PASS — `PASS : TestFileView::tilesAreAGridOfPicturesWithNames()`
+  (3 columns at the view's 388-px viewport and edge 100; the cells
+  `edge + fontMetrics().height() * 2 + 8` exactly, the last column
+  taking the remainder; file 0 at (0,0), 3 at (1,0), 6 at (2,0),
+  `indexAt(cell centre)` naming each file back; every picture inside the
+  top 100 x 100 of its tile at **67 px high** — the aspect kept; notes.txt
+  and dir/ at the tile's size with no picture pixels; an 80-character
+  name on two lines, the second ending in the ellipsis; at text scale
+  2.0 the cells higher by the two lines, the square still 100)
+  - AC-013a PASS (inside the slot) — the 160-px pane: one column, the
+    files top down in the list's order, the Unicode names and the
+    200-character name laid in at most two lines, the long one ending in
+    the ellipsis
+  - AC-013b PASS (inside the slot) — `Theme::apply(Dark, "dracula")`
+    repaints the cursor tile (accent changed, tile differs) while the
+    picture's inside pixels stay identical
+- AC-014 PASS — `PASS :
+  TestPaneWidget::ctrl1SwapsListAndTilesAndKeepsTheCursor()` (the key
+  wired as the window wires it: tiles with cursor `k.png`, marks
+  `a.png`, `c.png` in that order, the status line what it read in
+  Details; back to Details with all three the same; nothing stored; off
+  from tiles returns the list with the cursor and the marks)
+- AC-016 PASS — `PASS : TestFileView::ctrlWheelSizesTheTiles()`
+  (120 -> one step of 16; 144, 160, 176; ten down land on 48 and not
+  below; thirteen up from 48 land **exactly** on 256 and the fourteenth
+  stays; four 30-deltas are one step; every step remembered —
+  `Settings::thumbnailEdge() == 240` at that point; a stored 9999 reads
+  256 and a stored 8 reads 48; in Details a delivered Ctrl+wheel moves
+  no edge and stores nothing; `activated` emitted for the pane) and
+  `PASS : TestMainWindow::theTileEdgeIsRemembered()` (the same
+  arithmetic through the window's real filter; the text scale untouched
+  while tiles resize; the details wheel zooms the text and moves no
+  edge; a second window enters Tiles at the remembered 256, at 128 with
+  nothing stored, 256 from a stored 9999 and 48 from a stored 8; the
+  wheel over the inactive right pane resizes it and makes it the active
+  pane, the text scale untouched; the switch off while tiles shown
+  returns the list and disables the action)
+
+**Measured / observed.** The M0 repaint measurement still prints inside
+`everythingWorksInTheTileView`: one cursor move at 1180 x 660 with
+256 px tiles, 1-2 ms (bound 16 ms) — M5 may keep repainting the whole
+viewport. The look-check pictures of the plan (`--render <png> --tiles`,
+a folder of eight images — six PNGs of different sizes and an SVG —
+light and dark, at 48, 128 and 256 px) are at
+`/tmp/moai-thumb-run/renders/tiles-{48,128,256}-{light,dark}.png`
+(outside the tracked tree, like the M0 probe artifacts); the dark ones
+carry the app's dark palette (window `#1b1d21`) and each edge differs,
+so the remembered edge is read by the render. The on-screen look beyond
+these pictures belongs to the review (acceptance.md §D.4).
+
+**Deviations and clarifications (with the plan line).**
+
+- **Entering Tiles reads the edge in `FileView::setLook`** (plan §G: "Read
+  by `FileView` when it enters Tiles") — and every test that pins a tile
+  geometry therefore stores the edge first (`Fixture::setTiles`, the
+  measurement method, the tile slots): without it, a bare `FileView`
+  test would inherit whatever a previous slot's wheel had stored. The
+  behaviour the ACs ask for (AC-016 step 4) is asserted in
+  `theTileEdgeIsRemembered`.
+- **`FileDelegate` and `TileDelegate` are two delegates swapped by
+  `setLook`** rather than one delegate branching on the look; both live
+  in `FileView.cpp`'s anonymous namespace as `FileDelegate` does (plan
+  §D says "a second delegate"; the §H sketch's `TileDelegate` forward in
+  the header is not needed with the swap approach).
+- **The Ctrl+wheel filter walks the widget under the pointer up to the
+  first `FileView`** and breaks there (plan §G "asks the widget under the
+  pointer for a FileView ancestor (qobject_cast upward)"): a pane whose
+  list is Details keeps the text zoom, as `theTextSizeStepsAndIsRemembered`
+  requires.
+- **`--tiles` renders redirect the thumbnail store** to the render's
+  temp folder: the plan promises that renders which never switch
+  thumbnails on leave the user's cache alone (§E); `--tiles` does switch
+  them on, so it redirects — a scripted look render must not write the
+  user's cache.
+- **`renderTo` applies `Theme::apply(mode, Settings::scheme())`** instead
+  of `Theme::apply(mode)`: the plan's M5 look pictures are "light and
+  dark", but `--theme dark` cannot darken a render — `Theme::apply(mode)`
+  uses the in-memory scheme "default", whose `dark = false` (the fact M3
+  recorded; `Theme` is not modifiable per plan §J). Unseeded the setting
+  reads "default" and the behaviour is byte-for-byte as it was.
+- **`theTileEdgeIsRemembered` drives the real `a.tiles` action with
+  `trigger()` rather than a QTest key press**: a QTest press of Ctrl+1
+  does not reach the action inside a `QMainWindow` on this machine
+  (offscreen, Qt 6.10.3) — probed at length (the key's ShortcutOverride
+  is delivered to the window and ignored, the action enabled, its
+  shortcut exactly `Ctrl+1`, and the same press of the same key through
+  the same wiring **fires** in `test_panewidget`'s plain `QWidget`
+  window). The pane test therefore carries the real key behaviour of
+  AC-014 and the inert half of AC-012; the platform's own key handling
+  on macOS hardware stays R-7's hand check (acceptance.md §D.4). The
+  action's enabled gate — the substance of the inert behaviour in the
+  window — is asserted through `trigger()`, which a disabled action
+  ignores.
+- `ThumbnailProvider::idle()` and `PaneWidget::thumbnailsProvider()` are
+  two small const accessors beyond the §E/§H sketches, the only window
+  the `--tiles` wait has on "nothing in flight".
+
 ## §E.3 Run-phase Audit-Ready Signal
 
 _<pending run-phase>_

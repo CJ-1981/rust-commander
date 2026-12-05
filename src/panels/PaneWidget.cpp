@@ -1189,6 +1189,11 @@ void PaneWidget::setShowsThumbnails(bool show)
         return;
     }
     m_thumbnails = show;
+    if (!show) {
+        // The tiles are a look of the thumbnails: off, the detailed list
+        // comes back first, with the cursor and the marks where they were.
+        setShowsTiles(false);
+    }
     m_view->setShowsPreviews(show);
     updateActions();
 }
@@ -1196,6 +1201,23 @@ void PaneWidget::setShowsThumbnails(bool show)
 void PaneWidget::toggleThumbnails()
 {
     setShowsThumbnails(!m_thumbnails);
+}
+
+// The tile view of the pane. The look switch itself carries the cursor and
+// the marks over by path; the edge is read back from the settings there.
+void PaneWidget::setShowsTiles(bool show)
+{
+    if (m_tiles == show) {
+        return;
+    }
+    m_tiles = show;
+    m_view->setLook(show ? Look::Tiles : Look::Details);
+    updateActions();
+}
+
+void PaneWidget::toggleTiles()
+{
+    setShowsTiles(!m_tiles);
 }
 
 void PaneWidget::showFilter()

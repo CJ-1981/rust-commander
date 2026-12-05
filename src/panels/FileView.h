@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QBasicTimer>
+#include <QFontMetrics>
 #include <QImage>
 #include <QItemSelection>
 #include <QLabel>
@@ -25,6 +26,7 @@ class QKeyEvent;
 class QMimeData;
 class QMouseEvent;
 class QPaintEvent;
+class QStyledItemDelegate;
 class QTimerEvent;
 struct FileEntry;
 
@@ -58,9 +60,24 @@ public:
     void setLook(Look look);
     Look look() const { return m_look; }
     // The edge of a tile in pixels; the grid follows it and the pane's width.
-    // Set by hand for now; the wheel over a tile view grows and shrinks it.
+    // A pane entering the tile view reads it back from the settings, so a
+    // new window starts where the last wheel left.
     void setTileEdge(int edge);
     int tileEdge() const { return m_tileEdge; }
+
+    // One turn of Ctrl+mouse wheel over the tile view: the angle adds up,
+    // every full 120 takes the edge one step of 16 pixels, clamped 48..256,
+    // and each step is remembered in the settings. The wheel over a pane
+    // that shows tiles never reaches the text zoom (the application filter
+    // consumes it), so the pane is made the active one here.
+    // @MX:WARN: [AUTO] resizeTiles — the application wheel filter consumes a Ctrl+wheel and never lets the pane's own eventFilter see it
+    // @MX:REASON: MainWindow::eventFilter returns true for a Ctrl+wheel over tiles, so PaneWidget would not make this pane active; this function emits activated() itself
+    void resizeTiles(int angleDelta);
+
+    // The lines a tile's name is painted in: one line when it fits, else a
+    // break after what fits, the rest on a second line, elided when that
+    // does not fit either.
+    static QStringList tileNameLines(const QString &name, const QFontMetrics &metrics, int width);
 
     // The maker of the list's thumbnails. The store is the only cache: the
     // view holds no images of its own, the delegate asks through the view.
@@ -116,6 +133,7 @@ public:
 
     void paintEvent(QPaintEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 signals:
     // Enter or a double-click on a row.
@@ -235,6 +253,10 @@ private:
     // The picture of `index`'s row for the delegate, already dimmed when the
     // row is cut; a null image when there is none to show.
     QImage previewFor(const QModelIndex &index) const;
+    // The same for a tile: the store's picture of the tile's file, dimmed
+    // when the tile is cut; a null image when there is none, so the tile
+    // paints its type icon.
+    QImage tilePictureFor(const QModelIndex &index) const;
     void onThumbnailReady(const QString &path, int edge, const QImage &image);
     void updateGridGeometry();
     int columnsForWidth(int width) const;
@@ -249,8 +271,12 @@ private:
     FileProxyModel *m_model = nullptr;
     GridProxyModel *m_grid = nullptr;
     ThumbnailProvider *m_thumbnails = nullptr;  // not owned: the pane owns it
+    // One delegate per look, both built once; the look switch swaps them.
+    QStyledItemDelegate *m_detailsDelegate = nullptr;
+    QStyledItemDelegate *m_tileDelegate = nullptr;
     Look m_look = Look::Details;
     int m_tileEdge = 128;
+    int m_wheelAngle = 0;  // the Ctrl+wheel angle not yet spent on a step
     bool m_previews = false;
     int m_detailsRowHeight = 0;  // what a row of the list is high when the previews are off
     QStringList m_cutPaths;
