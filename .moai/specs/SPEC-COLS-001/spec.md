@@ -22,6 +22,7 @@ depends_on: [SPEC-THUMB-001]
 | Date | Author | Change |
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase), on the owner's research and binding decisions; awaiting the plan audit and the owner's review |
+| 2026-12-05 | MoAI (orchestrator) | Plan audit iteration 1 PASS at 1.0 (Tier S threshold 0.75): two optional notes applied (the pronoun subject of REQ-COLS-003 and REQ-COLS-006, two citation line numbers); owner approved the plan and kept Tier S |
 
 ## §A Overview
 
@@ -133,7 +134,7 @@ Delta markers: `[MODIFY]` `src/panels/FileModel.{h,cpp}`,
   dot of that name, spelled exactly as the name spells it; a folder,
   and a name whose extension is empty (a dot at the start or at the
   end), shall show an empty cell.
-- **REQ-COLS-003** — While a pane is set to hide extensions, it shall
+- **REQ-COLS-003** — While a pane is set to hide extensions, the pane shall
   show each file's name without its extension and without the dot,
   names without an extension unchanged, and the hidden part shall
   still take part in everything the name is used for: opening,
@@ -148,7 +149,7 @@ Delta markers: `[MODIFY]` `src/panels/FileModel.{h,cpp}`,
   the Name column shall always be the first column and shall not be
   moved.
 - **REQ-COLS-006** — When a pane is too narrow for the chosen columns,
-  it shall hide optional columns — the columns this SPEC adds before
+  the pane shall hide optional columns — the columns this SPEC adds before
   the older ones — and shall show them again when the pane widens; the
   Name column shall always keep room to be read.
 - **REQ-COLS-007** — When the user changes the shown columns, their
@@ -178,7 +179,7 @@ Delta markers: `[MODIFY]` `src/panels/FileModel.{h,cpp}`,
   panes (pinned by the existing narrow-panes test).
 - The listing never announces later changes for the new columns (they
   are fixed when the folder is listed), keeping the dataChanged
-  contract of `FileModel.cpp:264-265` intact.
+  contract of `FileModel.cpp:264-271` intact.
 - Tier S budget: 8 requirements, 8 acceptance criteria, met by
   grouping. The file count exceeds the Tier S guidance; see
   `plan.md` §Q.

@@ -59,8 +59,16 @@
   questions: the give-away order (plan.md §F, with the note that the
   brief's "right to left" differs from today's chain) and the Tier-fit
   file count (plan.md §Q, stated for the owner).
-- **Status: draft — awaiting the plan audit and the owner's review;
-  `plan_status` becomes audit-ready only after both.**
+- Plan audit, iteration 1 (2026-12-05): **PASS**, score 1.0 against the Tier S
+  threshold 0.75; four minor optional notes, two applied (the pronoun in
+  REQ-COLS-003 and REQ-COLS-006, two citation line numbers), the other
+  two noted: the Tier S size guidance is exceeded (the owner chose to
+  stay at S on 2026-12-05) and `spec-compact.md` is a derived review
+  aid outside the two-artifact set. Report:
+  `.moai/reports/plan-audit/SPEC-COLS-001-review-1.md`.
+- The owner approved the plan on 2026-12-05 and chose to keep Tier S.
+- plan_complete_at: 2026-12-05T00:00:00Z
+- plan_status: audit-ready
 
 ## §E.2 Run-phase Evidence
 

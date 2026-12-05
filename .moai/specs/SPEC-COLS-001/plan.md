@@ -229,7 +229,7 @@ place to change.
   Created mirrors the Modified branch (`:134-140` — invalid first,
   ties to the name collator `:144-146`); Extension compares
   case-insensitively as Type does (`:131-133`).
-- The dataChanged contract (`FileModel.cpp:264-265`) is untouched:
+- The dataChanged contract (`FileModel.cpp:264-271`) is untouched:
   both columns are fixed when the folder is listed; nothing later
   emits for them (folder sizes still touch Size and the Name tooltip
   only, `FileModel.cpp:244-246`).
@@ -291,7 +291,7 @@ correction note):
 - `test_fileview`: 16 slots (`tests/fileview.cpp:167-182`), no
   fixtures -> `Totals: 18 passed`. **After: 22 slots -> `Totals: 24
   passed, 0 failed, 0 skipped`.**
-- `test_mainwindow`: 36 test slots (`tests/mainwindow.cpp:159-211`;
+- `test_mainwindow`: 36 test slots (`tests/mainwindow.cpp:159-208`;
   `initTestCase` at `:159` and `init()` are fixtures, `init()` is not
   counted) -> `Totals: 38 passed` — matching OPS-001's measured
   `38/0/0`. **After: 38 slots -> `Totals: 40 passed, 0 failed, 0
