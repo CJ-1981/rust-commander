@@ -152,6 +152,25 @@ bool dropFromOutside(Fixture &f, const QStringList &paths, const QString &onto)
     return f.drop(mime, onto);
 }
 
+// Delivers a drop onto the bar's tab at `index`, the way Qt does: the bar is
+// asked first whether it takes the drag, then the drop is sent. Whether the
+// drop was taken.
+bool dropOnTab(Fixture &f, const QMimeData &mime, int index,
+               Qt::KeyboardModifiers modifiers = Qt::NoModifier)
+{
+    QTabBar *bar = f.pane.findChild<QTabBar *>();
+    if (!bar) {
+        return false;
+    }
+    const QPoint position = bar->tabRect(index).center();
+    const Qt::DropActions actions = Qt::CopyAction | Qt::MoveAction;
+    QDragEnterEvent enter(position, actions, &mime, Qt::NoButton, modifiers);
+    QCoreApplication::sendEvent(bar, &enter);
+    QDropEvent drop(QPointF(position), actions, &mime, Qt::NoButton, modifiers);
+    QCoreApplication::sendEvent(bar, &drop);
+    return drop.isAccepted();
+}
+
 // Names the tab at `index` the way the user does: a double-click on the bar,
 // answered by the script.
 void nameTab(Fixture &f, int index, const QString &name)
@@ -322,6 +341,11 @@ private slots:
     void aClosedTabComesBackWithItsNameAndTicks();
     void theClosedListHoldsTen();
     void aWorkspaceApplyLeavesTheClosedList();
+
+    // ---- files dropped on a tab (SPEC-TABS-001) ----
+    void aFileDropOnATabLandsInItsFolder();
+    void aTabDropFollowsTheModifiers();
+    void aFolderDroppedOnItsOwnTabDoesNothing();
 
 // ---------------------------------------------------------------------------
     // ---- the text copies: Copy path and name, Copy name, Copy path ----
@@ -1847,6 +1871,107 @@ void TestPaneWidget::aWorkspaceApplyLeavesTheClosedList()
     f.pane.reopenClosedTab();
     QCOMPARE(f.pane.directory(), f.path("a"));
     QCOMPARE(f.pane.tabPaths(), QStringList({QStringLiteral("/x"), f.path("a")}));
+}
+
+// ---------------------------------------------------------------------------
+// Files dropped on a tab (SPEC-TABS-001).
+// ---------------------------------------------------------------------------
+
+// AC-010: a drop of a file on the bar's tab lands in the folder the tab
+// shows, as a copy; the drop switches nothing and activates nothing.
+void TestPaneWidget::aFileDropOnATabLandsInItsFolder()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.pane.addTab(f.path("a/b"));  // tab 2 sits on /b
+    QVERIFY(f.settle());
+    QTabBar *bar = f.pane.findChild<QTabBar *>();
+    QVERIFY(bar);
+    bar->setCurrentIndex(0);  // tab 1 is the current one
+    writeFile(f.path("other/dropped.txt"), "d");
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(f.path("other/dropped.txt"))});
+
+    const bool wasActive = f.pane.isActive();
+    QSignalSpy activated(&f.pane, &PaneWidget::activated);
+    const int before = f.operations.count();
+    QVERIFY(dropOnTab(f, mime, 1));
+    QTRY_COMPARE_WITH_TIMEOUT(f.operations.count(), before + 1, 15000);
+    QVERIFY(QFileInfo::exists(f.path("a/b/dropped.txt")));
+    QVERIFY(QFileInfo::exists(f.path("other/dropped.txt")));  // copied, not moved
+    QCOMPARE(bar->currentIndex(), 0);                         // the drop switched nothing
+    QCOMPARE(f.pane.isActive(), wasActive);
+    QCOMPARE(activated.count(), 0);
+}
+
+// AC-011: a drop on a tab follows the modifiers — Shift moves without
+// asking; from this app without a modifier the pane asks first.
+void TestPaneWidget::aTabDropFollowsTheModifiers()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.pane.addTab(f.path("a/b"));
+    QVERIFY(f.settle());
+
+    // Shift at the drop: a move, and no question.
+    writeFile(f.path("other/dropped.txt"), "d");
+    QMimeData shift;
+    shift.setUrls({QUrl::fromLocalFile(f.path("other/dropped.txt"))});
+    const int before = f.operations.count();
+    QVERIFY(dropOnTab(f, shift, 1, Qt::ShiftModifier));
+    QTRY_COMPARE_WITH_TIMEOUT(f.operations.count(), before + 1, 15000);
+    QVERIFY(QFileInfo::exists(f.path("a/b/dropped.txt")));
+    QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(f.path("other/dropped.txt")), 15000);
+    QVERIFY(QApplication::activePopupWidget() == nullptr);  // no menu came up
+
+    // From this app, without a modifier: the pane asks. Escape answers, and
+    // nothing was transferred.
+    writeFile(f.path("other/dropped2.txt"), "2");
+    QMimeData own;
+    own.setUrls({QUrl::fromLocalFile(f.path("other/dropped2.txt"))});
+    own.setData(dragSourceFormat, f.path("other").toUtf8());
+    bool menuSeen = false;
+    QTimer closer;
+    connect(&closer, &QTimer::timeout, [&] {
+        if (QMenu *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget())) {
+            menuSeen = true;
+            QTest::keyClick(menu, Qt::Key_Escape);
+        }
+    });
+    closer.start(20);
+    const int beforeAsk = f.operations.count();
+    QVERIFY(dropOnTab(f, own, 1));
+    QTRY_VERIFY_WITH_TIMEOUT(menuSeen, 5000);
+    QTest::qWait(150);
+    closer.stop();
+    QCOMPARE(f.operations.count(), beforeAsk);
+    QVERIFY(!QFileInfo::exists(f.path("a/b/dropped2.txt")));
+}
+
+// AC-012: a folder dropped on a tab of the very pane it was dragged out of,
+// and on a tab showing the folder itself, does nothing and asks nothing.
+void TestPaneWidget::aFolderDroppedOnItsOwnTabDoesNothing()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.pane.addTab(f.path("a/b"));  // tab 2 shows /src; tab 1 shows /src's parent
+    QVERIFY(f.settle());
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(f.path("a/b"))});
+    mime.setData(dragSourceFormat, f.path("a").toUtf8());  // dragged out of /a
+
+    const int before = f.operations.count();
+    // Onto the tab showing the folder the drag came from.
+    QVERIFY(dropOnTab(f, mime, 0));
+    QTest::qWait(200);
+    QVERIFY(QApplication::activePopupWidget() == nullptr);  // the ask menu did not come up
+    QCOMPARE(f.operations.count(), before);
+    // Onto the tab showing the dragged folder itself.
+    QVERIFY(dropOnTab(f, mime, 1));
+    QTest::qWait(200);
+    QVERIFY(QApplication::activePopupWidget() == nullptr);
+    QCOMPARE(f.operations.count(), before);
+    QCOMPARE(f.pane.tabPaths().size(), 2);  // nothing changed
 }
 
 QTEST_MAIN(TestPaneWidget)

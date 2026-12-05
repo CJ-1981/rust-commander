@@ -29,6 +29,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMimeData>
 #include <QPainter>
 #include <QSortFilterProxyModel>
 #include <QStyle>
@@ -351,6 +352,7 @@ void PaneWidget::buildUi()
     });
     connect(m_tabs, &QTabBar::tabCloseRequested, this, &PaneWidget::closeTab);
     connect(m_tabs, &TabBar::tabContextMenuRequested, this, &PaneWidget::showTabMenu);
+    connect(m_tabs, &TabBar::filesDropped, this, &PaneWidget::droppedOnTab);
     connect(m_tabs, &QTabBar::tabBarDoubleClicked, this, &PaneWidget::renameTab);
     connect(m_tabs, &QTabBar::tabMoved, this, [this](int from, int to) {
         m_tabList.move(from, to);
@@ -1698,6 +1700,12 @@ void PaneWidget::dropped(const QList<QUrl> &urls, const QString &targetFolder,
     if (paths.isEmpty()) {
         return;
     }
+    startTransfer(paths, targetFolder, action, ask);
+}
+
+void PaneWidget::startTransfer(const QStringList &paths, const QString &targetFolder,
+                               Qt::DropAction action, bool ask)
+{
     // Not right away: the drag is still being wound down, and it doesn't
     // take kindly to a menu opening under it.
     const QPoint at = QCursor::pos();
@@ -1724,6 +1732,31 @@ void PaneWidget::dropped(const QList<QUrl> &urls, const QString &targetFolder,
                 }
             },
             Qt::QueuedConnection);
+}
+
+// Files were dropped on the tab at `index`: they go into the folder the tab
+// shows, by the rule of a drop on the file list. The drop switches nothing —
+// the tab stays where it is, and no pane becomes active.
+void PaneWidget::droppedOnTab(int index, const QMimeData *mime, Qt::KeyboardModifiers mods)
+{
+    if (!mime || index < 0 || index >= m_tabList.size()) {
+        return;
+    }
+    const QString folder = m_tabList.at(index).path;
+    // A folder into itself, or into its own contents, is refused before
+    // anything is asked or run.
+    if (!FileView::dropIsPossible(*mime, folder)) {
+        return;
+    }
+    bool ask = false;
+    const Qt::DropAction action = FileView::dropAction(*mime, mods, &ask);
+    QStringList paths;
+    for (const QUrl &url : mime->urls()) {
+        if (url.isLocalFile()) {
+            paths.append(url.toLocalFile());
+        }
+    }
+    startTransfer(paths, folder, action, ask);
 }
 
 void PaneWidget::showContextMenu(const QPoint &position)

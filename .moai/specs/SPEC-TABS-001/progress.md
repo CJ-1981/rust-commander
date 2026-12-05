@@ -387,5 +387,55 @@ IgnoreAction) — it does not hang, and it does not leave the bar stuck.**
   a multi-character constant in `tests/mainwindow.cpp`); none new in the
   files touched.
 - M4-M6 (drops on a tab, the hover switch, the drag to the other pane) and
-  M7 are not part of this run half; `TabBar` carries only the context
-  menu, with room for the rest.
+  M7 are the second half of the run; the record continues below.
+
+### M4 — files dropped on a tab (2026-12-05)
+
+- **RED.** `theDropRuleIsOneFunction` added to `tests/fileview.cpp` and the
+  three panewidget tests (`aFileDropOnATabLandsInItsFolder`,
+  `aTabDropFollowsTheModifiers`, `aFolderDroppedOnItsOwnTabDoesNothing`)
+  added first. The fileview build stops on
+  `error: no member named 'dropAction' in 'FileView'` — the missing-symbol
+  RED, as in M1-M3. The panewidget binary builds and all three fail on the
+  reason they name:
+  `'dropOnTab(f, mime, 1)' returned FALSE` — the drag over the tab is not
+  accepted (the bar has no drag handling yet). One test bug on the way,
+  fixed in the test: `aFileDropOnATabLandsInItsFolder` first forgot that
+  `addTab` makes the new tab current, and had to switch back to tab 0
+  before the drop, as AC-010 has it ("tab 1 on /a current").
+- **GREEN.** `test_panewidget` `Totals: 60 passed, 0 failed` (57 + 3);
+  `test_fileview` `Totals: 19 passed, 0 failed` (18 + 1);
+  `test_mainwindow` 54 unchanged; suite **17/17**.
+- **What went in** (plan §G.3, §G.1, §G.2, §G.5): `FileView::dropAction`
+  — the decision taken out of `dropEvent` (`FileView.cpp` 934-945 old),
+  which now calls it; the `@MX:ANCHOR` on the helper (plan §M).
+  `TabBar`: `setAcceptDrops(true)`, drag enter/move/leave/drop — a drag
+  with urls is taken over any tab and the tab it sits on is marked with
+  the bar's dynamic property `dropping` (cleared on leaving the tabs, on
+  leaving the bar and at the drop); the drop asks `dropAction` for the
+  event's action and emits `filesDropped(index, mime, mods)`. A drag
+  without urls is ignored, so a tab drag (M6) will reach the pane.
+  `PaneWidget`: the tail of `dropped` (the ask menu through to
+  `m_runner.move`/`copy`, with its queued defer) is now
+  `startTransfer(paths, targetFolder, action, ask)`, called by `dropped`
+  and by the new `droppedOnTab` — which refuses what `dropIsPossible`
+  refuses before anything is asked or run. `Theme.cpp`: the rule
+  `QTabBar::tab[dropping="true"] { background: @hover@; }` beside the
+  hover rule.
+- **Deviations from plan.md / acceptance.md, recorded:**
+  - §G.3 says "`dropEvent` calls it; so does `TabBar`'s drop before it
+    emits" — both call sites are there, but `TabBar` only sets the
+    action on the event with the answer; the transfer follows from
+    `PaneWidget::droppedOnTab` asking `dropAction` again, because §G.1
+    says "the drop emits `filesDropped`; the rule is not decided here"
+    and the signal carries only mime and modifiers. The rule itself is
+    still written once.
+  - The `dropping` property is set on the **bar**, not per tab: a
+    `QTabBar` has no per-tab widget to carry a dynamic property, and a
+    style-sheet property selector matches the widget, so
+    `QTabBar::tab[dropping="true"]` styles the bar's tabs while the drag
+    sits on one of them. AC-013 reads the property off the bar; the look
+    (one tab against the whole bar under the highlight) is a hand check
+    on macOS, as §D.4 already says.
+- **Commit:** see the next line of this file.
+

@@ -177,6 +177,7 @@ private slots:
     void rightClickSelectsRowForMenu();
     void dropLandsInFolderUnderPointer();
     void dropChoosesCopyOrMove();
+    void theDropRuleIsOneFunction();
     void impossibleDropsAreRejected();
     void dragOverHighlightsFolderRow();
     void narrowPanesDropColumns();
@@ -587,6 +588,38 @@ void TestFileView::dropChoosesCopyOrMove()
     result = dropFrom(dropped.at(6));
     QCOMPARE(result.ask, false);
     QCOMPARE(result.action, Qt::CopyAction);
+}
+
+// AC-009: the copy-or-move rule lives in one function, which dropEvent asks.
+// No key copies, unless the files come from this app, when the user is asked;
+// Ctrl copies whatever the source; Shift and Alt move.
+void TestFileView::theDropRuleIsOneFunction()
+{
+    QMimeData external;
+    external.setUrls({QUrl::fromLocalFile(QStringLiteral("/elsewhere/outside.txt"))});
+    QMimeData internal;  // dragged from this app
+    internal.setUrls(external.urls());
+    internal.setData(dragSourceFormat, QByteArray("/elsewhere"));
+
+    bool ask = true;
+    QCOMPARE(FileView::dropAction(external, Qt::NoModifier, &ask), Qt::CopyAction);
+    QCOMPARE(ask, false);
+    QCOMPARE(FileView::dropAction(external, Qt::ControlModifier, &ask), Qt::CopyAction);
+    QCOMPARE(ask, false);
+    QCOMPARE(FileView::dropAction(external, Qt::ShiftModifier, &ask), Qt::MoveAction);
+    QCOMPARE(ask, false);
+    QCOMPARE(FileView::dropAction(external, Qt::AltModifier, &ask), Qt::MoveAction);
+    QCOMPARE(ask, false);
+
+    ask = false;
+    QCOMPARE(FileView::dropAction(internal, Qt::NoModifier, &ask), Qt::CopyAction);
+    QCOMPARE(ask, true);  // from this app, no modifier: the user chooses
+    QCOMPARE(FileView::dropAction(internal, Qt::ControlModifier, &ask), Qt::CopyAction);
+    QCOMPARE(ask, false);
+    QCOMPARE(FileView::dropAction(internal, Qt::ShiftModifier, &ask), Qt::MoveAction);
+    QCOMPARE(ask, false);
+    QCOMPARE(FileView::dropAction(internal, Qt::AltModifier, &ask), Qt::MoveAction);
+    QCOMPARE(ask, false);
 }
 
 void TestFileView::impossibleDropsAreRejected()

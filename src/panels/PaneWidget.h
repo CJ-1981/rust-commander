@@ -22,6 +22,7 @@ class QFileSystemWatcher;
 class QHBoxLayout;
 class QLabel;
 class QLineEdit;
+class QMimeData;
 class QModelIndex;
 class OperationRunner;
 class PathBar;
@@ -280,6 +281,13 @@ private:
     void createTab(int index, const Tab &created);
     void dropped(const QList<QUrl> &urls, const QString &targetFolder, Qt::DropAction action,
                  bool ask);
+    // The tail both drops share, the file list's and the tab's: the ask menu
+    // when no modifier chose, then the move or the copy.
+    void startTransfer(const QStringList &paths, const QString &targetFolder,
+                       Qt::DropAction action, bool ask);
+    // Files were dropped on the tab at `index`: a transfer into the folder
+    // the tab shows, by the rule of a drop on the file list.
+    void droppedOnTab(int index, const QMimeData *mime, Qt::KeyboardModifiers mods);
     void showContextMenu(const QPoint &position);
     void updateStatus();
     // The clipboard changed: the rows that are cut are drawn as they now
