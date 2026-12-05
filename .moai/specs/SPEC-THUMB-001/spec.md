@@ -2,9 +2,9 @@
 id: SPEC-THUMB-001
 title: "Thumbnails and image preview"
 version: "0.3.0"
-status: draft
+status: in-progress
 created: 2026-11-29
-updated: 2026-11-29
+updated: 2026-12-05
 author: MoAI (manager-spec)
 priority: P2
 phase: "v0.3.1 target"

@@ -29,18 +29,29 @@ work sits in the main checkout.
 
 | SPEC | Phase | Started | Branch | Session note |
 |---|---|---|---|---|
-| SPEC-SORT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `SORT-001` |
-| SPEC-PANELS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PANELS-001` |
-| SPEC-EDIT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `EDIT-001` |
-| SPEC-ARCH-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `ARCH-001` |
+| SPEC-HEX-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `HEX-001` |
+| SPEC-BARS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `BARS-001` |
+| SPEC-SETTINGS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `SETTINGS-001` |
+| SPEC-SORT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `SORT-001`. Plan committed (`6e03442`), self-reviewed only. Tier M, not the S of its brief; depends on THUMB-001 and COLS-001. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
+| SPEC-PANELS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PANELS-001`. Plan committed (`fdff40e`), self-reviewed only. Depends on THUMB-001, TABS-001 and COLS-001, and runs last of the four. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
+| SPEC-EDIT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `EDIT-001`. Plan committed (`12c50f7`), self-reviewed only. No dependency on a running SPEC. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
+| SPEC-ARCH-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `ARCH-001`. Plan committed (`2157a53`), self-reviewed only. Tier L, not the M of its brief; vendoring libarchive and zlib is the owner's decision. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
 | SPEC-DIRCMP-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `DIRCMP-001`. Plan committed (`a77263e`), self-reviewed only It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
 | SPEC-CLIPHIST-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `CLIPHIST-001`. Plan committed (`2f03902`), self-reviewed only A draft at the top of Tier M, not audit-ready. It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
 | SPEC-FLAT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `FLAT-001`. Plan committed (`4b99bec`), self-reviewed only Tier L, not the M of its brief. It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
 | SPEC-PALETTE-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PALETTE-001`. Plan committed (`2e3bac5`), self-reviewed only: it waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
 | SPEC-TABS-001 | run | 2026-12-05 | WT-tab-menus | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-tabs-001`, cut from `main` at `a8dfc2c` by the owner's request while SPEC-THUMB-001 (which edits `addTab`, `closeTab` and `showFolder` too) is still being run. Planned as Tier M (the owner's choice), plan audit PASS at 1.0 on iteration 3. Its row was closed by mistake in `f65e0a2`, which also set the SPEC's status to implemented: nothing of this SPEC is on `main`, the work is uncommitted in the worktree. Restored here, status back to the run's |
-| SPEC-THUMB-001 | run | 2026-12-05 | WT-thumb-images | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-thumb-001`, cut from `main` by the owner's request while SPEC-VIEW-001 (also on the F3/F4 path) is still being run |
+- `SPEC-THUMB-001`'s run is complete and not merged: the work sits on
+  the local branch `WT-thumb-images` (worktree `rust-commander-spec-thumb-001`,
+  nothing pushed), status `in-progress`. It changes `FileView.{h,cpp}`,
+  `PaneWidget.{h,cpp}`, `MainWindow.{h,cpp}` and `tests/{fileview,panewidget,mainwindow}.cpp`,
+  so SPECs that touch those files resolve the conflict at the second merge.
+  Still owed before it is done: the sync phase; a CI run (AC-022 is
+  partial: the WebP and TIFF plugins could not be listed locally); the
+  hand checks named in its `progress.md` (`Ctrl+1` and `Ctrl+wheel` on a
+  real Mac, the on-screen look).
 | SPEC-COLS-001 | run | 2026-12-05 | WT-cols-columns | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-cols-001`, cut from `main` at `320b4c5`. Tier S (the owner's choice), plan audit PASS at 1.0. The row was closed by mistake in `f65e0a2`, which also set the SPEC's status to implemented: nothing of this SPEC is on `main`. Restored here, status back to the run's. Started before `SPEC-THUMB-001` merged, by the owner's choice: both change `FileView.{h,cpp}` and `tests/fileview.cpp`, so the second to merge resolves that conflict. The brief's premise that the list is built on `QFileSystemModel` is wrong: the list is the custom `FileModel` |
-| UNDO-001 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet. Its dependencies `SPEC-OPS-001` and `SPEC-CLASH-001` are still being run in their worktrees, so the plan reads their branches |
+| SPEC-UNDO-001 | run | 2026-12-05 | WT-undo-history | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-undo-001`, cut from `main` after `SPEC-OPS-001` and `SPEC-CLASH-001` were merged. Planned as `SPEC-UNDO-001` (Tier L), plan audit PASS at 0.87 on iteration 2; the owner started the run on the plan without a review round |
 
 ## State when this was written
 
@@ -182,6 +193,13 @@ all and Skip all when a single plain file is copied.
   folder of the same name merges.
 
 #### UNDO-001 — Undo for trash, copy, move, rename, new folder (L)
+
+Planned on 2026-12-05 as `SPEC-UNDO-001` (Tier L). Plan audit passed on
+iteration 2 (0.87; iteration 1 failed at 0.68). Taken on for its run the
+same day, in the worktree `rust-commander-spec-undo-001` on
+`WT-undo-history`. The owner's decisions shaped it to: ten steps, in
+memory for the session only; a replaced file goes to the Trash and comes
+back on Undo; Undo of a copy moves the copied files to the Trash.
 
 - **Closes:** undo of the last N operations (Ferry keeps 30 steps), redo.
 - **Where:** a new journal beside `OperationRunner`; every operation has to
