@@ -39,6 +39,8 @@ add_library(app_core STATIC
     src/panels/FileModel.h
     src/panels/FileProxyModel.cpp
     src/panels/FileProxyModel.h
+    src/panels/GridProxyModel.cpp
+    src/panels/GridProxyModel.h
     src/panels/FileView.cpp
     src/panels/FileView.h
     src/panels/PaneWidget.cpp

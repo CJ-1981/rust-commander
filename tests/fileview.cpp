@@ -2,6 +2,8 @@
 #include <QDragLeaveEvent>
 #include <QDragMoveEvent>
 #include <QDropEvent>
+#include <QElapsedTimer>
+#include <QHeaderView>
 #include <QMimeData>
 #include <QPixmap>
 #include <QSignalSpy>
@@ -13,6 +15,7 @@
 #include "helpers.h"
 #include "panels/FileProxyModel.h"
 #include "panels/FileView.h"
+#include "panels/GridProxyModel.h"
 
 namespace {
 
@@ -40,7 +43,9 @@ protected:
 };
 
 // A folder with folder-a, folder-b and file00.txt … file09.txt, shown in a
-// window of their own. The view is a RecordingView.
+// window of their own. The view is a RecordingView. The checks run it in both
+// looks: Details as it is, Tiles through setTiles, which pins the tile edge to
+// a size that gives five grid columns at the fixture's 660 x 470.
 struct Fixture {
     Fixture()
         : dir(root.path())
@@ -66,15 +71,59 @@ struct Fixture {
     }
 
     int rowOf(const QString &name) const { return rowOfName(proxy, name); }
-    QModelIndex index(const QString &name) const { return proxy.index(rowOf(name), FileModel::NameColumn); }
-    QPoint rowCenter(int row) const
+    // The index of the file, in the model the view shows: a row of the proxy in
+    // Details, the cell of its tile in Tiles.
+    QModelIndex index(const QString &name) const
     {
-        return QPoint(view.columnViewportPosition(FileModel::NameColumn) + 24,
-                      view.rowViewportPosition(row) + view.rowHeight(row) / 2);
+        const int row = rowOf(name);
+        if (view.look() != Look::Tiles) {
+            return proxy.index(row, FileModel::NameColumn);
+        }
+        return static_cast<const GridProxyModel *>(view.model())->fileIndex(row);
     }
-    QPoint pointOf(const QString &name) const { return rowCenter(rowOf(name)); }
-    // Below the last row, where the table is empty.
-    QPoint emptyPoint() const { return QPoint(view.viewport()->width() / 2, view.viewport()->height() - 12); }
+    int columnsCount() const
+    {
+        if (view.look() != Look::Tiles) {
+            return 1;
+        }
+        return static_cast<const GridProxyModel *>(view.model())->columns();
+    }
+    // Switches the fixture to Tiles and checks the column count the edge gives,
+    // so that a geometry drift fails loudly instead of shifting every point.
+    void setTiles(int edge, int expectedColumns)
+    {
+        view.setTileEdge(edge);
+        view.setLook(Look::Tiles);
+        listed = listed && columnsCount() == expectedColumns;
+    }
+    // The grid row of a file's tile; its file row in Details.
+    int tileRowOf(const QString &name) const { return index(name).row(); }
+    QPoint pointOf(const QString &name)
+    {
+        const QModelIndex at = index(name);
+        view.scrollTo(at);
+        return view.visualRect(at).center();
+    }
+    // Below the last row, where the table is empty; in Tiles the last
+    // unoccupied cell of the last grid row.
+    QPoint emptyPoint()
+    {
+        if (view.look() != Look::Tiles) {
+            return QPoint(view.viewport()->width() / 2, view.viewport()->height() - 12);
+        }
+        const int columns = columnsCount();
+        const int lastRow = view.model()->rowCount() - 1;
+        const QModelIndex first = static_cast<const GridProxyModel *>(view.model())->fileIndex(lastRow * columns);
+        view.scrollTo(first);
+        // The last column of the last grid row, where the files run out; when
+        // even that column is filled, the first one that is free.
+        int column = columns - 1;
+        if (lastRow * columns + column < proxy.rowCount()) {
+            column = qBound(0, proxy.rowCount() - lastRow * columns, columns - 1);
+        }
+        return QPoint(view.columnViewportPosition(column) + view.columnWidth(column) / 2,
+                      view.rowViewportPosition(lastRow) + view.rowHeight(lastRow) / 2);
+    }
 
     // Names of the selected rows, as the view reports them.
     QStringList selected() const
@@ -180,11 +229,48 @@ private slots:
     void impossibleDropsAreRejected();
     void dragOverHighlightsFolderRow();
     void narrowPanesDropColumns();
+
+    void everythingWorksInTheTileView();
+    void navigationRestoresInTheTileView();
+    void liveFilterWorksInTheTileView();
+
+private:
+    // The bodies of the sixteen behaviours, against either look of the view:
+    // every slot above calls its check with Details, and
+    // everythingWorksInTheTileView calls all of them with Tiles.
+    void check_clickSelectsShiftExtendsCtrlToggles(Look look);
+    void check_pressAndDragSweepsARange(Look look);
+    void check_dragStartsOnlyFromSelectedRows(Look look);
+    void check_rubberBandSelects(Look look);
+    void check_doubleClickAndEnterOpen(Look look);
+    void check_insertAndSpaceMarkInPlace(Look look);
+    void check_typingOpensTheQuickSearchAndJumps(Look look);
+    void check_theQuickSearchTakesWildcardsAndEscapeGoesBack(Look look);
+    void check_arrowsSelectOneRowShiftExtends(Look look);
+    void check_arrowsWalkTheCursorAndLeaveTheMarks(Look look);
+    void check_rightClickSelectsRowForMenu(Look look);
+    void check_dropLandsInFolderUnderPointer(Look look);
+    void check_dropChoosesCopyOrMove(Look look);
+    void check_impossibleDropsAreRejected(Look look);
+    void check_dragOverHighlightsFolderRow(Look look);
+    void check_narrowPanesDropColumns(Look look);
+    // One cursor move over a full viewport of 256 px tiles, timed as one
+    // synchronous repaint; the number goes to the output, the bound lives in
+    // plan.md §D (16 ms) and is recorded in the SPEC's progress, not asserted.
+    void measureCursorMoveAt256PxTiles();
 };
 
 void TestFileView::clickSelectsShiftExtendsCtrlToggles()
 {
+    check_clickSelectsShiftExtendsCtrlToggles(Look::Details);
+}
+
+void TestFileView::check_clickSelectsShiftExtendsCtrlToggles(Look look)
+{
     Fixture f;
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+    }
     QVERIFY(f.listed);
     QCOMPARE(f.proxy.rowCount(), 12);
     QSignalSpy activated(&f.view, &FileView::activated);
@@ -222,50 +308,96 @@ void TestFileView::clickSelectsShiftExtendsCtrlToggles()
 
 void TestFileView::pressAndDragSweepsARange()
 {
+    check_pressAndDragSweepsARange(Look::Details);
+}
+
+void TestFileView::check_pressAndDragSweepsARange(Look look)
+{
     Fixture f;
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+    }
     QVERIFY(f.listed);
 
     // Press on an unselected row, move down: everything in between is selected.
+    // In Tiles the sweep marks the rectangle of tiles between the two cells.
     dragMouse(f.view.viewport(), f.pointOf("file02.txt"), f.pointOf("file06.txt"));
-    QCOMPARE(f.selected(), QStringList({"file02.txt", "file03.txt", "file04.txt", "file05.txt",
-                                        "file06.txt"}));
+    if (look == Look::Tiles) {
+        QCOMPARE(f.selected(), QStringList({"file01.txt", "file02.txt",
+                                            "file06.txt", "file07.txt"}));
+    } else {
+        QCOMPARE(f.selected(), QStringList({"file02.txt", "file03.txt", "file04.txt", "file05.txt",
+                                            "file06.txt"}));
+    }
     QCOMPARE(f.currentName(), QString("file06.txt"));
 
-    // Upwards, and replacing what was selected before.
+    // Upwards, and replacing what was selected before. In Tiles the two files
+    // sit in neighbouring rows of tiles: the rectangle takes their columns in
+    // both rows.
     dragMouse(f.view.viewport(), f.pointOf("file08.txt"), f.pointOf("file05.txt"));
-    QCOMPARE(f.selected(), QStringList({"file05.txt", "file06.txt", "file07.txt", "file08.txt"}));
+    if (look == Look::Tiles) {
+        QCOMPARE(f.selected(), QStringList({"file03.txt", "file04.txt", "file05.txt",
+                                            "file08.txt", "file09.txt"}));
+    } else {
+        QCOMPARE(f.selected(), QStringList({"file05.txt", "file06.txt", "file07.txt", "file08.txt"}));
+    }
     QCOMPARE(f.currentName(), QString("file05.txt"));
 
-    // Moving past the last row keeps the whole range up to the pointer.
-    dragMouse(f.view.viewport(), f.pointOf("file00.txt"), f.emptyPoint());
-    QCOMPARE(f.selected(), QStringList({"file00.txt", "file01.txt", "file02.txt", "file03.txt",
-                                        "file04.txt", "file05.txt", "file06.txt", "file07.txt",
-                                        "file08.txt", "file09.txt"}));
+    // Moving past the last row keeps the whole range up to the pointer. In
+    // Tiles the sweep starts at the first tile, so the rectangle covers the
+    // whole grid.
+    dragMouse(f.view.viewport(), f.pointOf(look == Look::Tiles ? "folder-a" : "file00.txt"),
+              f.emptyPoint());
+    if (look == Look::Tiles) {
+        QCOMPARE(f.selected().size(), 12);
+    } else {
+        QCOMPARE(f.selected(), QStringList({"file00.txt", "file01.txt", "file02.txt", "file03.txt",
+                                            "file04.txt", "file05.txt", "file06.txt", "file07.txt",
+                                            "file08.txt", "file09.txt"}));
+    }
     QCOMPARE(f.view.drags, 0);
 }
 
 void TestFileView::dragStartsOnlyFromSelectedRows()
 {
+    check_dragStartsOnlyFromSelectedRows(Look::Details);
+}
+
+void TestFileView::check_dragStartsOnlyFromSelectedRows(Look look)
+{
     Fixture f;
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+    }
     QVERIFY(f.listed);
     QSignalSpy dragStarted(&f.view, &FileView::dragStarted);
-    const int rowHeight = f.view.rowHeight(f.rowOf("file03.txt"));
+    const int rowHeight = f.view.rowHeight(f.index("file03.txt").row());
     QVERIFY(rowHeight > 10);
+    // In Tiles the sweep from file03 runs down its column of tiles, so the
+    // range and the marked file to press on differ from the list's.
+    const QString pressed = look == Look::Tiles ? "file08.txt" : "file04.txt";
+    const QStringList dragged = look == Look::Tiles ? QStringList({"file03.txt", "file08.txt"})
+                                                    : QStringList({"file03.txt", "file04.txt",
+                                                                   "file05.txt"});
 
     // Press on file03, which is not selected: moving selects instead of dragging.
     dragMouse(f.view.viewport(), f.pointOf("file03.txt"),
               f.pointOf("file03.txt") + QPoint(0, 2 * rowHeight));
     QCOMPARE(f.view.drags, 0);
-    QCOMPARE(f.selected(), QStringList({"file03.txt", "file04.txt", "file05.txt"}));
+    if (look == Look::Tiles) {
+        QCOMPARE(f.selected(), QStringList({"file03.txt", "file08.txt"}));
+    } else {
+        QCOMPARE(f.selected(), QStringList({"file03.txt", "file04.txt", "file05.txt"}));
+    }
 
-    // Press on file04, which is selected now: moving drags the whole selection.
-    const QPoint moved = f.pointOf("file04.txt") + QPoint(0, rowHeight);
-    QTest::mousePress(f.view.viewport(), Qt::LeftButton, Qt::NoModifier, f.pointOf("file04.txt"));
+    // Press on a marked file: moving drags the whole selection.
+    const QPoint moved = f.pointOf(pressed) + QPoint(0, rowHeight);
+    QTest::mousePress(f.view.viewport(), Qt::LeftButton, Qt::NoModifier, f.pointOf(pressed));
     QTest::mouseMove(f.view.viewport(), moved);
     QTest::mouseRelease(f.view.viewport(), Qt::LeftButton, Qt::NoModifier, moved);
     QCOMPARE(f.view.drags, 1);
     QCOMPARE(dragStarted.count(), 1);
-    QCOMPARE(fileNames(f.view.draggedUrls), QStringList({"file03.txt", "file04.txt", "file05.txt"}));
+    QCOMPARE(fileNames(f.view.draggedUrls), dragged);
     QCOMPARE(f.view.draggedSource, f.dir.toUtf8());
     QVERIFY(f.view.isDragOutEnabled());
 
@@ -280,17 +412,36 @@ void TestFileView::dragStartsOnlyFromSelectedRows()
 
 void TestFileView::rubberBandSelects()
 {
+    check_rubberBandSelects(Look::Details);
+}
+
+void TestFileView::check_rubberBandSelects(Look look)
+{
     Fixture f;
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+    }
     QVERIFY(f.listed);
     QCOMPARE(f.selected(), QStringList());
     QVERIFY(f.emptyPoint().y() > f.pointOf("file09.txt").y());
 
     // From empty space up to the middle of file07: file07, file08 and file09.
-    dragMouse(f.view.viewport(), f.emptyPoint(), f.pointOf("file07.txt"));
-    QCOMPARE(f.selected(), QStringList({"file07.txt", "file08.txt", "file09.txt"}));
+    // In Tiles the empty space is the last tile of the last row, so the band
+    // is dragged to the tile where that row starts (file05's) and takes the
+    // row's tail from file05 to file07.
+    const QString bandTo = look == Look::Tiles ? "file05.txt" : "file07.txt";
+    dragMouse(f.view.viewport(), f.emptyPoint(), f.pointOf(bandTo));
+    QCOMPARE(f.selected(), look == Look::Tiles ? QStringList({"file05.txt", "file06.txt",
+                                                              "file07.txt"})
+                                               : QStringList({"file07.txt", "file08.txt",
+                                                              "file09.txt"}));
 
-    // From empty space past the top: everything.
-    dragMouse(f.view.viewport(), f.emptyPoint(), QPoint(f.emptyPoint().x(), 0));
+    // From empty space past the top: everything. The band has to span the
+    // whole width for that; in Tiles it starts at the far column, so it is
+    // dragged to above the first column instead of straight up.
+    const QPoint pastTheTop = look == Look::Tiles ? QPoint(f.pointOf("folder-a").x(), 0)
+                                                  : QPoint(f.emptyPoint().x(), 0);
+    dragMouse(f.view.viewport(), f.emptyPoint(), pastTheTop);
     QCOMPARE(f.selected().size(), 12);
 
     // Back into empty space only: nothing.
@@ -306,21 +457,41 @@ void TestFileView::rubberBandSelects()
 
 void TestFileView::doubleClickAndEnterOpen()
 {
+    check_doubleClickAndEnterOpen(Look::Details);
+}
+
+void TestFileView::check_doubleClickAndEnterOpen(Look look)
+{
     Fixture f;
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+    }
     QVERIFY(f.listed);
     QSignalSpy opened(&f.view, &FileView::openRequested);
     QSignalSpy up(&f.view, &FileView::upRequested);
 
     QTest::mouseDClick(f.view.viewport(), Qt::LeftButton, Qt::NoModifier, f.pointOf("folder-b"));
     QCOMPARE(opened.count(), 1);
-    QCOMPARE(opened.at(0).at(0).toModelIndex().row(), f.rowOf("folder-b"));
+    // The row of the opened item is the file's own only in Details; in Tiles
+    // the item is the tile, so the path tells the file.
+    if (look == Look::Tiles) {
+        QCOMPARE(opened.at(0).at(0).toModelIndex().data(FileModel::PathRole).toString(),
+                 f.dir + "/folder-b");
+    } else {
+        QCOMPARE(opened.at(0).at(0).toModelIndex().row(), f.rowOf("folder-b"));
+    }
     // Opening is not renaming: no editor may appear.
     QVERIFY(f.view.indexWidget(f.index("folder-b")) == nullptr);
 
     f.view.setCurrentIndex(f.index("file05.txt"));
     QTest::keyClick(&f.view, Qt::Key_Return);
     QCOMPARE(opened.count(), 2);
-    QCOMPARE(opened.at(1).at(0).toModelIndex().row(), f.rowOf("file05.txt"));
+    if (look == Look::Tiles) {
+        QCOMPARE(opened.at(1).at(0).toModelIndex().data(FileModel::PathRole).toString(),
+                 f.dir + "/file05.txt");
+    } else {
+        QCOMPARE(opened.at(1).at(0).toModelIndex().row(), f.rowOf("file05.txt"));
+    }
     QTest::keyClick(&f.view, Qt::Key_Enter);
     QCOMPARE(opened.count(), 3);
 
@@ -331,7 +502,15 @@ void TestFileView::doubleClickAndEnterOpen()
 
 void TestFileView::insertAndSpaceMarkInPlace()
 {
+    check_insertAndSpaceMarkInPlace(Look::Details);
+}
+
+void TestFileView::check_insertAndSpaceMarkInPlace(Look look)
+{
     Fixture f;
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+    }
     QVERIFY(f.listed);
     f.view.setCurrentIndex(f.index("file00.txt"));
     QCOMPARE(f.selected(), QStringList({"file00.txt"}));
@@ -346,63 +525,94 @@ void TestFileView::insertAndSpaceMarkInPlace()
     QCOMPARE(f.selected(), QStringList({"file00.txt"}));
     QCOMPARE(f.currentName(), QString("file00.txt"));
 
-    // A row further down is marked beside the first one.
+    // A row further down is marked beside the first one. In Tiles Down walks
+    // one row of tiles.
+    const QString next = look == Look::Tiles ? "file05.txt" : "file01.txt";
     QTest::keyClick(&f.view, Qt::Key_Down);
-    QCOMPARE(f.currentName(), QString("file01.txt"));
+    QCOMPARE(f.currentName(), next);
     QCOMPARE(f.selected(), QStringList({"file00.txt"}));
     QTest::keyClick(&f.view, Qt::Key_Space);
-    QCOMPARE(f.selected(), QStringList({"file00.txt", "file01.txt"}));
-    QCOMPARE(f.currentName(), QString("file01.txt"));
+    QCOMPARE(f.selected(), QStringList({"file00.txt", next}));
+    QCOMPARE(f.currentName(), next);
 
     // Pressed again, it goes.
     QTest::keyClick(&f.view, Qt::Key_Space);
     QCOMPARE(f.selected(), QStringList({"file00.txt"}));
-    QCOMPARE(f.currentName(), QString("file01.txt"));
+    QCOMPARE(f.currentName(), next);
 
-    // On the last row the cursor stays, and the marking works the same.
-    for (int i = 0; i < 8; ++i) {
+    // On the last row the cursor stays, and the marking works the same. In
+    // Tiles the walk starts at file05 and two tile rows bring it to the last
+    // file, by the clamp.
+    const int downs = look == Look::Tiles ? 2 : 8;
+    const QString last = QStringLiteral("file09.txt");
+    for (int i = 0; i < downs; ++i) {
         QTest::keyClick(&f.view, Qt::Key_Down);
     }
-    QCOMPARE(f.currentName(), QString("file09.txt"));
+    QCOMPARE(f.currentName(), last);
     QTest::keyClick(&f.view, Qt::Key_Space);
-    QCOMPARE(f.selected(), QStringList({"file00.txt", "file09.txt"}));
-    QCOMPARE(f.currentName(), QString("file09.txt"));
+    QCOMPARE(f.selected(), QStringList({"file00.txt", last}));
+    QCOMPARE(f.currentName(), last);
 }
 
 void TestFileView::typingOpensTheQuickSearchAndJumps()
 {
+    check_typingOpensTheQuickSearchAndJumps(Look::Details);
+}
+
+void TestFileView::check_typingOpensTheQuickSearchAndJumps(Look look)
+{
     Fixture f;
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+    }
     QVERIFY(f.listed);
-    QCOMPARE(f.view.currentIndex().row(), 0);
 
     // Typing letters opens the small field and jumps to what answers.
     QTest::keyClicks(&f.view, "file0");
-    QCOMPARE(f.view.currentIndex().row(), f.rowOf("file00.txt"));
+    if (look == Look::Tiles) {
+        QCOMPARE(f.currentName(), QString("file00.txt"));
+    } else {
+        QCOMPARE(f.view.currentIndex().row(), f.rowOf("file00.txt"));
+    }
     QVERIFY(f.view.findChild<QLabel *>());
     QVERIFY(f.view.findChild<QLabel *>()->isVisible());
 
     // Enter keeps what it found, and the keys act as themselves again.
     QTest::keyClick(&f.view, Qt::Key_Return);
     QVERIFY(!f.view.findChild<QLabel *>()->isVisible());
-    QCOMPARE(f.view.currentIndex().row(), f.rowOf("file00.txt"));
+    if (look == Look::Tiles) {
+        QCOMPARE(f.currentName(), QString("file00.txt"));
+    } else {
+        QCOMPARE(f.view.currentIndex().row(), f.rowOf("file00.txt"));
+    }
     QTest::keyClick(&f.view, Qt::Key_Space);
     // Space marks, as it does when the quick search never was: the cursor
     // moves down one row, the mark stays where it was.
-    QCOMPARE(f.view.selectionModel()->selectedRows().size(), 1);
-    QVERIFY(f.view.selectionModel()->isSelected(f.view.model()->index(f.rowOf("file00.txt"), 0)));
+    QCOMPARE(f.selected().size(), 1);
+    QVERIFY(f.view.selectionModel()->isSelected(f.index("file00.txt")));
 }
 
 void TestFileView::theQuickSearchTakesWildcardsAndEscapeGoesBack()
 {
+    check_theQuickSearchTakesWildcardsAndEscapeGoesBack(Look::Details);
+}
+
+void TestFileView::check_theQuickSearchTakesWildcardsAndEscapeGoesBack(Look look)
+{
     Fixture f;
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+    }
     QVERIFY(f.listed);
-    const int folderRow = f.rowOf("folder-a");
-    f.view.selectionModel()->setCurrentIndex(f.view.model()->index(folderRow, 0),
-                                             QItemSelectionModel::NoUpdate);
+    f.view.selectionModel()->setCurrentIndex(f.index("folder-a"), QItemSelectionModel::NoUpdate);
 
     // Nothing is named like this: the field says so, and the cursor stays.
     QTest::keyClicks(&f.view, "zzz");
-    QCOMPARE(f.view.currentIndex().row(), folderRow);
+    if (look == Look::Tiles) {
+        QCOMPARE(f.currentName(), QString("folder-a"));
+    } else {
+        QCOMPARE(f.view.currentIndex().row(), f.rowOf("folder-a"));
+    }
     QVERIFY(f.view.findChild<QLabel *>()->isVisible());
     QVERIFY(f.view.findChild<QLabel *>()->text().contains(
                 QStringLiteral("nothing")));
@@ -410,67 +620,112 @@ void TestFileView::theQuickSearchTakesWildcardsAndEscapeGoesBack()
     // Escape puts the cursor back and is over with it.
     QTest::keyClick(&f.view, Qt::Key_Escape);
     QVERIFY(!f.view.findChild<QLabel *>()->isVisible());
-    QCOMPARE(f.view.currentIndex().row(), folderRow);
+    if (look == Look::Tiles) {
+        QCOMPARE(f.currentName(), QString("folder-a"));
+    } else {
+        QCOMPARE(f.view.currentIndex().row(), f.rowOf("folder-a"));
+    }
 
     // A pattern with a wildcard answers the way a filter would: file0? is
     // file00 and its brothers.
     QTest::keyClicks(&f.view, "file0?");
-    QCOMPARE(f.view.currentIndex().row(), f.rowOf("file00.txt"));
+    if (look == Look::Tiles) {
+        QCOMPARE(f.currentName(), QString("file00.txt"));
+    } else {
+        QCOMPARE(f.view.currentIndex().row(), f.rowOf("file00.txt"));
+    }
     QTest::keyClick(&f.view, Qt::Key_Escape);
-    QCOMPARE(f.view.currentIndex().row(), folderRow);
+    if (look == Look::Tiles) {
+        QCOMPARE(f.currentName(), QString("folder-a"));
+    } else {
+        QCOMPARE(f.view.currentIndex().row(), f.rowOf("folder-a"));
+    }
 }
 
 void TestFileView::arrowsSelectOneRowShiftExtends()
 {
+    check_arrowsSelectOneRowShiftExtends(Look::Details);
+}
+
+void TestFileView::check_arrowsSelectOneRowShiftExtends(Look look)
+{
     Fixture f;
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+    }
     QVERIFY(f.listed);
     f.click("file00.txt");
     QTest::keyClick(&f.view, Qt::Key_Space);  // the row under the cursor is marked
 
-    // A plain arrow walks the cursor; the mark stays behind.
+    // A plain arrow walks the cursor; the mark stays behind. In Tiles a plain
+    // Down walks one row of tiles.
+    const QString below = look == Look::Tiles ? "file05.txt" : "file01.txt";
     QTest::keyClick(&f.view, Qt::Key_Down);
     QCOMPARE(f.selected(), QStringList({"file00.txt"}));
-    QCOMPARE(f.currentName(), QString("file01.txt"));
+    QCOMPARE(f.currentName(), below);
 
-    // Shift+arrows extend the selection from where the cursor stands.
+    // Shift+arrows extend the selection from where the cursor stands, one file
+    // at a time in either look.
+    const QString first = look == Look::Tiles ? "file05.txt" : "file01.txt";
+    const QString second = look == Look::Tiles ? "file06.txt" : "file02.txt";
+    const QString third = look == Look::Tiles ? "file07.txt" : "file03.txt";
     QTest::keyClick(&f.view, Qt::Key_Down, Qt::ShiftModifier);
     QTest::keyClick(&f.view, Qt::Key_Down, Qt::ShiftModifier);
-    QCOMPARE(f.selected(), QStringList({"file01.txt", "file02.txt", "file03.txt"}));
-    QCOMPARE(f.currentName(), QString("file03.txt"));
+    QCOMPARE(f.selected(), QStringList({first, second, third}));
+    QCOMPARE(f.currentName(), third);
 
-    // A plain arrow back only walks: what is selected stays selected.
+    // A plain arrow back only walks: what is selected stays selected. In the
+    // grid it walks one tile up — from file07's tile that lands on file02,
+    // as it does in the list from file03's row.
     QTest::keyClick(&f.view, Qt::Key_Up);
     QCOMPARE(f.currentName(), QString("file02.txt"));
-    QCOMPARE(f.selected(), QStringList({"file01.txt", "file02.txt", "file03.txt"}));
+    QCOMPARE(f.selected(), QStringList({first, second, third}));
 
     QTest::keyClick(&f.view, Qt::Key_Home);
     QCOMPARE(f.currentName(), QString("folder-a"));
     QCOMPARE(f.selected().size(), 3);
     QTest::keyClick(&f.view, Qt::Key_End);
+    // End is the last occupied cell in either look, and the last file is
+    // file09 in both.
     QCOMPARE(f.currentName(), QString("file09.txt"));
     QCOMPARE(f.selected().size(), 3);
 }
 
 void TestFileView::arrowsWalkTheCursorAndLeaveTheMarks()
 {
+    check_arrowsWalkTheCursorAndLeaveTheMarks(Look::Details);
+}
+
+void TestFileView::check_arrowsWalkTheCursorAndLeaveTheMarks(Look look)
+{
     // The pair that makes the keyboard work: Space marks the row under the
     // cursor, the arrows walk the cursor over the marks without touching
     // them.
     Fixture f;
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+    }
     QVERIFY(f.listed);
 
     QTest::keyClick(&f.view, Qt::Key_Space);  // marks the first row
     QCOMPARE(f.selected(), QStringList({"folder-a"}));
     QCOMPARE(f.currentName(), QString("folder-a"));
 
-    QTest::keyClick(&f.view, Qt::Key_Down);
-    QTest::keyClick(&f.view, Qt::Key_Down);
+    // Two Downs put the cursor on file00 in the list; in the grid of five
+    // columns they walk a column of tiles down to file08.
+    const QString walked = look == Look::Tiles ? "file08.txt" : "file00.txt";
+    for (int i = 0; i < 2; ++i) {
+        QTest::keyClick(&f.view, Qt::Key_Down);
+    }
+    QCOMPARE(f.currentName(), walked);
     QTest::keyClick(&f.view, Qt::Key_Space);  // marks here as well
-    QCOMPARE(f.selected(), QStringList({"folder-a", "file00.txt"}));
+    QCOMPARE(f.selected(), QStringList({"folder-a", walked}));
 
     QTest::keyClick(&f.view, Qt::Key_Home);
     QTest::keyClick(&f.view, Qt::Key_End);
-    QCOMPARE(f.selected(), QStringList({"folder-a", "file00.txt"}));
+    QCOMPARE(f.selected(), QStringList({"folder-a", walked}));
+    // End is the last occupied cell in either look, and the last file is
+    // file09 in both.
     QCOMPARE(f.currentName(), QString("file09.txt"));
 
     // As the keys arrive from a real keyboard on macOS: the arrows are
@@ -479,22 +734,30 @@ void TestFileView::arrowsWalkTheCursorAndLeaveTheMarks()
     QTest::keyClick(&f.view, Qt::Key_Up, Qt::KeypadModifier);
     QTest::keyClick(&f.view, Qt::Key_Down, Qt::KeypadModifier);
     QCOMPARE(f.currentName(), QString("file09.txt"));
-    QCOMPARE(f.selected(), QStringList({"folder-a", "file00.txt"}));
+    QCOMPARE(f.selected(), QStringList({"folder-a", walked}));
     QTest::keyClick(&f.view, Qt::Key_Space, Qt::KeypadModifier);
     QCOMPARE(f.selected().size(), 3);
     QTest::keyClick(&f.view, Qt::Key_Space, Qt::KeypadModifier);
-    QCOMPARE(f.selected(), QStringList({"folder-a", "file00.txt"}));
+    QCOMPARE(f.selected(), QStringList({"folder-a", walked}));
 
     // The last row is marked and unmarked in place.
     QTest::keyClick(&f.view, Qt::Key_Space);
     QCOMPARE(f.selected().size(), 3);
     QTest::keyClick(&f.view, Qt::Key_Space);
-    QCOMPARE(f.selected(), QStringList({"folder-a", "file00.txt"}));
+    QCOMPARE(f.selected(), QStringList({"folder-a", walked}));
 }
 
 void TestFileView::rightClickSelectsRowForMenu()
 {
+    check_rightClickSelectsRowForMenu(Look::Details);
+}
+
+void TestFileView::check_rightClickSelectsRowForMenu(Look look)
+{
     Fixture f;
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+    }
     QVERIFY(f.listed);
     QSignalSpy menu(&f.view, &FileView::contextMenuRequested);
     f.click("file02.txt");
@@ -523,7 +786,15 @@ void TestFileView::rightClickSelectsRowForMenu()
 
 void TestFileView::dropLandsInFolderUnderPointer()
 {
+    check_dropLandsInFolderUnderPointer(Look::Details);
+}
+
+void TestFileView::check_dropLandsInFolderUnderPointer(Look look)
+{
     Fixture f;
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+    }
     QVERIFY(f.listed);
     QSignalSpy dropped(&f.view, &FileView::dropped);
     QMimeData mime;  // as if dragged in from another application
@@ -546,7 +817,15 @@ void TestFileView::dropLandsInFolderUnderPointer()
 
 void TestFileView::dropChoosesCopyOrMove()
 {
+    check_dropChoosesCopyOrMove(Look::Details);
+}
+
+void TestFileView::check_dropChoosesCopyOrMove(Look look)
+{
     Fixture f;
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+    }
     QVERIFY(f.listed);
     QSignalSpy dropped(&f.view, &FileView::dropped);
     QMimeData external;
@@ -591,7 +870,15 @@ void TestFileView::dropChoosesCopyOrMove()
 
 void TestFileView::impossibleDropsAreRejected()
 {
+    check_impossibleDropsAreRejected(Look::Details);
+}
+
+void TestFileView::check_impossibleDropsAreRejected(Look look)
+{
     Fixture f;
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+    }
     QVERIFY(f.listed);
     QSignalSpy dropped(&f.view, &FileView::dropped);
 
@@ -630,7 +917,15 @@ void TestFileView::impossibleDropsAreRejected()
 
 void TestFileView::dragOverHighlightsFolderRow()
 {
+    check_dragOverHighlightsFolderRow(Look::Details);
+}
+
+void TestFileView::check_dragOverHighlightsFolderRow(Look look)
+{
     Fixture f;
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+    }
     QVERIFY(f.listed);
     QWidget *viewport = f.view.viewport();
     QMimeData external;
@@ -641,7 +936,9 @@ void TestFileView::dragOverHighlightsFolderRow()
                           Qt::NoModifier);
     QCoreApplication::sendEvent(viewport, &enter);
     QVERIFY(enter.isAccepted());
-    QCOMPARE(f.view.dropRow(), f.rowOf("folder-b"));
+    // The row of what is hovered: the file's own in the list, its tile's in
+    // the grid.
+    QCOMPARE(f.view.dropRow(), f.tileRowOf("folder-b"));
 
     // Over a file, the drop goes to the listed folder: no row is highlighted.
     QDragMoveEvent overFile(f.pointOf("file04.txt"), kCopyOrMove, &external, Qt::NoButton,
@@ -667,8 +964,33 @@ void TestFileView::dragOverHighlightsFolderRow()
 
 void TestFileView::narrowPanesDropColumns()
 {
+    check_narrowPanesDropColumns(Look::Details);
+}
+
+void TestFileView::check_narrowPanesDropColumns(Look look)
+{
     Fixture f;
     QVERIFY(f.listed);
+    if (look == Look::Tiles) {
+        f.setTiles(120, 5);
+        // The tiles are laid out by the width: narrower, fewer columns. The
+        // file model's own columns are not touched.
+        f.view.resize(900, 470);
+        QCOMPARE(f.columnsCount(), 7);
+        f.view.resize(520, 470);
+        QCOMPARE(f.columnsCount(), 4);
+        f.view.resize(300, 470);
+        QCOMPARE(f.columnsCount(), 2);
+        f.view.resize(190, 470);
+        QCOMPARE(f.columnsCount(), 1);
+        QVERIFY(!f.view.horizontalHeader()->isVisible());
+        // And back again.
+        f.view.resize(660, 470);
+        QCOMPARE(f.columnsCount(), 5);
+        QCOMPARE(f.proxy.columnCount(), FileModel::ColumnCount);
+        return;
+    }
+
     const auto shown = [&]() {
         QStringList columns;
         for (int column = 0; column < FileModel::ColumnCount; ++column) {
@@ -695,6 +1017,249 @@ void TestFileView::narrowPanesDropColumns()
     f.view.resize(900, 470);
     QCOMPARE(shown(), QStringList({"Name", "Size", "Type", "Modified"}));
     QCOMPARE(f.proxy.columnCount(), FileModel::ColumnCount);
+}
+
+void TestFileView::everythingWorksInTheTileView()
+{
+    check_clickSelectsShiftExtendsCtrlToggles(Look::Tiles);
+    check_pressAndDragSweepsARange(Look::Tiles);
+    check_dragStartsOnlyFromSelectedRows(Look::Tiles);
+    check_rubberBandSelects(Look::Tiles);
+    check_doubleClickAndEnterOpen(Look::Tiles);
+    check_insertAndSpaceMarkInPlace(Look::Tiles);
+    check_typingOpensTheQuickSearchAndJumps(Look::Tiles);
+    check_theQuickSearchTakesWildcardsAndEscapeGoesBack(Look::Tiles);
+    check_arrowsSelectOneRowShiftExtends(Look::Tiles);
+    check_arrowsWalkTheCursorAndLeaveTheMarks(Look::Tiles);
+    check_rightClickSelectsRowForMenu(Look::Tiles);
+    check_dropLandsInFolderUnderPointer(Look::Tiles);
+    check_dropChoosesCopyOrMove(Look::Tiles);
+    check_impossibleDropsAreRejected(Look::Tiles);
+    check_dragOverHighlightsFolderRow(Look::Tiles);
+    check_narrowPanesDropColumns(Look::Tiles);
+
+    // The grid itself, at three columns (the edge is pinned to give exactly
+    // that at the fixture's width).
+    Fixture f;
+    f.setTiles(176, 3);
+    QVERIFY(f.listed);
+    QCOMPARE(f.columnsCount(), 3);
+
+    // Down walks a row of tiles, Right and Left walk one tile, Up comes back.
+    QTest::keyClick(&f.view, Qt::Key_Home);
+    QCOMPARE(f.currentName(), QString("folder-a"));
+    QTest::keyClick(&f.view, Qt::Key_Left);
+    QCOMPARE(f.currentName(), QString("folder-a"));  // stays at the first cell
+    QTest::keyClick(&f.view, Qt::Key_Right);
+    QCOMPARE(f.currentName(), QString("folder-b"));
+    QTest::keyClick(&f.view, Qt::Key_Home);
+    QTest::keyClick(&f.view, Qt::Key_Down);
+    QCOMPARE(f.currentName(), QString("file01.txt"));  // a row of tiles: file 3 of the list
+    QTest::keyClick(&f.view, Qt::Key_Up);
+    QCOMPARE(f.currentName(), QString("folder-a"));
+    QTest::keyClick(&f.view, Qt::Key_End);
+    QCOMPARE(f.currentName(), QString("file09.txt"));  // the last occupied cell
+    QTest::keyClick(&f.view, Qt::Key_Home);
+    QCOMPARE(f.currentName(), QString("folder-a"));
+
+    // A sweep marks the rectangle of tiles between the two cells: from cell
+    // (0,0) to cell (1,2), the files 0 to 5 of the list.
+    dragMouse(f.view.viewport(), f.pointOf("folder-a"), f.pointOf("file03.txt"));
+    QCOMPARE(f.selected(), QStringList({"folder-a", "folder-b", "file00.txt", "file01.txt",
+                                        "file02.txt", "file03.txt"}));
+    QCOMPARE(f.currentName(), QString("file03.txt"));
+
+    // A rubber band over the corners of four tiles marks those four tiles, not
+    // the rows below them: the files 0, 1, 3 and 4 of the list. The sweep's
+    // marks give way, and the cursor stands on the first tile, unmarked, so
+    // the press is not taken for a drag.
+    f.view.clearSelection();
+    f.view.selectionModel()->setCurrentIndex(f.index("folder-a"), QItemSelectionModel::NoUpdate);
+    // QTest delivers a press at (0,0) as one at the centre of the widget, so
+    // the corner is pressed one pixel in.
+    const QPoint topLeft = f.view.visualRect(f.index("folder-a")).topLeft() + QPoint(1, 1);
+    const QPoint innerBottomRight = f.view.visualRect(f.index("file02.txt")).bottomRight();
+    dragMouse(f.view.viewport(), topLeft, innerBottomRight - QPoint(1, 1));
+    if (qEnvironmentVariableIsSet("RC_M0_TRACE")) {
+        qWarning() << "TRACE band" << topLeft << innerBottomRight << f.selected();
+    }
+    QCOMPARE(f.selected(), QStringList({"folder-a", "folder-b", "file01.txt", "file02.txt"}));
+
+    // Insert marks the tile under the cursor and nothing else.
+    QTest::keyClick(&f.view, Qt::Key_Insert);
+    QCOMPARE(f.selected(), QStringList({"folder-a", "folder-b", "file01.txt"}));
+    QCOMPARE(f.currentName(), QString("file02.txt"));
+    QTest::keyClick(&f.view, Qt::Key_Insert);
+    QCOMPARE(f.selected(), QStringList({"folder-a", "folder-b", "file01.txt", "file02.txt"}));
+
+    // The quick search finds file07, which sits in the second column of its
+    // row: the search is over the files, not over the columns.
+    QTest::keyClicks(&f.view, "file07");
+    QCOMPARE(f.currentName(), QString("file07.txt"));
+    QTest::keyClick(&f.view, Qt::Key_Escape);
+
+    // A drop on the folder tile highlights that tile.
+    QMimeData external;
+    external.setUrls({QUrl::fromLocalFile(f.dir + "/outside.txt")});
+    QDragEnterEvent enter(f.pointOf("folder-b"), kCopyOrMove, &external, Qt::NoButton,
+                          Qt::NoModifier);
+    QCoreApplication::sendEvent(f.view.viewport(), &enter);
+    QVERIFY(enter.isAccepted());
+    QCOMPARE(f.view.dropRow(), f.tileRowOf("folder-b"));
+    QDragLeaveEvent leave;
+    QCoreApplication::sendEvent(f.view.viewport(), &leave);
+
+    // A file deleted under the cursor re-flows the grid without a stale index.
+    f.view.setCurrentIndex(f.index("file03.txt"));
+    QCOMPARE(f.currentName(), QString("file03.txt"));
+    QVERIFY(QFile::remove(f.dir + "/file03.txt"));
+    f.model.reload();
+    QVERIFY(waitListed(f.model));
+    QCOMPARE(f.proxy.rowCount(), 11);
+    QCOMPARE(f.view.model()->rowCount(), 4);
+
+    // The dimming reaches the tiles through the model's own roles: the hidden
+    // name in the muted foreground colour, the cut icon dimmed.
+    writeFile(f.dir + "/.secret.png", "s");
+    setHiddenAttribute(f.dir + "/.secret.png");
+    writeFile(f.dir + "/cut.png", "c");
+    f.proxy.setShowHidden(true);
+    f.model.reload();
+    QVERIFY(waitListed(f.model));
+    f.model.setCutPaths({f.dir + "/cut.png"});
+    QTest::qWait(20);
+    const QModelIndex secret = f.index(".secret.png");
+    const QModelIndex plain = f.index("file00.txt");
+    QVERIFY(secret.data(Qt::ForegroundRole).isValid());  // hidden: the muted colour
+    QVERIFY(!plain.data(Qt::ForegroundRole).isValid());  // plain: none
+    QVERIFY(!f.index("cut.png").data(Qt::DecorationRole).value<QIcon>().isNull());
+
+    // The re-emitted signals of the view are alive after the switch: the
+    // connections are made again with the model (bindSelectionModel).
+    QSignalSpy cursorSpy(&f.view, &FileView::cursorChanged);
+    QSignalSpy selectionSpy(&f.view, &FileView::selectionChanged);
+    QTest::keyClick(&f.view, Qt::Key_Down);
+    QVERIFY(cursorSpy.count() >= 1);
+    QTest::keyClick(&f.view, Qt::Key_Space);
+    QVERIFY(selectionSpy.count() >= 1);
+
+    measureCursorMoveAt256PxTiles();
+}
+
+void TestFileView::measureCursorMoveAt256PxTiles()
+{
+    Fixture m;
+    m.view.resize(1180, 660);
+    m.view.setTileEdge(256);
+    m.view.setLook(Look::Tiles);
+    QVERIFY(QTest::qWaitForWindowExposed(&m.view));
+    QCOMPARE(m.columnsCount(), 4);
+    QTest::qWait(50);
+
+    // One move of the cursor over the full viewport of tiles, timed as the
+    // synchronous repaint it asks for (plan.md §D). The number is recorded,
+    // not asserted: the bound of 16 ms decides what M5 has to repaint.
+    QTest::keyClick(&m.view, Qt::Key_Down);
+    QCOMPARE(m.currentName(), QString("file02.txt"));
+    QTest::qWait(50);
+    QElapsedTimer timer;
+    timer.start();
+    m.view.viewport()->repaint();
+    qInfo() << "M0 measurement: one cursor move at 1180 x 660 with 256 px tiles,"
+            << timer.elapsed() << "ms (bound 16 ms)";
+}
+
+void TestFileView::navigationRestoresInTheTileView()
+{
+    Fixture f;
+    f.setTiles(120, 5);
+    QVERIFY(f.listed);
+
+    // The cursor on one file, two others marked.
+    const QString cursor = f.dir + "/file05.txt";
+    const QStringList marks = {f.dir + "/file02.txt", f.dir + "/file07.txt"};
+    f.view.setMarkedPaths(marks);
+    f.view.setCurrentPath(cursor);
+    f.view.scrollToPath(cursor);
+    QCOMPARE(f.currentName(), QString("file05.txt"));
+    QCOMPARE(f.selected(), QStringList({"file02.txt", "file07.txt"}));
+
+    // navigateTo elsewhere and back, then refresh(): each time the pane brings
+    // the cursor and the marks home by path, through the view's own API.
+    const auto bringBack = [&] {
+        f.view.setMarkedPaths(marks);
+        f.view.setCurrentPath(cursor);
+        f.view.scrollToPath(cursor);
+    };
+
+    f.model.setPath(f.dir + "/folder-a");
+    QVERIFY(waitListed(f.model));
+    QCOMPARE(f.proxy.rowCount(), 1);
+
+    f.model.setPath(f.dir);
+    QVERIFY(waitListed(f.model));
+    bringBack();
+    QCOMPARE(f.currentName(), QString("file05.txt"));
+    QCOMPARE(f.selected(), QStringList({"file02.txt", "file07.txt"}));
+
+    f.model.reload();
+    QVERIFY(waitListed(f.model));
+    bringBack();
+    QCOMPARE(f.currentName(), QString("file05.txt"));
+    QCOMPARE(f.selected(), QStringList({"file02.txt", "file07.txt"}));
+}
+
+void TestFileView::liveFilterWorksInTheTileView()
+{
+    // Twelve files, three of them named with a "p".
+    QTemporaryDir root;
+    const QString dir = root.path();
+    bool created = true;
+    const QStringList all = {"air.txt",   "black.txt", "blue.txt",  "delta.txt", "gamma.txt",
+                             "green.txt", "map.png",   "one.txt",   "red.txt",   "six.txt",
+                             "soup.txt",  "tape.txt"};
+    for (const QString &name : all) {
+        created = writeFile(dir + "/" + name, "x") && created;
+    }
+    QVERIFY(created);
+
+    FileModel model;
+    FileProxyModel proxy;
+    RecordingView view;
+    proxy.setSourceModel(&model);
+    view.setFileModel(&proxy);
+    model.setPath(dir);
+    QVERIFY(waitListed(model));
+    view.resize(660, 470);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    view.setTileEdge(120);
+    view.setLook(Look::Tiles);
+    QCOMPARE(proxy.rowCount(), 12);
+
+    // The filter narrows the grid to the files that answer, in list order.
+    proxy.setFilterText(QStringLiteral("p"));
+    const QStringList matching = {"map.png", "soup.txt", "tape.txt"};
+    QCOMPARE(rowOfName(proxy, QString()) < 0, true);  // the helper stays usable
+    QCOMPARE(names(proxy), matching);
+    QCOMPARE(view.model()->rowCount(), 1);
+    auto *grid = static_cast<const GridProxyModel *>(view.model());
+    QCOMPARE(grid->fileIndex(matching.size()).isValid(), false);  // exactly three tiles
+    for (int i = 0; i < matching.size(); ++i) {
+        QCOMPARE(view.model()->data(grid->fileIndex(i)).toString(), matching.at(i));
+    }
+    // The cursor lands on the first of them.
+    QCOMPARE(view.currentIndex().data().toString(), QString("map.png"));
+
+    // The quick search finds only among the tiles that are left.
+    QTest::keyClicks(&view, "soup");
+    QCOMPARE(view.currentIndex().data().toString(), QString("soup.txt"));
+    QTest::keyClick(&view, Qt::Key_Return);
+
+    // Clearing the filter shows all twelve again, the cursor where it was.
+    proxy.setFilterText(QString());
+    QCOMPARE(names(proxy), all);
+    QCOMPARE(view.currentIndex().data().toString(), QString("soup.txt"));
 }
 
 QTEST_MAIN(TestFileView)

@@ -8,7 +8,10 @@
 #include <QTableView>
 #include <QUrl>
 
+#include <functional>
+
 class FileProxyModel;
+class GridProxyModel;
 class QLabel;
 class QContextMenuEvent;
 class QDragEnterEvent;
@@ -21,6 +24,11 @@ class QMimeData;
 class QMouseEvent;
 class QPaintEvent;
 class QTimerEvent;
+struct FileEntry;
+
+// One of the two looks of a pane's list: the detailed table, or the grid of
+// tiles.
+enum class Look { Details, Tiles };
 
 // The file table of one pane: selecting with mouse and keyboard, opening
 // items, and drag and drop to and from other applications.
@@ -32,6 +40,9 @@ class QTimerEvent;
 // Keyboard: arrows, Shift-arrows, Home/End, PgUp/PgDn; Insert and Space mark
 // the current row and move down; Enter opens; Backspace goes up. Ctrl-arrows
 // and Ctrl-Space move the cursor and toggle without touching the marks.
+// In the tile view the same gestures work over the grid: the arrows walk it
+// by rows of tiles, a sweep and a rubber band mark the rectangle of tiles
+// between two cells.
 class FileView : public QTableView {
     Q_OBJECT
 
@@ -41,11 +52,25 @@ public:
     void setFileModel(FileProxyModel *model);
     FileProxyModel *fileModel() const { return m_model; }
 
+    // The look of the list. The cursor and the marks are carried over by path.
+    void setLook(Look look);
+    Look look() const { return m_look; }
+    // The edge of a tile in pixels; the grid follows it and the pane's width.
+    // Set by hand for now; the wheel over a tile view grows and shrinks it.
+    void setTileEdge(int edge);
+    int tileEdge() const { return m_tileEdge; }
+
     // Paths of the selected rows, top to bottom.
     QStringList selectedPaths() const;
-    // Path of the row under the cursor; if there is none, of the first
-    // selected row.
+    // Path of the row under the cursor; if there is none, of the first selected
+    // row.
     QString currentPath() const;
+    // The way the pane brings the cursor and the marks home after a navigation,
+    // in either look: the marks at `paths` (what was marked gives way), the
+    // cursor on `path`, scrolled into view.
+    void setMarkedPaths(const QStringList &paths);
+    void setCurrentPath(const QString &path);
+    void scrollToPath(const QString &path);
 
     // Whether the selected items can be dragged out of the view. Dragging
     // starts only from a press on a row that was already selected.
@@ -87,6 +112,11 @@ signals:
     void activated();
     // Esc was pressed here with no quick search open.
     void escapePressed();
+    // The cursor or the marks moved. The pane keeps its status line from
+    // these rather than from the selection model, which is swapped with the
+    // model at every change of look.
+    void cursorChanged();
+    void selectionChanged();
 
 protected:
     void mousePressEvent(QMouseEvent *event) override;
@@ -123,24 +153,32 @@ private:
     // Marks or unmarks the current row and moves the cursor down.
     void toggleCurrent();
     void toggleInPlace();
-    // Moves the cursor; the marks stay. A row of 0 means by the page.
-    void moveCursor(int rows);
-    void moveCursorTo(int row);
+    // Moves the cursor by file rows; a step is a row of tiles over the grid.
+    void moveCursor(int fileRows);
+    void moveCursorTo(int fileRow);
+    // Marks the files from where a run of Shift+arrows began to `fileRow`, one
+    // file at a time over the grid, what was marked giving way.
+    void extendSelectionTo(int fileRow);
     int visibleRows() const;
     // Selects the rows from the pressed one to the one at `position`, also
-    // when that is below the last row.
+    // when that is below the last row; over the grid, the rectangle of tiles.
     void sweepTo(const QPoint &position);
-    // Hides the columns that don't fit when the pane is narrow.
+    void sweepTiles(const QPoint &position, QItemSelectionModel *selection);
+    // Hides the columns that don't fit when the pane is narrow. Details only:
+    // the grid has no columns of its own to hide.
     void updateColumns();
-    // Selects the rows the rubber band touches.
+    // Selects the rows the rubber band touches; over the grid, the rectangle
+    // of tiles under it.
     void selectRubberRows();
+    void rubberTiles(QItemSelectionModel *selection);
     void setDropRow(int row);
     // Shared by dragEnterEvent and dragMoveEvent.
     void updateDrag(QDragMoveEvent *event);
     void updateDropRow(const QPoint &position, const QMimeData &mime);
     // The folder a drop at viewport `position` would land in.
     QString dropTarget(const QPoint &position) const;
-    // Rect of the row of `index` in the coordinates the delegate paints in.
+    // Rect of the row of `index` in the coordinates the delegate paints in;
+    // the tile's own rect in the grid.
     QRect rowRect(const QModelIndex &index) const;
 
     // Type-ahead quick search, as in Total Commander: typing a letter opens
@@ -155,7 +193,40 @@ private:
     // the pattern has * or ?.
     static bool quickMatches(const QString &name, const QString &pattern);
 
+    // @MX:WARN: [AUTO] fileIndexOf / viewIndexOfFile — every index that crosses between the view and the file proxy goes through them; handing a view index to m_model, or a file row where a row of tiles is meant, reads the wrong file in Tiles
+    // @MX:REASON: the view's model is the grid in Tiles, whose rows are rows of tiles (FileProxyModel::entry maps foreign indexes through the wrong proxy)
+    // The file row of a view index, and the view index of a file row.
+    int fileIndexOf(const QModelIndex &viewIndex) const;
+    QModelIndex viewIndexOfFile(int fileRow) const;
+    // The view index of the file at `path`, or an invalid one.
+    QModelIndex viewIndexOfPath(const QString &path) const;
+    // The entry behind a view index, through the file proxy.
+    const FileEntry *entryOf(const QModelIndex &viewIndex) const;
+    int currentFileRow() const;
+    int columns() const;
+    // Wraps a change that resets the grid: the cursor and the marks are taken
+    // by path before it and brought back after it.
+    void changeGrid(const std::function<void()> &change);
+    // True while a grid reset is under way: the snapshot below is then the
+    // only memory of what was marked, the indexes of the moment being stale.
+    bool m_inGridChange = false;
+    void updateGridGeometry();
+    int columnsForWidth(int width) const;
+    int tileHeight() const;
+    void setupDetailsHeader();
+    // What a selection names: whole rows of the list, single tiles of the grid.
+    QItemSelectionModel::SelectionFlags rowSelectFlags() const;
+    // The connections to the selection model live here and nowhere else; made
+    // again after every setModel.
+    void bindSelectionModel();
+
     FileProxyModel *m_model = nullptr;
+    GridProxyModel *m_grid = nullptr;
+    Look m_look = Look::Details;
+    int m_tileEdge = 128;
+    int m_shiftAnchorFile = -1;  // where a run of Shift+arrows began, over the grid
+    QStringList m_lastMarkPaths; // the marks, by path, as of the last change
+    QString m_lastCursorPath;    // the cursor, by path, as of the last change
     Press m_press = Press::None;
     QPoint m_pressPos;
     QItemSelection m_pressedSelection;  // what was marked when a plain click landed
@@ -168,4 +239,5 @@ private:
     QPoint m_pointer;
     QBasicTimer m_scrollTimer;  // scrolls while a rubber band touches an edge
     int m_dropRow = -1;         // proxy row highlighted as drop target
+    int m_dropColumn = 0;       // the column of that row; a tile over the grid
 };

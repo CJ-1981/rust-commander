@@ -244,7 +244,8 @@ private:
     FileClipboard *m_clipboard = nullptr;
     QHash<QString, Selection> m_remembered;
     QString m_selectNext;  // what to select once the listing is there
-    int m_lastCursorRow = -1;
+    QString m_lastCursorPath;  // the cursor of the folder that was reloaded
+    int m_lastCursorRow = -1;  // its row, for when the file itself is gone
     bool m_reloading = false;
     bool m_active = false;
     bool m_folderSizes = false;

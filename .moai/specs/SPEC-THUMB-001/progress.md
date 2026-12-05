@@ -133,7 +133,158 @@
 
 ## §E.2 Run-phase Evidence
 
-_<pending run-phase>_
+### M0 — The grid on the real `FileView` (carries AC-015) — DONE, GO
+
+Phase 4 mode: **solo (`--solo`), serial, one implementer**, as recommended in
+the plan-phase record. Worktree `WT-thumb-images` (cut from `main` at
+`8dc3603`).
+
+**Built.**
+
+- `src/panels/GridProxyModel.{h,cpp}` (new, in `app_core`): the grid proxy
+  between `FileProxyModel` and the view. Cell (row, column) is file
+  `row * columns + column`; the short last row's empty cells answer no index
+  (the view treats them as empty space); it forwards only Display,
+  Decoration, ToolTip, Foreground, Path, IsDir, IsSymLink and FolderSize —
+  no TextAlignment, no SortRole; `flags` forwards; it never sorts; the view
+  drives its structural relayouts and it forwards source `dataChanged`.
+- `FileView`: `enum class Look` (namespace level, in `FileView.h`),
+  `setLook`/`look`, `setTileEdge`/`tileEdge` (provisional setter for M0's
+  measurement; M5's wheel and Settings build on it), `setMarkedPaths`,
+  `setCurrentPath`, `scrollToPath`, signals `cursorChanged`,
+  `selectionChanged`; private `fileIndexOf`, `viewIndexOfFile`,
+  `viewIndexOfPath`, `entryOf`, `bindSelectionModel`, `changeGrid`,
+  `updateGridGeometry`, `columnsForWidth`, `tileHeight`,
+  `setupDetailsHeader`, `rowSelectFlags`, `extendSelectionTo`, `sweepTiles`,
+  `rubberTiles`. Every site of the §D fix table is done: drop highlight
+  (the hovered cell), `toggleCurrent` (one tile in Tiles, the row's columns
+  in Details), quick search (walks `m_model` by file row, maps hits with
+  `viewIndexOfFile`), the selection-model connections (re-made in
+  `bindSelectionModel` after every `setModel`; `PaneWidget` connects to the
+  view's two signals), `restoreSelection`/`refresh` through the path API,
+  `setSortingEnabled` (Details only), `rowRect` (the tile's own rect),
+  keys (Up/Down by `columns()`, Left/Right by 1, PgUp/PgDn by
+  `visibleRows() * columns()`, End = `moveCursorTo(m_model->rowCount() -
+  1)`, Home = 0, Shift+arrows extend one file at a time over the grid),
+  drag picture (the united rect of the dragged cells), sweep and rubber
+  band (rectangles of tiles, anchors as cells).
+- `PaneWidget`: status line connected to `FileView::selectionChanged` /
+  `cursorChanged` (the selection model is swapped with the look);
+  `restoreSelection` through `setCurrentPath` / `setMarkedPaths` /
+  `scrollToPath`; `refresh` remembers the cursor path and, for the file
+  itself gone, its row (the row keeps the behaviour pinned by
+  `deletingAsksFirst`; panes cannot show tiles before M5, so the row is a
+  Details row until M5 reworks the switch).
+- Tests: the 16 slot bodies became private `check_<name>(Look)` functions;
+  every slot calls its check with Details; `everythingWorksInTheTileView`
+  calls all sixteen with Tiles and adds the grid facts of AC-015 at three
+  columns (Down/Right/Up/Left, End/Home, sweep and band rectangles, Insert,
+  quick search over any column, drop highlight on the tile, delete under
+  the cursor, cut and hidden roles, the re-emitted signals) and the
+  repaint measurement. New slots `navigationRestoresInTheTileView` (cursor
+  and marks brought home by path over `navigate` and `refresh`) and
+  `liveFilterWorksInTheTileView` (twelve files, three match "p", the
+  cursor lands on the first match, the quick search finds only among them,
+  clearing shows all twelve with the cursor where it was).
+
+**RED evidence** (compile errors on the new API, accepted as first RED per
+plan §I; captured before any implementation existed):
+
+- `tests/fileview.cpp:17:10: fatal error: 'panels/GridProxyModel.h' file
+  not found` (ninja: build stopped: subcommand failed).
+- after `GridProxyModel` existed: `tests/fileview.cpp:78:18: error: no
+  member named 'look' in '(anonymous namespace)::RecordingView'`;
+  `:94:14: error: no member named 'setTileEdge' …`; `:95:14: error: no
+  member named 'setLook' …`; `:95:22: error: use of undeclared identifier
+  'Look'`; `:235:52: error: unknown type name 'Look'`.
+
+**Test totals.** `test_fileview` 18 → **21** passed (`Totals:` line; 19
+slots + the two fixtures; the SPEC's stated M0 expectation "19 passed"
+counts slots). `test_panewidget` 41 → **41**. `test_mainwindow` 38 →
+**38**. Full suite:
+`RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure --timeout 120`
+→ `100% tests passed, 0 tests failed out of 17`.
+
+**Measurement** (inside `everythingWorksInTheTileView`, printed by the
+test): `M0 measurement: one cursor move at 1180 x 660 with 256 px tiles, 4
+ms (bound 16 ms)`; repeat runs showed 1–4 ms. **Within the 16 ms bound**
+→ M5 may keep repainting the whole viewport; nothing to do.
+
+**Qt checks** (probe program `build/m0-probe/probe.cpp`, run offscreen
+against this machine's Qt 6.10.3; the probe stays under `build/`, outside
+the repository):
+
+1. `QImageReader::supportedImageFormats()`: `bmp cur gif ico jfif jpeg
+   jpg pbm pgm png ppm svg svgz xbm xpm` — **no webp, no tiff** (the
+   `qtimageformats` add-on is not installed locally; HEIC absent, as
+   expected). AC-009b will skip locally; the CI form (`modules:
+   'qtimageformats'` beside `archives:` for jurplel/install-qt-action@v4
+   with 6.10.3) **cannot be verified locally** — `ci.yml` left untouched;
+   M6 establishes it from a CI install log as planned.
+2. `QStandardPaths::writableLocation(CacheLocation)`:
+   `/Users/chimin/Library/Caches/<app>` (the probe ran under the name
+   "probe"); `mkpath` into it succeeded — writable. Tests redirect the
+   store anyway; nothing in the app queries it before the first write.
+3. EXIF orientation and scaled size (the plan §E M0 item): with a
+   correctly built APP1 (`Exif` + two NULs — a `QByteArray("Exif\0\0")`
+   C-string truncates at the first NUL and the tag is silently ignored;
+   `transformation()` then reads 0x4 = Rotate90):
+   `size()` reports the **pre-rotation** size (400x100 for an
+   orientation-6 400x100 file), with and without `autoTransform`;
+   `setScaledSize` is applied to the **pre-rotation** image and the
+   transformation after it: a square `setScaledSize(48, 48)` gives a
+   48x48 result whose content is **upright** (top red, bottom blue for
+   the orientation-6 fixture), which is what the engine's square fit
+   asks for — **plan §E's decode sequence (size guard → square
+   scaledSize → read) produces upright thumbnails; no blocker**. A
+   non-square scaledSize returns the rotated scaled size (the requested
+   aspect is not honoured through the rotation) — the engine never asks
+   one. Also: `QImageReader::allocationLimit()` reads 256 (MB) by
+   default alongside the SPEC's own byte guard.
+4. `QSvgRenderer` on a worker thread: rendered into a `QImage` on a
+   `QtConcurrent` pool thread, pixels verified — usable, as planned.
+5. External references in an SVG: an **absolute-path `xlink:href` IS
+   followed** (the outside file's pixels appear in the render) — plan
+   §E's scan for `href` with a scheme or a leading slash is **required
+   and sufficient as designed**; `file://` and `http://` URLs are **not**
+   fetched (`qt.svg: Could not create image from …`, 0 ms).
+6. `QMovie` under `QT_QPA_PLATFORM=offscreen`: with a valid 3-frame GIF,
+   `frameChanged` fired 3 times within 3.5 s, `frameCount() == 3`,
+   `jumpToNextFrame()` changes the shown colour — **QMovie ticks
+   offscreen**; AC-020 can assert real ticking (no QSKIP needed). The
+   hand-built GIF bytes (GIF89a, NETSCAPE loop, per-frame GCE with block
+   terminator, LZW min code size 2) are reusable for M1's fixtures.
+7. `QImageReader` off the GUI thread: a PNG decoded on a `QtConcurrent`
+   pool thread with correct pixels, offscreen.
+8. Research §10 item 3 (a targeted `dataChanged` through
+   `FileProxyModel`) — **not probed**: the plan repaints from the view
+   and emits no `dataChanged`, so the question does not arise.
+
+**Deviations from plan.md** (behaviour-neutral; the ACs define the
+behaviour and all pass):
+
+- The §C sketch's `columnCount // 1` contradicts the AC-013/AC-015 cell
+  arithmetic (file 3 at cell (1,0), a sweep marking the rectangle of
+  tiles). Implemented as the classic grid: `columnCount == columns()`
+  (the grid columns), `rowCount == ceil(n / columns)`; the §D "one-column
+  proxy" phrases are met by `rowSelectFlags()` (a selection names single
+  tiles) and `toggleCurrent` marking one tile. The §C fallback (a second
+  view) was not needed.
+- The plan's `fileIndexOfRow(int viewRow)` presumes rows correspond 1:1,
+  which a grid cannot; implemented as `fileIndexOf(const QModelIndex
+  &viewIndex)` (view cell → file row) plus `viewIndexOfFile(int fileRow)`
+  — the same contract (every index that crosses between the view and the
+  file proxy passes through them), tagged `@MX:WARN` per §L.
+- `setTileEdge(int)` added beyond the §H list: M0's measurement needs
+  256 px tiles and the checks pin deterministic column counts; M5's
+  wheel/Settings work folds it in.
+- A `changeGrid` wrapper (take cursor/marks by path, change, restore)
+  around every grid reset — the §D note "columns changes on resize; the
+  proxy then resets itself (the marks are restored by path)" generalised
+  to source changes, which the live filter step of AC-015 needs.
+
+**Nothing left for M0; the milestone is green and committed.** M1+ own
+the engine, viewer, previews, switch, wheel and CI.
 
 ## §E.3 Run-phase Audit-Ready Signal
 
