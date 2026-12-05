@@ -1085,6 +1085,67 @@ these pictures belongs to the review (acceptance.md §D.4).
   two small const accessors beyond the §E/§H sketches, the only window
   the `--tiles` wait has on "nothing in flight".
 
+### M6 — CI and delivery (REQ-022; AC-022) — DONE, the CI half awaits its run
+
+Solo, serial; on top of M5 (`f4d4c8d`). Committed on `WT-thumb-images`
+with this evidence in one commit.
+
+**1. The local bundle check** — `macdeployqt` (Qt 6.10.3,
+`~/Qt/6.10.3/macos/bin/macdeployqt`) run on a **copy** of the built app
+(`cp -R build/bin/rust-commander.app /tmp/moai-thumb-run/deploy/`, never
+on the only copy; the deployed copy stays outside the repository and is
+not committed). Exit 0. The verbatim listing of
+`Contents/PlugIns/imageformats/`:
+
+```
+total 3344
+drwxr-xr-x@ 6 chimin  wheel      192 Dec  5 16:07 .
+drwxr-xr-x@ 8 chimin  wheel      256 Dec  5 16:07 ..
+-rwxr-xr-x@ 1 chimin  wheel   189104 Dec  5 16:07 libqgif.dylib
+-rwxr-xr-x@ 1 chimin  wheel   174704 Dec  5 16:07 libqico.dylib
+-rwxr-xr-x@ 1 chimin  wheel  1167328 Dec  5 16:07 libqjpeg.dylib
+-rwxr-xr-x@ 1 chimin  wheel   174352 Dec  5 16:07 libqsvg.dylib
+```
+
+**The finding, exactly as plan M6 provides for it:** the SVG plugin is
+in the bundle (`libqsvg.dylib`), but **no WebP plugin and no TIFF
+plugin** — this machine's Qt install lacks the `qtimageformats` add-on
+(the fact M0 recorded from `supportedImageFormats()`: no webp, no
+tiff). The local listing therefore cannot be AC-022's full evidence;
+per plan M6 item 1 the finding is recorded here and **the CI listing is
+the evidence instead**.
+
+**2. The CI change** (`.github/workflows/ci.yml`, 46 added lines, no
+step shortened or weakened):
+
+- both jobs' `jurplel/install-qt-action@v4` gained
+  **`modules: 'qtimageformats'`** beside the existing
+  `archives: 'qtbase qtsvg'` (macOS job's Install Qt, Windows job's
+  alike). **The `modules` beside `archives` form is UNVERIFIED until a
+  CI run reads its install log** — M0 could not establish it locally
+  (research §10 item 8); if the combination is rejected, the fallback
+  the research names is dropping `archives` and trying
+  `modules: 'qtsvg qtimageformats'`.
+- a step after each deployer that **lists `imageformats` and fails
+  unless the WebP, the TIFF and the SVG plugins are all there**:
+  "The image format plugins are in the bundle" (macOS, after Package,
+  before the packaged-app check) greps the listing for `libqwebp`,
+  `libqtiff` and `libqsvg`; "The image format plugins are in the stage"
+  (Windows, after Package, before the upload) filters
+  `dist/rust-commander/imageformats` for `qwebp`, `qtiff`, `qsvg` DLLs.
+  A missing plugin fails the job with `::error::` / `throw`.
+
+**3. The Windows half is a pre-merge gate**, per plan M6 item 3: the PR
+of Route B is not merged before the Windows job is green with that
+listing in its log. Nothing of that gate can be exercised from this
+machine.
+
+**AC-022 verdict for this run: PARTIAL, with the reason** — the local
+macdeployqt half holds for the SVG plugin and is a recorded finding
+(not a pass) for WebP and TIFF; the CI install form and both listing
+steps are in place but only a CI run can confirm them. Reported NOT
+FULLY MET rather than passed.
+
 ## §E.3 Run-phase Audit-Ready Signal
 
 _<pending run-phase>_
