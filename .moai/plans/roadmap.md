@@ -51,7 +51,7 @@ work sits in the main checkout.
   partial: the WebP and TIFF plugins could not be listed locally); the
   hand checks named in its `progress.md` (`Ctrl+1` and `Ctrl+wheel` on a
   real Mac, the on-screen look).
-| SPEC-COLS-001 | run | 2026-12-05 | WT-cols-columns | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-cols-001`, cut from `main` at `320b4c5`. Tier S (the owner's choice), plan audit PASS at 1.0. The row was closed by mistake in `f65e0a2`, which also set the SPEC's status to implemented: nothing of this SPEC is on `main`. Restored here, status back to the run's. Started before `SPEC-THUMB-001` merged, by the owner's choice: both change `FileView.{h,cpp}` and `tests/fileview.cpp`, so the second to merge resolves that conflict. The brief's premise that the list is built on `QFileSystemModel` is wrong: the list is the custom `FileModel` |
+| SPEC-COLS-001 | sync (merge pending) | 2026-12-05 | WT-cols-columns | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-cols-001`, cut from `main` at `320b4c5`. Tier S (the owner's choice), plan audit PASS at 1.0. The row was closed by mistake in `f65e0a2`, which also set the SPEC's status to implemented: nothing of this SPEC is on `main`. Restored here, status back to the run's. Run complete, run review PASS at 89, documentation synced on the branch (`fe3ab06`, which contains `main`); the merge waits, by the owner's order, until `SPEC-TABS-001` has merged. Started before `SPEC-THUMB-001` merged, by the owner's choice: both change `FileView.{h,cpp}` and `tests/fileview.cpp`, so the second to merge resolves that conflict. The brief's premise that the list is built on `QFileSystemModel` is wrong: the list is the custom `FileModel` |
 | SPEC-UNDO-001 | run | 2026-12-05 | WT-undo-history | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-undo-001`, cut from `main` after `SPEC-OPS-001` and `SPEC-CLASH-001` were merged. Planned as `SPEC-UNDO-001` (Tier L), plan audit PASS at 0.87 on iteration 2; the owner started the run on the plan without a review round |
 
 ## State when this was written
@@ -247,7 +247,7 @@ behaviour nobody has tried (`SPEC-TABS-001/plan.md` §J-1).
 Run on 2026-12-05 as `SPEC-COLS-001` (Tier S, the owner's choice
 against the M estimate), plan audit PASS at 1.0, run review PASS at 89.
 The run is complete and the documentation is synced on the branch
-`WT-cols-columns`; the merge into `main` is not done yet. The "Check
+`WT-cols-columns`; the merge into `main` waits, by the owner's order, until `SPEC-TABS-001` has merged (its branch `WT-tab-menus` also adds to `tests/mainwindow.cpp` and `tests/fileview.cpp`). The "Check
 first" below was answered: the list is the custom `FileModel`, not
 `QFileSystemModel`, and the existing Type column is the kind column,
 so the SPEC adds Created and Extension only.
