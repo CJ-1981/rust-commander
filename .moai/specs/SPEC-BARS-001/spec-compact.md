@@ -1,34 +1,42 @@
 # SPEC-BARS-001 — Compact (for the run phase)
 
 Tool bar and context menu customization. Tier M,
-`depends_on: [SPEC-THUMB-001, SPEC-TABS-001]` — the run starts only
-after both have merged; re-read every cited line on the run's `main`
-first (plan.md §0, §J H-1) and re-count the inventories (THUMB adds
-`win.thumbnails` at the toolbar's end). M0 probes the Qt facts of
-`research.md` §8 before any edit.
+`depends_on: [SPEC-THUMB-001]` — the run starts only after THUMB-001
+has merged (`SPEC-TABS-001` merged at `efb7a99` and gates nothing);
+re-read every cited line on the run's `main` first (plan.md §0, §J
+H-1) and re-count the inventories (THUMB adds `win.thumbnails` at the
+toolbar's end: 27 entries on `main` today, 28 on the run's tree; the
+menu stays 18). M0 probes the Qt facts of `research.md` §8 before any
+edit.
 
 ## Requirements
 
 - **REQ-BARS-001** — two default inventories under stable ids
-  (`research.md` §2: toolbar, 26 entries; §3: menu, 18 entries);
+  (`research.md` §2: toolbar, 27 entries — today's adjacent
+  `sep.theme` + `sep.tools` pair both in; §3: menu, 18 entries);
   nothing stored = exactly these, both panes alike.
 - **REQ-BARS-002** — the tool bar shows the stored entries in the
-  stored order, both panes; an unknown stored id is dropped without an
-  error; a never-seen entry lands after its default predecessor (or
-  first when nothing before it is shown).
+  stored order, both panes; a present-but-**empty** choice hides
+  every entry and stays so across starts (only a missing key is the
+  defaults); an unknown stored id is dropped without an error; a
+  duplicate id collapses to its first occurrence; a never-seen entry
+  lands after its default predecessor (or first when nothing before
+  it is shown).
 - **REQ-BARS-003** — right-click on a tool bar offers "Customize tool
   bar…": a small dialog (shown list in order, hidden list beside,
   Up/Down, take out/put back, Restore defaults, OK/Cancel); OK applies
   to both panes at once and stores; Cancel changes nothing.
 - **REQ-BARS-004** — "Restore defaults" clears both stored choices and
   the defaults come back everywhere.
-- **REQ-BARS-005** — a hidden button's command still works from the
-  menu bar, the key row and its shortcut, and keeps following the
-  active pane's state.
+- **REQ-BARS-005** — a hidden entry's command still works every way it
+  works today apart from the hidden button (window actions: menu bar,
+  key row, shortcut; the pane's Open/Terminal: the context menu and
+  the menu bar; the theme door: the View menu's Theme submenu) and
+  keeps following the active pane's state.
 - **REQ-BARS-006** — the context menu (rows and empty space alike)
   shows the stored entries in the stored order; "Copy to clipboard"
   moves and hides as one entry, its three text copies unchanged; the
-  unknown/never-seen rules apply as to the tool bar.
+  unknown/duplicate/never-seen rules apply as to the tool bar.
 - **REQ-BARS-007** — `fillContextMenu` stays the complete 18-entry
   default filler whatever is stored (the palette's gathering source);
   a hidden menu command still runs from the menu bar and its key.
@@ -45,7 +53,7 @@ first (plan.md §0, §J H-1) and re-count the inventories (THUMB adds
 
 ## Acceptance criteria
 
-Eleven, Given-When-Then in `acceptance.md` §D; plan.md §H maps each to
+Twelve, Given-When-Then in `acceptance.md` §D; plan.md §H maps each to
 its slot and milestone.
 
 | AC | Requirement | Test (program) |
@@ -61,12 +69,14 @@ its slot and milestone.
 | AC-009 | 008 | `theShownMenuEndsWithItsCustomizeEntry` (panewidget) |
 | AC-010 | 009 | `theChoicesSurviveARestartAndAnOldStoreReadsAsDefaults` (mainwindow) |
 | AC-011 | 010 | `theFunctionKeyRowCanBeHiddenAndIsRemembered` (mainwindow) |
+| AC-012 | 002 | `anEmptyStoredChoiceKeepsEverythingHidden` (mainwindow) |
 
 Expected totals (the deltas are the claim; absolutes re-measured at
-M0 on the merged `main`): `test_panewidget` +7 slots (Totals 48 -> 55
-on the baseline measured 2026-12-05), `test_mainwindow` +9 slots
-(Totals 52 -> 61); the suite green, no other program changed by this
-SPEC.
+M0 on the merged `main`): `test_panewidget` +7 slots (Totals 66 -> 73
+on the baseline measured 2026-12-05 on today's merged `main`),
+`test_mainwindow` +10 slots (Totals 58 -> 68); the suite green — 18
+programs today, 20 after THUMB-001's merge; no other program changed
+by this SPEC.
 
 ## Files to modify
 
@@ -97,7 +107,13 @@ icon), `src/ops`, `src/tools`, `src/viewer`, `README.md` (sync phase).
 - A never-seen entry is placed after its default predecessor, not
   appended at the end (`plan.md` §D).
 - Keys written at OK / at Restore defaults, not at quit; a missing key
-  is the defaults (`plan.md` §E).
+  is the defaults, a **present-but-empty key is "hide every entry"**
+  (kept across starts), and a repeated id collapses to its first
+  occurrence — decided at the audit-1 revision, `plan.md` §B, §E.
+- The default keeps today's adjacent separator pair (`sep.theme` +
+  `sep.tools`) rather than normalizing to one — normalizing would be a
+  visible default change only the owner can order (`plan.md` §E, §J
+  H-11).
 - The key row is in this SPEC as hide-or-show of the eight buttons
   only (`plan.md` §F).
 
