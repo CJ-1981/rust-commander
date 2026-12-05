@@ -18,6 +18,18 @@ Core principles (1-4) + six Agent Core Behaviors: `.claude/rules/moai/core/moai-
 
 ---
 
+## 1.5 SPEC Take-on Rule (several sessions share this checkout)
+
+[HARD] Before `plan`, `run` or `sync` of a SPEC, read the **In progress** table at the top of `.moai/plans/roadmap.md`:
+
+1. If the SPEC has a row, stop: report the row (phase, started, branch, session note) to the user and do not plan, run or sync it. A row older than a day with nothing committed is probably an abandoned session; ask the user before removing it.
+2. If it has no row, add one first — phase (`plan`, `run` or `sync`), today's date, the branch (`-` while the work sits in the main checkout), a note naming the session — then start.
+3. Remove the row when the SPEC is committed, or when the user gives it up. Record the SPEC's real ID in the roadmap's "Crossing out" section if it differs from the proposed one.
+
+The proposed SPECs and their briefs are in the same file; a SPEC that is not in the roadmap yet gets its brief added there when it is planned.
+
+---
+
 ## 2. Request Processing Pipeline
 
 **Analyze-First** is the default main-session orchestration behavior: every request — in any input language, with or without a `/moai` subcommand — flows through one ordered pipeline, beginning with intent analysis (classify meaning, language-independent, never keyword-gated). The structured Intent Router (P1 subcommand fast-path + P3 semantic classification) lives in the `/moai` skill (`.claude/skills/moai/SKILL.md`).

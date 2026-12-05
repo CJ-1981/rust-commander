@@ -1,0 +1,367 @@
+# Rust Commander — Roadmap
+
+A gap analysis against [Ferry](https://www.indus3.org/ferry/features.html)
+(macOS only, native), turned into a staged roadmap. Written on 2026-12-05
+against `main` at `f3900bf`.
+
+## How to read this file
+
+- Every SPEC ID in stages B-G is a **proposal**. None of those SPECs exists;
+  the folder and the documents are made by `/moai plan` when a session starts
+  one. If a name is taken by then, pick the next free one.
+- "Size" is an estimate (S / M / L) from the README and the SPECs, not from
+  reading the code of every module. Re-estimate in the plan phase.
+- The "Have" column of the gap table comes from the README and the SPECs.
+  The source was not re-read for this file. A feature the README does not
+  mention is listed as a gap even where a small version of it may exist.
+  Check the code before planning a SPEC that would touch such an item.
+
+## In progress
+
+A session that starts the plan, run or sync of a SPEC adds a row here first,
+and removes it when the SPEC is committed or given up. A SPEC with a row is
+being worked on: do not plan or run it in another session. A row older than
+a day with nothing committed is probably an abandoned session; ask the owner
+before removing it.
+
+The phase is `plan`, `run` or `sync`. The branch column is `-` while the
+work sits in the main checkout.
+
+| SPEC | Phase | Started | Branch | Session note |
+|---|---|---|---|---|
+| | | | | |
+
+## State when this was written
+
+- `SPEC-CLIP-001` (copy, cut, paste for files) is committed (`f3900bf`).
+- Three SPECs are written and audit-ready, none run yet:
+  - `SPEC-PATH-001` (M) — Copy path and name, Copy name, Copy path.
+  - `SPEC-VIEW-001` (M) — syntax highlighting in the viewer and the editor.
+  - `SPEC-THUMB-001` (L) — thumbnails, a tile view, an image viewer.
+
+### Before the first new SPEC is run
+
+- `SPEC-THUMB-001`'s plan audit did not pass: iteration 1 scored 0.69
+  against the 0.85 a Tier L SPEC needs, and a second audit was not run.
+  Have it audited again before its run phase.
+- The baselines in the three plans were each measured before `SPEC-CLIP-001`
+  was committed, and each SPEC adds tests to programs the others change too.
+  Re-read the counts at the start of each run.
+- `SPEC-PATH-001`, `SPEC-VIEW-001`, `SPEC-THUMB-001` and three
+  `.moai/state/routing-pending-*.json` files are not tracked by git.
+
+## Gap analysis, by Ferry's sections
+
+Of the roughly 240 features Ferry lists: about 50 are here (some partly),
+6 are in the three pending SPECs, about 175 are gaps, and about 8 are
+macOS-only by nature (close button, Dock menu, Quick Actions, Finder
+comments, iCloud sync of connections, the license).
+
+| Ferry section | Have | In a pending SPEC | Gap |
+|---|---|---|---|
+| Window and panels | Two panes, command line, function-key row, divider that snaps, swap, clickable path, restored layout | — | Sidebar, stacked or single-panel layout, layout presets, hide or customize tool bars, status line (counts, selection size, free space), recent folders, drop onto a path button |
+| Tabs | Remembered, renamed, dragged into order | — | Lock tab, keep tab open, drop files on a tab, drag a tab to the other pane, close others, reopen a closed tab |
+| Getting around | Back, forward, up with the same selection; typed path with completion; auto-refresh | — | Single-click open, move to the nearest existing folder when one disappears, cloud badges, Download Now and Free Up Space |
+| Views and sorting | Four columns, sort by column, live filter, folder sizes, nine colour schemes, text size | Tile view with thumbnails, tile zoom | Date created, kind, extension, tags and other columns; choose and reorder columns; in-list tree; column view; pin to top; flat view; find big files; natural sort and folders-first as settings; empty-folder message; fonts; custom theme |
+| Previews | Text viewer | Image viewer with fit and zoom, more image formats | Quick Look, a preview in the other pane, a preview pane, hover preview, folder preview, hex viewer, slideshow |
+| Working with files | Copy, cut, paste, F5 and F6, new folder and file, trash, delete for good, checksums, duplicates, multi-rename, compare, keyboard marking | Copy path and name | Undo, Duplicate, Keep both and Rename on a clash, Move To and Copy To with recent folders, new folder with selection, paste text as a file, hide or unhide, permissions, Put Back, folder tree as text, Open With several files |
+| Copying | Progress window with Stop, jobs queued one at a time | — | Pause and resume, speed graph and time left, a visible queue, close the window and keep copying, instant same-disk copies |
+| Clipboard history | — | — | All of it |
+| Organize Automatically | — | — | All of it |
+| Batch Rename | Masks, counters, dates, find and replace with regex, case, preview | — | Swap names, all-or-nothing on error, undo, saved settings |
+| Compare files and folders | Text compare with intra-line marks, next and previous difference, ignore spaces | — | Hide unchanged lines, image compare, byte compare, folder compare |
+| Sync Folders | — | — | All of it |
+| Drag and drop | Between panes, onto folders, to and from Finder or Explorer | — | Onto tabs and favorites, copy-or-move label during the drag, spring-loaded folders |
+| Archives | — | — | All of it, including Compress |
+| Servers and network | — | — | SFTP, FTP, WebDAV, S3, connection manager |
+| Workspaces and sidebar places | Favorites in a Go menu and a hotlist | — | Workspaces, favorites with shortcuts, drives with eject, tags |
+| Search and Recents | Find Files with wildcards and regex | — | Whole-machine search, Recents |
+| Get Info | Properties window | — | Media details, app version, disk usage, copy as text |
+| Markdown and text editor | Editor with encoding-preserving save | Syntax colours for 14 language groups | Line numbers, find and replace, Markdown styled view, CSV as a table, reload on external change, spell check, export PDF |
+| Notes | — | — | All of it |
+| Command line and terminal | Command line with completion and history, `cd` follows the panel, external terminal | — | Embedded terminal, choice of terminal app |
+| Made to fit you | Themes, text size | — | Command palette, shortcut editor, settings search, tool bar and context menu customization |
+| Native and private | Offline, no account, self-updater | — | Changelog in Help, accessibility, export settings in one file |
+
+## Roadmap
+
+| Stage | SPECs (proposed) | Why in this order |
+|---|---|---|
+| A. Run what is written | `SPEC-PATH-001`, then `SPEC-VIEW-001`, then `SPEC-THUMB-001` | PATH is smallest and finishes the clipboard work. VIEW and THUMB both change the F3/F4 path, so VIEW goes first and THUMB builds on it. |
+| B. File operations | OPS-001, CLASH-001, UNDO-001 | The clearest gap for a file manager. The clash choices are a prerequisite for sync. |
+| C. Navigation and layout | WORK-001, TABS-001, COLS-001, SORT-001, PANELS-001 | Workspaces is cheap. Columns and layout depend on what `QFileSystemModel` provides, which the plan has to establish. |
+| D. Preview and viewer | HEX-001, EDIT-001, PREVIEW-001 | PREVIEW reuses the engine of THUMB-001, so it waits for it. |
+| E. Customization | PALETTE-001, SETTINGS-001, BARS-001 | The palette lists the actions `MainWindow::createMenus()` already collects. |
+| F. Power tools | FLAT-001, DIRCMP-001, BASKET-001, CLIPHIST-001, ARCH-001, SYNC-001, ARCH-002 | Each can stand alone, except sync. Archive browsing conflicts with keeping `QFileSystemModel`, so extract comes first. |
+| G. Reach | SFTP-001, SEARCH-001, NET-001, S3-001 | Servers need a virtual folder layer that does not exist yet. |
+
+Stages B to D can overlap: they touch different files, as long as no two
+write-capable runs work in the same checkout at once.
+
+### Not scheduled
+
+Notes, image and video conversion, metadata editing, text from pictures,
+the video downloader, layout presets, Organize Automatically, an embedded
+terminal. Each is large and far from what the project is. Any of them can
+be picked up later from the gap table.
+
+## SPEC briefs
+
+One brief per proposed SPEC, for the session that plans it. Each lists what
+it should close, where it probably lands, what it depends on, and what has
+to be decided or checked first.
+
+### Stage B — File operations
+
+#### OPS-001 — Operation queue with pause and resume (M)
+
+- **Closes:** pause and resume, speed and time left, a visible list of the
+  waiting jobs, cancelling one waiting job without stopping the running one,
+  a progress window that can be closed while the work goes on.
+- **Where:** `src/ops/OperationRunner.{h,cpp}` (the queue, the worker
+  thread, the cancel flag are there), the progress window made per job in
+  `src/app/Dialogs.{h,cpp}`, `FileOps::Progress::tick`.
+- **Depends on:** stage A (it changes how jobs are shown; nothing else).
+- **Check first:** whether pause can block the worker cleanly at the point
+  where `tick` returns false, and whether that can be done without holding
+  the mutex the overwrite prompt uses. Time left needs `tick` to keep
+  timestamps. The test helpers that wait on `OperationRunner::finished` will
+  change with a persistent queue window.
+
+#### CLASH-001 — Keep both, Rename, and a Merge choice on a clash (S–M)
+
+- **Closes:** Keep both (a number added to the new name), Rename, and an
+  explicit Merge or Replace when a folder meets a folder of the same name.
+- **Where:** the overwrite prompt in `src/app/Dialogs.{h,cpp}`, the copy and
+  move paths in `src/ops/FileOps.cpp`.
+- **Depends on:** stage A. Should be planned after OPS-001 so the two agree
+  on where the prompt lives.
+- **Today:** Replace, Skip, Replace all, Skip all, Cancel; a folder onto a
+  folder of the same name merges.
+
+#### UNDO-001 — Undo for trash, copy, move, rename, new folder (L)
+
+- **Closes:** undo of the last N operations (Ferry keeps 30 steps), redo.
+- **Where:** a new journal beside `OperationRunner`; every operation has to
+  record what it did, item by item.
+- **Depends on:** OPS-001 and CLASH-001, since undo has to reverse what they
+  produce (a replaced file restored, a "keep both" name removed).
+- **Note:** `SPEC-CLIP-001` excluded undo from its own scope; this is the
+  SPEC that takes it on.
+
+### Stage C — Navigation and layout
+
+#### WORK-001 — Workspaces (S)
+
+- **Closes:** save the tabs of both panes, with their folders and names,
+  under a name; bring a set back in one step; manage the list.
+- **Where:** `src/app/Settings.{h,cpp}` (already stores the tabs per pane),
+  a menu in `MainWindow`.
+- **Depends on:** stage A (TABS-001 changes the tab state; plan WORK-001
+  after TABS-001 if both are wanted, or keep it to folders and names only).
+
+#### TABS-001 — Tab lock, keep open, drop on a tab, drag to the other pane (M)
+
+- **Closes:** lock a tab to its folder, keep a tab open, drop files on a tab,
+  hold a drag over a tab to switch to it, drag a tab to the other pane
+  (copy with a modifier), close the other tabs, reopen a closed tab.
+- **Where:** `src/panels/PaneWidget.{h,cpp}` (owns the tab bar and the tab
+  state).
+- **Depends on:** stage A (`SPEC-UI-001` and `SPEC-THUMB-001` both change
+  `PaneWidget`).
+
+#### COLS-001 — Column chooser (M)
+
+- **Closes:** columns for date created, kind and extension (with names
+  shown without their extension, as Total Commander does); choosing and
+  reordering the columns per pane.
+- **Where:** `src/panels/FileModel.{h,cpp}`, `FileView.{h,cpp}`,
+  `Settings.{h,cpp}`.
+- **Depends on:** stage A (`SPEC-THUMB-001` changes `FileView`).
+- **Check first:** which of the values `QFileSystemModel` already provides
+  (date created yes; kind is the OS type description), so the SPEC asks only
+  for what is missing.
+
+#### SORT-001 — Sort order settings and the empty-folder message (S)
+
+- **Closes:** natural sort or alphabetical, folders first or mixed in; a
+  message in an empty folder.
+- **Where:** `src/panels/FileProxyModel.{h,cpp}`, `FileView`, `Settings`.
+- **Depends on:** nothing beyond stage A.
+
+#### PANELS-001 — Single panel and stacked layout (M)
+
+- **Closes:** one panel or two; two panels one under the other; drag a panel
+  header to move it.
+- **Where:** `src/app/MainWindow.{h,cpp}` (the panes and their divider live
+  there), `Settings`.
+- **Depends on:** PREVIEW-001 is the largest consumer of "where can a pane
+  go"; plan PANELS-001 before it.
+
+### Stage D — Preview and viewer
+
+#### HEX-001 — Hex viewer (M)
+
+- **Closes:** any file as hex, with the offset and the characters beside the
+  bytes, of files of many gigabytes (only the rows on screen are read).
+- **Where:** a new window or mode beside `src/viewer/ViewerWindow.{h,cpp}`;
+  a branch in the F3 path in `PaneWidget`.
+- **Depends on:** `SPEC-VIEW-001` and `SPEC-THUMB-001` (both change that
+  F3 branch).
+
+#### EDIT-001 — Editor: line numbers, find and replace, reload on change (M)
+
+- **Closes:** line numbers, find and replace, a file changed in another app
+  shows the new version (asking when there are unsaved changes).
+- **Where:** `src/viewer/ViewerWindow.{h,cpp}`.
+- **Depends on:** `SPEC-VIEW-001`.
+- **Check first:** whether the editor has a find dialog today; the README
+  does not say.
+
+#### PREVIEW-001 — Preview in the other pane, or a preview pane (M–L)
+
+- **Closes:** a live preview that follows the selection (images, text), on
+  the other panel or as a third pane.
+- **Where:** a new widget; the decoding and the caches of
+  `src/ops/Thumbnails.{h,cpp}` (made by `SPEC-THUMB-001`).
+- **Depends on:** `SPEC-THUMB-001`, which names a side-panel preview as out
+  of its scope for exactly this reason. PANELS-001 for a third pane.
+
+### Stage E — Customization
+
+#### PALETTE-001 — Command palette (S–M)
+
+- **Closes:** one shortcut opens every action the window has; type part of
+  its name; Return runs the top hit.
+- **Where:** a small widget over the list of actions that
+  `MainWindow::createMenus()` already collects.
+- **Depends on:** stage A.
+- **Decide first:** plain substring matching (the default here, since
+  `SPEC-CLIP-001` ruled out fuzzy matching) or fuzzy matching.
+
+#### SETTINGS-001 — Settings dialog with search, shortcut editor, terminal
+choice (M)
+
+- **Closes:** find a setting by typing part of its name; change any
+  shortcut; pick the terminal app.
+- **Where:** `src/app/Settings.{h,cpp}` (a dialog over what it stores
+  today), the shortcuts as they are created in `MainWindow`.
+- **Depends on:** PALETTE-001, which is the first consumer of a list of
+  every action with its shortcut.
+
+#### BARS-001 — Tool bar and context menu customization (M)
+
+- **Closes:** choose the buttons of the tool bars and their order; choose
+  which items the context menu shows and in what order.
+- **Where:** `PaneWidget` (tool bar, context menu), `MainWindow`
+  (function-key row).
+- **Depends on:** stage A (`SPEC-THUMB-001` adds a tool bar button;
+  `SPEC-PATH-001` adds context menu items).
+
+### Stage F — Power tools
+
+#### FLAT-001 — Flat view and find big files (M)
+
+- **Closes:** every file in a folder and its subfolders in one list, with a
+  location column; every file over a chosen size, biggest first. The results
+  work like files: select, copy, move, trash.
+- **Where:** `src/tools/FileSearch.cpp` (the recursive walk exists), a way
+  to show a list that is not a folder in a pane.
+- **Depends on:** stage A.
+- **Check first:** how a pane can show something other than a
+  `QFileSystemModel` folder. This is the same question SEARCH-001 has.
+
+#### DIRCMP-001 — Compare folders (M)
+
+- **Closes:** what is missing or newer on either side of two folders gets
+  selected in both panes; a summary window; compare by content.
+- **Where:** a new tool in `src/tools/`, beside `LineDiff` and
+  `Checksums`.
+- **Depends on:** nothing beyond stage A.
+
+#### BASKET-001 — File basket (M)
+
+- **Closes:** collect files from different folders and work on them
+  together; it lasts until the app quits.
+- **Where:** a list in `MainWindow` or `PaneWidget`, plus the non-folder
+  listing of FLAT-001.
+- **Depends on:** FLAT-001.
+
+#### CLIPHIST-001 — Clipboard history (M)
+
+- **Closes:** the last N things copied in any app (text, files, pictures);
+  search, pause, remove, clear; kept in memory only; what apps mark as
+  secret is never kept; an exclusion list of apps.
+- **Where:** a new module in `src/ops/`, beside `Clipboard.{h,cpp}`.
+- **Depends on:** stage A.
+- **Decide first:** a clipboard listener runs the whole time the app is
+  open, on both platforms. The privacy rules above should be requirements,
+  not options.
+
+#### ARCH-001 — Compress and extract (M)
+
+- **Closes:** compress the selection to ZIP and TAR formats; extract here,
+  to a new folder, to the other panel; stop when the disk is nearly full or
+  an archive unpacks far beyond its size.
+- **Where:** a new module in `src/ops/`, jobs through `OperationRunner`.
+- **Depends on:** OPS-001 (long jobs with progress and cancel).
+- **Decide first:** a library (libarchive, or Qt's own `qCompress` for ZIP
+  only) and its licence.
+
+#### SYNC-001 — Sync folders (L)
+
+- **Closes:** update one way, mirror, two-way; a preview of every copy and
+  removal before anything happens; removed and replaced files go to the
+  Trash; saved pairs of folders.
+- **Where:** a new tool in `src/tools/`, the operations of `src/ops/`.
+- **Depends on:** CLASH-001, UNDO-001, DIRCMP-001 (the comparison is the
+  first half of a sync).
+
+#### ARCH-002 — Browse archives as folders (L)
+
+- **Closes:** open a ZIP, TAR, 7-Zip or RAR as a folder; copy in and out.
+- **Where:** the same non-folder listing FLAT-001 needs, plus a library.
+- **Depends on:** ARCH-001, FLAT-001.
+- **Note:** the panes are built on `QFileSystemModel`, and `SPEC-UI-001`
+  decided to keep it rather than write a custom tree model. This SPEC has
+  to show how a virtual folder fits before it is scheduled.
+
+### Stage G — Reach
+
+#### SFTP-001 — SFTP folders in a panel (L)
+
+- **Closes:** browse, copy, move, rename, delete on an SFTP server with the
+  system's ssh keys, agent and config; a file is uploaded under a temporary
+  name and takes its real one when complete.
+- **Where:** a virtual folder layer over the panes, a new module in `src/ops/`.
+- **Depends on:** ARCH-002 or FLAT-001, whichever first establishes how a
+  pane shows something that is not a folder.
+- **Decide first:** a library (libssh2 or libssh) and its licence, or the
+  system `ssh`/`sftp` binary.
+
+#### SEARCH-001 — Whole-machine search and Recents on macOS (M)
+
+- **Closes:** search the Mac by name with Spotlight, the results worked like
+  a folder; a list of recently opened files.
+- **Where:** a new tool in `src/tools/`; the non-folder listing of FLAT-001.
+- **Depends on:** FLAT-001.
+- **Note:** macOS only. Windows would need a different source (the Windows
+  index), which should be its own SPEC or left out.
+
+#### NET-001 — FTP and WebDAV (L)
+
+- **Closes:** FTP with TLS (asking before going on without it), WebDAV for
+  Nextcloud, ownCloud, Synology and web hosts.
+- **Depends on:** SFTP-001, which establishes the server layer.
+
+#### S3-001 — S3 and S3-compatible storage (L)
+
+- **Closes:** buckets and folders open in a panel.
+- **Depends on:** NET-001.
+
+## Crossing out
+
+When a SPEC is planned, add its real ID and folder name here if they differ
+from the proposal, so later sessions do not plan the same work twice. When
+it is committed, move its line from the roadmap to the gap table's "Have"
+column.
