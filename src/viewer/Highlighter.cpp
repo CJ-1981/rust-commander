@@ -90,6 +90,7 @@ const QList<Language> &languages()
         {"C/C++",
          {},
          {"c", "cpp", "cc", "cxx", "h", "hpp", "hh"},
+         {"/*", "*/"},
          {
              rule(Kind::Comment, R"(/\*.*?\*/)"),
              rule(Kind::Comment, R"(//[^\n]*)"),
@@ -104,6 +105,7 @@ const QList<Language> &languages()
         {"CMake",
          {"CMakeLists.txt"},
          {"cmake"},
+         {{}, {}},
          {
              rule(Kind::Comment, R"(#[^\n]*)"),
              rule(Kind::String, R"("[^"\n]*")"),
@@ -115,7 +117,11 @@ const QList<Language> &languages()
         {"Markdown",
          {},
          {"md"},
+         {{}, {}},
          {
+             // The fence lines only: nothing spans them, the code inside
+             // stays plain.
+             rule(Kind::Comment, R"(^`{3,}[^\n]*)"),
              rule(Kind::Comment, R"(`[^`\n]+`)"),
              rule(Kind::String, R"(\[[^\]\n]*\]\([^)\n]*\))"),
              rule(Kind::Keyword, R"(^#{1,6}[^\n]*)"),
@@ -124,6 +130,7 @@ const QList<Language> &languages()
         {"JSON",
          {},
          {"json"},
+         {{}, {}},
          {
              rule(Kind::String, R"("(?:[^"\\\n]|\\.)*")"),
              rule(Kind::String, R"("[^"\n]*$)"),
@@ -133,6 +140,7 @@ const QList<Language> &languages()
         {"INI/TOML",
          {},
          {"ini", "toml", "cfg", "conf", "properties"},
+         {{}, {}},
          {
              rule(Kind::Comment, R"([;#][^\n]*)"),
              rule(Kind::String, R"("[^"\n]*")"),
@@ -148,6 +156,7 @@ const QList<Language> &languages()
         {"shell",
          {"Makefile"},
          {"sh", "bash", "zsh"},
+         {{}, {}},
          {
              rule(Kind::Comment, R"(#[^\n]*)"),
              dqString(),
@@ -161,6 +170,7 @@ const QList<Language> &languages()
         {"Python",
          {},
          {"py"},
+         {R"(""")", R"(""")", Kind::String},
          {
              rule(Kind::Comment, R"(#[^\n]*)"),
              dqString(),
@@ -174,6 +184,7 @@ const QList<Language> &languages()
         {"JavaScript/TypeScript",
          {},
          {"js", "jsx", "ts", "tsx", "mjs"},
+         {"/*", "*/"},
          {
              rule(Kind::Comment, R"(/\*.*?\*/)"),
              rule(Kind::Comment, R"(//[^\n]*)"),
@@ -190,6 +201,7 @@ const QList<Language> &languages()
         {"Rust",
          {},
          {"rs"},
+         {"/*", "*/"},
          {
              rule(Kind::Comment, R"(/\*.*?\*/)"),
              rule(Kind::Comment, R"(//[^\n]*)"),
@@ -203,6 +215,7 @@ const QList<Language> &languages()
         {"HTML",
          {},
          {"html", "htm"},
+         {"<!--", "-->"},
          {
              rule(Kind::Comment, R"(<!--.*?-->)"),
              rule(Kind::String, R"("[^"\n]*")"),
@@ -214,6 +227,7 @@ const QList<Language> &languages()
         {"XML",
          {},
          {"xml"},
+         {"<!--", "-->"},
          {
              rule(Kind::Comment, R"(<!--.*?-->)"),
              rule(Kind::String, R"("[^"\n]*")"),
@@ -226,6 +240,7 @@ const QList<Language> &languages()
         {"CSS",
          {},
          {"css"},
+         {"/*", "*/"},
          {
              rule(Kind::Comment, R"(/\*.*?\*/)"),
              rule(Kind::String, R"("[^"\n]*")"),
@@ -239,6 +254,7 @@ const QList<Language> &languages()
         {"YAML",
          {},
          {"yml", "yaml"},
+         {{}, {}},
          {
              rule(Kind::Comment, R"(#[^\n]*)"),
              rule(Kind::String, R"("[^"\n]*")"),
@@ -251,6 +267,7 @@ const QList<Language> &languages()
         {"Dockerfile",
          {"Dockerfile"},
          {},
+         {{}, {}},
          {
              rule(Kind::Comment, R"(#[^\n]*)"),
              rule(Kind::String, R"("[^"\n]*")"),
@@ -320,22 +337,68 @@ Highlighter *Highlighter::forFile(const QString &path, QTextDocument *document)
 void Highlighter::highlightBlock(const QString &text)
 {
     QByteArray taken(text.size(), 0);
+    colorSpan(text, &taken);
     for (const Rule &rule : m_language.rules) {
         QRegularExpressionMatchIterator matches = rule.pattern.globalMatch(text);
         while (matches.hasNext()) {
             const QRegularExpressionMatch match = matches.next();
-            const int start = match.capturedStart();
-            const int length = match.capturedLength();
-            if (length <= 0) {
-                continue;
-            }
-            const auto begin = taken.begin() + start;
-            const auto end = begin + length;
-            if (std::find(begin, end, char(1)) != end) {
-                continue;
-            }
-            std::fill(begin, end, char(1));
-            setFormat(start, length, m_formats[int(rule.kind)]);
+            colorRange(match.capturedStart(), match.capturedLength(), rule.kind, &taken);
         }
     }
+}
+
+void Highlighter::colorRange(int start, int length, Kind kind, QByteArray *taken)
+{
+    if (length <= 0) {
+        return;
+    }
+    const auto begin = taken->begin() + start;
+    const auto end = begin + length;
+    if (std::find(begin, end, char(1)) != end) {
+        return;
+    }
+    std::fill(begin, end, char(1));
+    setFormat(start, length, m_formats[int(kind)]);
+}
+
+// @MX:WARN: [SPEC-VIEW-001] the block state belongs to the language's own
+// construct: 1 is inside it, 0 is not, and a language without one never sets
+// a state (-1, "not inside anything"). The construct is colored before the
+// rules run, so a comment marker inside it can take nothing over.
+void Highlighter::colorSpan(const QString &text, QByteArray *taken)
+{
+    const Span &span = m_language.span;
+    if (span.start.isEmpty()) {
+        return;
+    }
+    int from = 0;
+    bool inside = previousBlockState() == 1;
+    while (true) {
+        if (inside) {
+            const int end = text.indexOf(span.end, from);
+            if (end < 0) {
+                colorRange(from, text.size() - from, span.kind, taken);
+                break;
+            }
+            const int stop = end + span.end.size();
+            colorRange(from, stop - from, span.kind, taken);
+            from = stop;
+            inside = false;
+            continue;
+        }
+        const int start = text.indexOf(span.start, from);
+        if (start < 0) {
+            break;
+        }
+        const int end = text.indexOf(span.end, start + span.start.size());
+        if (end < 0) {
+            colorRange(start, text.size() - start, span.kind, taken);
+            inside = true;
+            break;
+        }
+        const int stop = end + span.end.size();
+        colorRange(start, stop - start, span.kind, taken);
+        from = stop;
+    }
+    setCurrentBlockState(inside ? 1 : 0);
 }

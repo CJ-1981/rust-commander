@@ -128,6 +128,11 @@ private slots:
     void aKeywordInsideAStringStaysAString();
     void anUnknownTypeHasNoColoredRanges();
     void everyKnownTypeResolvesToItsLanguage();
+    void aBlockCommentIsColoredAcrossLines();
+    void malformedInputIsColoredWithoutHarm();
+    void aPythonTripleQuoteStringSpansLines();
+    void anHtmlCommentSpansLines();
+    void markdownHeadingsCodeAndLinksAreColored();
 };
 
 void TestViewer::escapeClosesTheViewer()
@@ -450,6 +455,186 @@ void TestViewer::everyKnownTypeResolvesToItsLanguage()
     for (const char *path : {"a.txt", "noext", "CMakeLists.txt.bak", "README"}) {
         QVERIFY2(Highlighter::languageFor(QLatin1String(path)) == nullptr, path);
     }
+}
+
+void TestViewer::aBlockCommentIsColoredAcrossLines()
+{
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+
+    // A comment over three lines: opened after code, closed before code.
+    {
+        QTextDocument doc;
+        doc.setPlainText(QStringLiteral("int a; /* starts\nstill inside\nends */ int b;"));
+        Highlighter highlighter(*Highlighter::languageFor(QStringLiteral("a.cpp")), colors, &doc);
+        highlighter.rehighlight();
+        // Line 0 is code up to the comment.
+        QCOMPARE(rangesOf(&doc, 0, colors.keyword), QStringList({"int"}));
+        QCOMPARE(rangesOf(&doc, 0, colors.comment), QStringList({QStringLiteral("/* starts")}));
+        // Line 1 is nothing but comment, from column 0 to its end.
+        using Colored = QList<QPair<QString, QColor>>;
+        QCOMPARE(coloredTexts(&doc, 1),
+                 Colored({{QStringLiteral("still inside"), colors.comment}}));
+        // On line 2 the comment ends and the code after it colors again.
+        QCOMPARE(rangesOf(&doc, 2, colors.comment), QStringList({QStringLiteral("ends */")}));
+        QCOMPARE(rangesOf(&doc, 2, colors.keyword), QStringList({"int"}));
+    }
+
+    // A change on line 0 recolors the lines after it, and back again.
+    {
+        QTextDocument doc;
+        // The edit-driven rehighlight runs over the document's layout; a plain
+        // document makes one only when it is first asked for. A widget's
+        // document always has one.
+        doc.documentLayout();
+        doc.setPlainText(QStringLiteral("int a;\nint b;\n"));
+        Highlighter highlighter(*Highlighter::languageFor(QStringLiteral("a.cpp")), colors, &doc);
+        highlighter.rehighlight();
+        QCOMPARE(rangesOf(&doc, 1, colors.keyword), QStringList({"int"}));
+
+        QTextCursor cursor(&doc);
+        cursor.movePosition(QTextCursor::EndOfBlock);
+        cursor.insertText(QStringLiteral(" /*"));
+        QCoreApplication::processEvents();
+        QCOMPARE(coloredTexts(&doc, 1).size(), 1);
+        QCOMPARE(coloredTexts(&doc, 1).first().first, QStringLiteral("int b;"));
+        QCOMPARE(coloredTexts(&doc, 1).first().second, colors.comment);
+
+        doc.undo();
+        QCoreApplication::processEvents();
+        QCOMPARE(rangesOf(&doc, 1, colors.keyword), QStringList({"int"}));
+        QCOMPARE(coloredTexts(&doc, 1).size(), 1);
+    }
+}
+
+void TestViewer::malformedInputIsColoredWithoutHarm()
+{
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+    const Highlighter::Language *cpp = Highlighter::languageFor(QStringLiteral("a.cpp"));
+    QVERIFY(cpp != nullptr);
+
+    // A block comment that never closes colors the rest of the document.
+    {
+        const QString text = QStringLiteral("int a; /* never closes\nint b;\n");
+        QTextDocument doc;
+        doc.setPlainText(text);
+        Highlighter highlighter(*cpp, colors, &doc);
+        highlighter.rehighlight();
+        QCOMPARE(rangesOf(&doc, 1, colors.comment),
+                 QStringList({QStringLiteral("int b;")}));
+        // And whatever it colored, the text is the text it was given.
+        QCOMPARE(doc.toPlainText(), text);
+    }
+
+    // A quote that never closes ends at the end of its line.
+    {
+        const QString text = QStringLiteral("const char *s = \"unterminated\nint c;\n");
+        QTextDocument doc;
+        doc.setPlainText(text);
+        Highlighter highlighter(*cpp, colors, &doc);
+        highlighter.rehighlight();
+        QCOMPARE(rangesOf(&doc, 0, colors.string),
+                 QStringList({QStringLiteral("\"unterminated")}));
+        QCOMPARE(rangesOf(&doc, 1, colors.keyword), QStringList({"int"}));
+        QCOMPARE(coloredTexts(&doc, 1).size(), 1);
+        QCOMPARE(doc.toPlainText(), text);
+    }
+
+    // The empty, the very long, and the every-byte document all come back.
+    {
+        QTextDocument doc;
+        doc.setPlainText(QString());
+        Highlighter highlighter(*cpp, colors, &doc);
+        highlighter.rehighlight();
+        QCOMPARE(doc.toPlainText(), QString());
+
+        QTextDocument longLine;
+        longLine.setPlainText(QStringLiteral("x").repeated(100000));
+        Highlighter longHighlighter(*cpp, colors, &longLine);
+        longHighlighter.rehighlight();
+        QCOMPARE(longLine.toPlainText().size(), 100000);
+
+        QByteArray bytes;
+        for (int value = 0; value < 256; ++value) {
+            bytes.append(char(value));
+        }
+        QTextDocument everyByte;
+        everyByte.setPlainText(QString::fromLatin1(bytes));
+        // The document folds \r\n into \n; what must not change is the text
+        // the highlighter was given.
+        const QString shown = everyByte.toPlainText();
+        Highlighter everyByteHighlighter(*cpp, colors, &everyByte);
+        everyByteHighlighter.rehighlight();
+        QCOMPARE(everyByte.toPlainText(), shown);
+    }
+
+    // A shell line that ends in a lone backslash, and one with an odd number
+    // of quotes: nothing in shell reaches over the line, so the lines after
+    // them are colored by their own text.
+    {
+        const QString text = QStringLiteral("echo one \\\necho two\necho \"odd\necho three\n");
+        QTextDocument doc;
+        doc.setPlainText(text);
+        Highlighter highlighter(*Highlighter::languageFor(QStringLiteral("a.sh")), colors, &doc);
+        highlighter.rehighlight();
+        QCOMPARE(rangesOf(&doc, 1, colors.keyword), QStringList({"echo"}));
+        QCOMPARE(coloredTexts(&doc, 1).size(), 1);
+        // The odd quote colors to the end of its own line, and no further.
+        QCOMPARE(rangesOf(&doc, 2, colors.string), QStringList({QStringLiteral("\"odd")}));
+        QVERIFY(rangesOf(&doc, 3, colors.string).isEmpty());
+        QCOMPARE(rangesOf(&doc, 3, colors.keyword), QStringList({"echo"}));
+        QCOMPARE(doc.toPlainText(), text);
+    }
+}
+
+void TestViewer::aPythonTripleQuoteStringSpansLines()
+{
+    QTextDocument doc;
+    doc.setPlainText(QStringLiteral("s = \"\"\"line one\nline two # x\"\"\" + 1"));
+    Highlighter highlighter(*Highlighter::languageFor(QStringLiteral("a.py")),
+                            Theme::syntaxColors(), &doc);
+    highlighter.rehighlight();
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+    // The string runs from the triple quotes over the line end, the # with it.
+    QCOMPARE(rangesOf(&doc, 0, colors.string), QStringList({QStringLiteral("\"\"\"line one")}));
+    QCOMPARE(rangesOf(&doc, 1, colors.string), QStringList({QStringLiteral("line two # x\"\"\"")}));
+    QVERIFY(rangesOf(&doc, 1, colors.comment).isEmpty());
+    // After the closing quotes the line is code again.
+    QCOMPARE(rangesOf(&doc, 1, colors.number), QStringList({QStringLiteral("1")}));
+}
+
+void TestViewer::anHtmlCommentSpansLines()
+{
+    QTextDocument doc;
+    doc.setPlainText(QStringLiteral("<p>a</p> <!-- starts\nends --> <b>x</b>"));
+    Highlighter highlighter(*Highlighter::languageFor(QStringLiteral("a.html")),
+                            Theme::syntaxColors(), &doc);
+    highlighter.rehighlight();
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+    QCOMPARE(rangesOf(&doc, 0, colors.comment), QStringList({QStringLiteral("<!-- starts")}));
+    QCOMPARE(rangesOf(&doc, 1, colors.comment), QStringList({QStringLiteral("ends -->")}));
+    // The tag names are keywords, the text between them is plain.
+    QCOMPARE(rangesOf(&doc, 0, colors.keyword), QStringList({"p", "p"}));
+    QCOMPARE(rangesOf(&doc, 1, colors.keyword), QStringList({"b", "b"}));
+}
+
+void TestViewer::markdownHeadingsCodeAndLinksAreColored()
+{
+    QTextDocument doc;
+    doc.setPlainText(QStringLiteral("# Title\n\nSome *em* and `code` and [link](http://x).\n\n"
+                                    "```cpp\nint y;\n```\n"));
+    Highlighter highlighter(*Highlighter::languageFor(QStringLiteral("a.md")),
+                            Theme::syntaxColors(), &doc);
+    highlighter.rehighlight();
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+    QCOMPARE(rangesOf(&doc, 0, colors.keyword), QStringList({QStringLiteral("# Title")}));
+    // The fenced lines are colored, the code inside the fence is not.
+    QCOMPARE(rangesOf(&doc, 4, colors.comment), QStringList({QStringLiteral("```cpp")}));
+    QCOMPARE(rangesOf(&doc, 6, colors.comment), QStringList({QStringLiteral("```")}));
+    QVERIFY(coloredTexts(&doc, 5).isEmpty());
+    // On the text line: the link as a whole, the code span, the markers only.
+    QCOMPARE(rangesOf(&doc, 2, colors.string), QStringList({QStringLiteral("[link](http://x)")}));
+    QVERIFY(rangesOf(&doc, 2, colors.comment).contains(QStringLiteral("`code`")));
+    QCOMPARE(rangesOf(&doc, 2, colors.keyword), QStringList({"*", "*"}));
 }
 
 QTEST_MAIN(TestViewer)
