@@ -2,6 +2,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QContextMenuEvent>
+#include <QDragMoveEvent>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QImage>
@@ -283,6 +284,114 @@ QModelIndex treeRow(QTreeView *tree, const QString &path)
     return (proxy && files) ? proxy->mapFromSource(files->index(path)) : QModelIndex();
 }
 
+// Records the drag a TabBar starts instead of running it, so that the test
+// can see what would be dragged and deliver the drop itself.
+class RecordingTabBar : public TabBar {
+public:
+    using TabBar::TabBar;
+
+    int drags = 0;
+    int draggedIndex = -1;
+    Qt::KeyboardModifiers draggedMods = Qt::NoModifier;
+    QStringList draggedFormats;
+    QList<QUrl> draggedUrls;
+    QByteArray draggedData;
+
+protected:
+    void performTabDrag(int index, Qt::KeyboardModifiers mods, QMimeData *mime) override
+    {
+        ++drags;
+        draggedIndex = index;
+        draggedMods = mods;
+        draggedFormats = mime->formats();
+        draggedUrls = mime->urls();
+        draggedData = mime->data(QString::fromLatin1(tabDragFormat));
+        delete mime;
+    }
+};
+
+// Two panes in one window, so a tab can be dragged from the one to the other.
+// The left pane's bar is a RecordingTabBar, so its drag-out is recorded
+// instead of run. The bar is on the heap: the pane's layout takes it over,
+// and a bare widget member would be destroyed twice — as the pane's child,
+// then again as this struct's member.
+struct PairFixture {
+    QTemporaryDir root;
+    QString home;
+    QWidget window;
+    ScriptedDialogs dialogs;
+    OperationRunner runner{dialogs, &window};
+    RecordingTabBar *leftBar = new RecordingTabBar;
+    PaneWidget left{dialogs, runner, nullptr, nullptr, leftBar};
+    PaneWidget right{dialogs, runner};
+
+    PairFixture()
+        : home(root.path() + "/home")
+    {
+        makeFolder(home + "/a/b");
+        makeFolder(home + "/other");
+        writeFile(home + "/a/one.txt", "1");
+        writeFile(home + "/a/b/three.md", "3");
+
+        auto *layout = new QHBoxLayout(&window);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->addWidget(&left);
+        layout->addWidget(&right);
+        left.addTab(home + "/a");
+        left.addTab(home + "/a/b");
+        right.addTab(home + "/other");
+        window.resize(900, 520);
+        window.show();
+        ready = QTest::qWaitForWindowExposed(&window)
+                && QTest::qWaitFor([&] {
+                       return !left.files()->fileModel()->isLoading()
+                              && !right.files()->fileModel()->isLoading();
+                   });
+    }
+
+    QString path(const QString &relative) const { return home + "/" + relative; }
+    // Waits until the listings of the folders shown have arrived.
+    bool settle()
+    {
+        return QTest::qWaitFor([&] {
+            return !left.files()->fileModel()->isLoading()
+                   && !right.files()->fileModel()->isLoading();
+        });
+    }
+    bool ready = false;
+};
+
+// Drags the tab at `index` out of its bar, the way the mouse does it: press on
+// the tab, then move off the bar with the button held. The bar takes the drag
+// over from its own move and calls performTabDrag, which the recording bar
+// keeps instead of running.
+void dragTabOut(QTabBar *bar, int index, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
+{
+    const QRect tab = bar->tabRect(index);
+    QTest::mousePress(bar, Qt::LeftButton, modifiers, tab.center());
+    QTest::mouseMove(bar, QPoint(tab.center().x(), bar->height() + 100));
+}
+
+// Delivers the recorded drag as a drop on the widget `to`, at `to`'s position
+// `at`, with `action` as the drop's action. Qt asks the widget first whether
+// it takes the drag, and only a widget that took it is sent the drop; that is
+// the order here too. Whether the drop was taken.
+bool deliverTabDrop(PairFixture &f, QWidget &to, const QPoint &at, Qt::DropAction action)
+{
+    QMimeData mime;
+    mime.setData(QString::fromLatin1(tabDragFormat), f.leftBar->draggedData);
+    const Qt::DropActions actions = Qt::CopyAction | Qt::MoveAction;
+    QDragEnterEvent enter(at, actions, &mime, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&to, &enter);
+    if (!enter.isAccepted()) {
+        return false;
+    }
+    QDropEvent drop(QPointF(at), actions, &mime, Qt::LeftButton, Qt::NoModifier);
+    drop.setDropAction(action);
+    QCoreApplication::sendEvent(&to, &drop);
+    return drop.isAccepted();
+}
+
 // The whole row of a folder lies in what the tree shows.
 bool treeRowIsInView(QTreeView *tree, const QString &path)
 {
@@ -371,6 +480,11 @@ private slots:
     // ---- a drag held over a tab switches to it (SPEC-TABS-001) ----
     void aDragHeldOverATabSwitchesToIt();
     void aDragMovingToAnotherTabRestartsTheWait();
+
+    // ---- a tab dragged to the other pane (SPEC-TABS-001) ----
+    void aTabDroppedOnTheOtherPaneMovesThere();
+    void aTabDroppedWithCtrlIsCopied();
+    void theLastTabIsNotMovedToTheOtherPane();
 
 // ---------------------------------------------------------------------------
     // ---- the text copies: Copy path and name, Copy name, Copy path ----
@@ -2065,6 +2179,113 @@ void TestPaneWidget::aDragMovingToAnotherTabRestartsTheWait()
     QTest::qWait(400);  // more than two waits: nothing further
     QCOMPARE(bar->currentIndex(), 2);
     QCOMPARE(switched.count(), 1);
+}
+
+// ---------------------------------------------------------------------------
+// A tab dragged to the other pane (SPEC-TABS-001).
+// ---------------------------------------------------------------------------
+
+// AC-014: a tab dragged out of the left pane and dropped on the right one
+// moves there whole — name, history and ticks — and becomes current at the
+// tab under the pointer. The drag's mime names the tab, and carries nothing
+// else. Neither pane emits activated.
+void TestPaneWidget::aTabDroppedOnTheOtherPaneMovesThere()
+{
+    PairFixture f;
+    QVERIFY(f.ready);
+    f.left.setTabTitle(0, QStringLiteral("A"));
+    f.left.setTabLocked(0, true);
+    f.left.setTabTitle(1, QStringLiteral("B"));
+    f.left.setTabLocked(1, true);
+    f.left.setTabKept(1, true);
+    QVERIFY(f.settle());
+
+    dragTabOut(f.leftBar, 1);
+    QCOMPARE(f.leftBar->drags, 1);
+    QCOMPARE(f.leftBar->draggedIndex, 1);
+    QCOMPARE(f.leftBar->draggedFormats,
+             QStringList({QString::fromLatin1(tabDragFormat)}));  // the one format
+    QCOMPARE(f.leftBar->draggedUrls, QList<QUrl>());               // and no urls
+
+    // The drop on the right pane, on its bar: the tab moves there.
+    QSignalSpy leftActivated(&f.left, &PaneWidget::activated);
+    QSignalSpy rightActivated(&f.right, &PaneWidget::activated);
+    QTabBar *rightBar = f.right.findChild<QTabBar *>();
+    QVERIFY(rightBar);
+    const QPoint at = f.right.mapFromGlobal(rightBar->mapToGlobal(rightBar->tabRect(0).center()));
+    QVERIFY(deliverTabDrop(f, f.right, at, Qt::MoveAction));
+    QCOMPARE(f.left.tabPaths(), QStringList({f.path("a")}));
+    QCOMPARE(f.right.tabPaths(), QStringList({f.path("a/b"), f.path("other")}));
+    QCOMPARE(rightBar->currentIndex(), 0);  // current, at the tab under the pointer
+    QCOMPARE(rightBar->tabText(0), QStringLiteral("B"));
+    QVERIFY(f.right.isTabLocked(0));
+    QVERIFY(f.right.isTabKept(0));
+    QVERIFY(rightBar->tabButton(0, QTabBar::LeftSide));  // the lock came along
+    QVERIFY(!f.right.canGoBack());  // the history carried: the locked tab has the one folder
+    QCOMPARE(leftActivated.count(), 0);
+    QCOMPARE(rightActivated.count(), 0);
+}
+
+// AC-015: the same drag dropped as a copy: the source pane keeps its tabs,
+// and the copy starts fresh from the folder.
+void TestPaneWidget::aTabDroppedWithCtrlIsCopied()
+{
+    PairFixture f;
+    QVERIFY(f.ready);
+    f.left.setTabTitle(1, QStringLiteral("B"));
+    f.left.setTabLocked(1, true);
+
+    // The drag, with Ctrl held at the press.
+    dragTabOut(f.leftBar, 1, Qt::ControlModifier);
+    QCOMPARE(f.leftBar->drags, 1);
+
+    QTabBar *rightBar = f.right.findChild<QTabBar *>();
+    QVERIFY(rightBar);
+    const QPoint at = f.right.mapFromGlobal(rightBar->mapToGlobal(rightBar->tabRect(0).center()));
+    QVERIFY(deliverTabDrop(f, f.right, at, Qt::CopyAction));  // what a drop with Ctrl negotiates
+    QCOMPARE(f.left.tabPaths().size(), 2);  // the source keeps its tabs
+    QCOMPARE(f.right.tabPaths(), QStringList({f.path("a/b"), f.path("other")}));
+    QCOMPARE(rightBar->tabText(0), QStringLiteral("B"));
+    QVERIFY(f.right.isTabLocked(0));  // the ticks came along
+    QVERIFY(!f.right.canGoBack());    // the copy starts fresh
+}
+
+// AC-016: the last tab of a pane is not moved, a copy still is; a drop on the
+// pane's own bar, and one on a widget that is neither pane, change nothing.
+void TestPaneWidget::theLastTabIsNotMovedToTheOtherPane()
+{
+    // One tab on the left: a move is refused, a copy is not.
+    PairFixture f;
+    QVERIFY(f.ready);
+    f.left.closeTab(1);
+    QVERIFY(f.settle());
+    QCOMPARE(f.left.tabPaths().size(), 1);
+    dragTabOut(f.leftBar, 0);
+    QCOMPARE(f.leftBar->drags, 1);
+    QTabBar *rightBar = f.right.findChild<QTabBar *>();
+    QVERIFY(rightBar);
+    const QPoint at = f.right.mapFromGlobal(rightBar->mapToGlobal(rightBar->tabRect(0).center()));
+    QVERIFY(!deliverTabDrop(f, f.right, at, Qt::MoveAction));  // the move is refused
+    QCOMPARE(f.left.tabPaths().size(), 1);
+    QCOMPARE(f.right.tabPaths().size(), 1);
+    QVERIFY(deliverTabDrop(f, f.right, at, Qt::CopyAction));  // the copy still works
+    QCOMPARE(f.left.tabPaths().size(), 1);
+    QCOMPARE(f.right.tabPaths().size(), 2);
+
+    // Two tabs on the left: the drops that must change nothing.
+    PairFixture g;
+    QVERIFY(g.ready);
+    dragTabOut(g.leftBar, 1);
+    QCOMPARE(g.leftBar->drags, 1);
+    QTabBar *ownBar = g.left.findChild<QTabBar *>();
+    QVERIFY(ownBar);
+    const QPoint ownAt = g.left.mapFromGlobal(ownBar->mapToGlobal(ownBar->tabRect(0).center()));
+    QVERIFY(!deliverTabDrop(g, g.left, ownAt, Qt::MoveAction));  // its own pane
+    QCOMPARE(g.left.tabPaths().size(), 2);
+    QCOMPARE(g.right.tabPaths().size(), 1);
+    QVERIFY(!deliverTabDrop(g, g.window, g.window.rect().center(), Qt::MoveAction));  // neither pane
+    QCOMPARE(g.left.tabPaths().size(), 2);
+    QCOMPARE(g.right.tabPaths().size(), 1);
 }
 
 QTEST_MAIN(TestPaneWidget)

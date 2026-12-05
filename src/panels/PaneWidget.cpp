@@ -14,10 +14,13 @@
 #include "ops/Shell.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QCursor>
 #include <QDir>
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QEvent>
 #include <QFileInfo>
 #include <QFileSystemModel>
@@ -166,10 +169,49 @@ bool isPackage(const QString &path)
     return info.isDir() && info.isBundle();
 }
 
+// The widget a tab drag's mime names: the side button of the dragged tab. The
+// bytes are only trusted once the pointer is known to be one of this
+// application's widgets, so that a foreign drag carrying the format cannot
+// make the pane follow a pointer of its own making.
+QWidget *widgetNamedByMime(const QMimeData &mime)
+{
+    bool ok = false;
+    const quintptr named = mime.data(QString::fromLatin1(tabDragFormat)).toULongLong(&ok);
+    if (!ok) {
+        return nullptr;
+    }
+    auto *button = reinterpret_cast<QWidget *>(named);
+    for (QWidget *widget : QApplication::allWidgets()) {
+        if (widget == button) {
+            return button;
+        }
+    }
+    return nullptr;
+}
+
+// The pane a tab drag came from: the drag's source is the bar of the pane it
+// belongs to, and the pane is the bar's parent — a pane is never found
+// through a pointer to the pane next door. A drop delivered by hand (a
+// test's event) has no source; its mime names the dragged tab's side button,
+// and the button's parents walk back to the bar and the pane. Null when
+// neither names another pane's bar.
+PaneWidget *draggedFrom(const QDropEvent &event)
+{
+    if (auto *bar = qobject_cast<TabBar *>(event.source())) {
+        return qobject_cast<PaneWidget *>(bar->parentWidget());
+    }
+    if (QWidget *button = widgetNamedByMime(*event.mimeData())) {
+        if (auto *bar = qobject_cast<TabBar *>(button->parentWidget())) {
+            return qobject_cast<PaneWidget *>(bar->parentWidget());
+        }
+    }
+    return nullptr;
+}
+
 }  // namespace
 
 PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *parent,
-                       QMenu *themeMenu)
+                       QMenu *themeMenu, TabBar *tabs)
     : QWidget(parent)
     , m_dialogs(dialogs)
     , m_runner(runner)
@@ -182,6 +224,7 @@ PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *paren
     , m_themeMenu(themeMenu)
 {
     m_proxy->setSourceModel(m_model);
+    m_tabs = tabs;
     buildUi();
 
     // What other programs do to the folder shows up by itself.
@@ -241,10 +284,12 @@ void PaneWidget::buildUi()
     layout->addWidget(m_mark);
 
     // The tabs
+    if (!m_tabs) {
+        m_tabs = new TabBar;
+    }
     auto *tabRow = new QHBoxLayout;
     tabRow->setContentsMargins(0, 0, 0, 0);
     tabRow->setSpacing(0);
-    m_tabs = new TabBar;
     m_tabs->setTabsClosable(false);
     m_tabs->setMovable(true);
     m_tabs->setExpanding(false);
@@ -253,6 +298,9 @@ void PaneWidget::buildUi()
     m_tabs->setDocumentMode(true);
     m_tabs->setFocusPolicy(Qt::ClickFocus);
     tabRow->addWidget(m_tabs, 1);
+    // A drop site for one thing only: a tab dragged in from the pane next
+    // door. The file list and the bar take their own drops.
+    setAcceptDrops(true);
     auto *add = new QToolButton;
     add->setObjectName("newTabButton");
     Icons::setIcon(add, "plus");
@@ -993,6 +1041,112 @@ void PaneWidget::reopenClosedTab()
     insertTab(index, back.path, back.title);
     setTabLocked(index, back.locked);
     setTabKept(index, back.kept);
+}
+
+// For a drop of one of this pane's tabs on the pane next door.
+// @MX:NOTE: [SPEC-TABS-001] the tab is found here by its close or pin button, not by the index the
+// drag started with: the bar's own move shifts tabs while the pointer is still inside, and the
+// button names the tab wherever it stands now
+std::optional<PaneWidget::HandedTab> PaneWidget::handOverTab(QWidget *button, Qt::DropAction action)
+{
+    int index = -1;
+    for (int i = 0; i < m_tabList.size(); ++i) {
+        if (m_tabs->tabButton(i, QTabBar::RightSide) == button
+            || m_tabs->tabButton(i, QTabBar::LeftSide) == button) {
+            index = i;
+            break;
+        }
+    }
+    if (index < 0) {
+        return std::nullopt;
+    }
+    const bool move = action == Qt::MoveAction;
+    // The last tab stays: a pane always shows a folder. A copy is welcome.
+    if (move && m_tabList.size() < 2) {
+        return std::nullopt;
+    }
+    const Tab &entry = m_tabList.at(index);
+    HandedTab handed;
+    handed.path = entry.path;
+    handed.title = entry.title;
+    handed.locked = entry.locked;
+    handed.kept = entry.kept;
+    if (move) {
+        handed.history = entry.history;
+        handed.position = entry.position;
+        const bool current = index == m_tabs->currentIndex();
+        m_tabList.removeAt(index);
+        {
+            const QSignalBlocker block(m_tabs);
+            m_tabs->removeTab(index);
+        }
+        if (current) {
+            m_selectNext.clear();
+            m_lastCursorRow = -1;
+            m_reloading = false;
+            loadTab();
+        }
+        emit stateChanged();
+    } else {
+        // A copy starts fresh: its history is the folder alone.
+        handed.history = {entry.path};
+        handed.position = 0;
+    }
+    return handed;
+}
+
+// A tab handed over by the pane next door comes in here, at `index`, current,
+// with the folder, name, history and ticks it carried.
+void PaneWidget::receiveTab(int index, const HandedTab &handed)
+{
+    insertTab(index, handed.path, handed.title);
+    const int at = m_tabs->currentIndex();
+    if (at < 0 || at >= m_tabList.size()) {
+        return;
+    }
+    if (handed.locked != m_tabList.at(at).locked) {
+        setTabLocked(at, handed.locked);
+    }
+    if (handed.kept != m_tabList.at(at).kept) {
+        setTabKept(at, handed.kept);
+    }
+    // insertTab gives the tab a fresh history; a moved tab keeps its own,
+    // and a locked one carries the one folder anyway.
+    m_tabList[at].history = handed.history;
+    m_tabList[at].position = handed.position;
+}
+
+// The pane is a drop site for one thing only: a tab dragged in from the pane
+// next door. Everything else is refused, and nothing changes.
+void PaneWidget::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (!event->mimeData()->hasFormat(QString::fromLatin1(tabDragFormat)) || !draggedFrom(*event)
+        || draggedFrom(*event) == this) {
+        event->ignore();
+        return;
+    }
+    event->acceptProposedAction();
+}
+
+void PaneWidget::dropEvent(QDropEvent *event)
+{
+    QWidget *button = widgetNamedByMime(*event->mimeData());
+    PaneWidget *from = draggedFrom(*event);
+    if (!button || !from || from == this) {
+        event->ignore();
+        return;
+    }
+    const auto handed = from->handOverTab(button, event->dropAction());
+    if (!handed) {
+        event->ignore();
+        return;
+    }
+    // At the tab under the pointer when the drop lands on the bar, else at
+    // the end; the tab becomes current there.
+    const QPoint at = m_tabs->mapFromGlobal(mapToGlobal(event->position().toPoint()));
+    const int index = m_tabs->tabAt(at);
+    receiveTab(index < 0 ? m_tabList.size() : index, *handed);
+    event->acceptProposedAction();
 }
 
 // The tab's menu, built on request. The menu lives until it is closed; it

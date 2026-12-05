@@ -7,9 +7,13 @@
 #include <QUrl>
 #include <QWidget>
 
+#include <optional>
+
 class QAction;
 class Dialogs;
 class FileClipboard;
+class QDragEnterEvent;
+class QDropEvent;
 class FileModel;
 class FileProxyModel;
 class QFileSystemModel;
@@ -39,8 +43,10 @@ class PaneWidget : public QWidget {
     Q_PROPERTY(bool active READ isActive WRITE setActive)
 
 public:
+    // `tabs`: the bar the pane is to use; a pane makes its own when none is
+    // given. Tests give one, to record what a drag-out would drag.
     PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *parent = nullptr,
-               QMenu *themeMenu = nullptr);
+               QMenu *themeMenu = nullptr, TabBar *tabs = nullptr);
 
     // The folder shown in the current tab.
     QString directory() const;
@@ -150,6 +156,26 @@ public:
     void reopenClosedTab();
     bool canReopenClosedTab() const;
 
+    // A tab handed over between panes: what the other pane needs to make the
+    // same tab on its side.
+    struct HandedTab {
+        QString path;
+        QString title;
+        QStringList history;
+        int position = 0;
+        bool locked = false;
+        bool kept = false;
+    };
+    // For a drop of one of this pane's tabs on the pane next door: hands over
+    // the tab whose side button is `button` — whole, and gone from here, for
+    // a move; a fresh copy of it for a copy. The last tab of a pane is not
+    // moved. Nothing comes back when no tab carries the button, or when the
+    // move is refused.
+    std::optional<HandedTab> handOverTab(QWidget *button, Qt::DropAction action);
+    // Puts a tab handed over by the pane next door in here, at `index`, and
+    // makes it current.
+    void receiveTab(int index, const HandedTab &tab);
+
     // Going places
     // A folder; a file is selected in its folder.
     void navigateTo(const QString &path);
@@ -215,6 +241,10 @@ signals:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    // A drop site for one thing only: a tab dragged in from the pane next
+    // door. Everything else is refused, and nothing changes.
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private:
     struct Tab {

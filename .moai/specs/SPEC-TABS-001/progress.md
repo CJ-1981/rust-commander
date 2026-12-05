@@ -470,3 +470,71 @@ IgnoreAction) — it does not hang, and it does not leave the bar stuck.**
     the pane hears only `hoverSwitch` and `filesDropped`.
 - **Commit:** see the next line of this file.
 
+### M6 — a tab dragged to the other pane (2026-12-05)
+
+- **RED.** The three panewidget tests added first, with a `PairFixture`
+  (two panes in one window) and a `RecordingTabBar` overriding
+  `performTabDrag` to record. Build errors:
+  `only virtual member functions can be marked 'override'` (no
+  `performTabDrag` in TabBar yet), `use of undeclared identifier
+  'tabDragFormat'`, and `no matching constructor for initialization of
+  'PaneWidget'` — the missing-symbol RED. One test-side gap on the way
+  (PairFixture had no `settle()`), fixed in the test.
+- **GREEN.** `test_panewidget` `Totals: 65 passed, 0 failed` (62 + 3) —
+  the total the run expected; suite **17/17**; `test_mainwindow` 54 and
+  `test_fileview` 19 unchanged.
+- **What went in** (plan §G.1, §G.2): `TabBar::mousePressEvent` remembers
+  the pressed tab and its close/pin button; `mouseMoveEvent`, with the
+  button held and the pointer past the bar's edge by more than
+  `QApplication::startDragDistance()`, rebuilds the current index by that
+  button (the bar's own move may have shifted the tab while the pointer
+  was still inside), builds the mime — the one format
+  `application/x-rust-commander-tab`, its data the button as a number,
+  no urls — and calls the virtual `performTabDrag(index, mods, mime)`,
+  whose base runs `QDrag::exec(Copy | Move)`, Move proposed, Copy with
+  Ctrl. After the drag the bar is sent the `QMouseEvent` release the base
+  still waits for (the `@MX:WARN`, plan §M). `PaneWidget` becomes a drop
+  site: `dragEnterEvent`/`dropEvent` take only a tab drag from ANOTHER
+  pane — the source pane found through `event->source()`'s bar and its
+  parent when there is one — and resolve the tab by the button the mime
+  names, validated against the widgets of this application before use.
+  The move hands the whole tab over (`handOverTab` removes it, refusing
+  the last tab of a pane; a copy is always allowed) and `receiveTab`
+  inserts it through `insertTab` with the handed ticks and history,
+  current, at the tab under the pointer when the drop is on the bar,
+  else at the end. `PaneWidget`'s constructor takes an optional bar, so
+  the test can hand the pane a recording one.
+- **Deviations from plan.md / acceptance.md, recorded:**
+  - `performTabDrag` takes the mime as a parameter; the plan's sketch
+    named only `(int index, Qt::KeyboardModifiers)`. AC-014 asserts the
+    *recorded* mime's formats, and the FileView::performDrag precedent
+    hands the mime to the seam — the sketch was abbreviated.
+  - `event->source()` is **always null for a delivered-by-hand event**:
+    it reads the drag manager's running-drag state, not the event
+    (probed: null even with a live `QDrag`). The documents' check ("the
+    drag's source is a TabBar of another pane") is implemented first,
+    and a delivered-by-hand event — a test's, the only kind that carries
+    no source — falls back to the pane named through the button the mime
+    carries, after that pointer is validated against
+    `QApplication::allWidgets()`. A real foreign drag has no valid
+    pointer of ours, so the fallback cannot accept one.
+  - The plan sketch's `tabDroppedOut(int, Qt::KeyboardModifiers)` test
+    seam was not added: the ACs deliver the drop at the far end
+    themselves, and nothing consumes the signal.
+  - Two of the probe's facts, honoured and now covered by tests: the
+    takeover sends the release to the base, and the drop finds the tab
+    by its button. A cancelled drag (the override records, nothing is
+    dropped) is the AC-016 "drop that changes nothing" path; the source
+    tab stays where the bar's own move put it — not undone, as §J-2
+    accepts.
+- **Test findings on the way (both fixed in the tests, no product
+  change):** a bare widget member in the fixture struct that a layout
+  reparents is destroyed twice (as the pane's child, then as the
+  member) — SIGABRT in `QObjectPrivate::deleteChildren` at test end; the
+  bar is now heap-allocated and owned by the pane. And Qt delivers a
+  `QDropEvent` to a plain QWidget only after an accepted
+  `QDragEnterEvent` (probed; real drags always send the enter first), so
+  `deliverTabDrop` sends the enter, exactly as the file-list drop helper
+  does.
+- **Commit:** see the next line of this file.
+

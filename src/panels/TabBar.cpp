@@ -2,6 +2,9 @@
 
 #include "FileView.h"
 
+#include <QApplication>
+#include <QCoreApplication>
+#include <QDrag>
 #include <QDragEnterEvent>
 #include <QDragLeaveEvent>
 #include <QDragMoveEvent>
@@ -78,6 +81,67 @@ void TabBar::dropEvent(QDropEvent *event)
     event->accept();
     hoverOver(-1);
     emit filesDropped(tabAt(event->position().toPoint()), event->mimeData(), event->modifiers());
+}
+
+// A tab dragged out to the other pane (SPEC-TABS-001): the press remembers
+// which tab it was on, and once the pointer leaves the bar with the button
+// still held, the drag is taken over from the bar's own move.
+
+void TabBar::mousePressEvent(QMouseEvent *event)
+{
+    m_pressed = tabAt(event->position().toPoint());
+    m_pressPos = event->position().toPoint();
+    // The tab is named by its close or pin button at the press: the bar's own
+    // move shifts tabs while the pointer is still inside, and tabAt answers
+    // -1 once the pointer is outside.
+    m_pressButton = m_pressed >= 0 ? tabButton(m_pressed, QTabBar::RightSide) : nullptr;
+    QTabBar::mousePressEvent(event);
+}
+
+// @MX:WARN: [SPEC-TABS-001] after the drag-out this bar is sent the QMouseEvent release the base
+// class still waits for; without it the base is left in its pressed-and-moving state — the tab
+// stays half-moved, and the next click lands on the wrong tab or moves it instead
+// @MX:REASON: the takeover from mouseMoveEvent ends the base's own move by hand, because
+// QDrag::exec has consumed the gesture and no release of its own will come
+void TabBar::mouseMoveEvent(QMouseEvent *event)
+{
+    const QPoint position = event->position().toPoint();
+    const int slack = QApplication::startDragDistance();
+    const QRect edge = rect().marginsAdded(QMargins(slack, slack, slack, slack));
+    if (m_pressed >= 0 && (event->buttons() & Qt::LeftButton) && !edge.contains(position)) {
+        // The bar's own move may have shifted the tab while the pointer was
+        // still inside; its close or pin button names it wherever it stands
+        // now.
+        int index = m_pressed;
+        for (int i = 0; i < count(); ++i) {
+            if (tabButton(i, QTabBar::RightSide) == m_pressButton) {
+                index = i;
+                break;
+            }
+        }
+        auto *mime = new QMimeData;
+        mime->setData(QString::fromLatin1(tabDragFormat),
+                      QByteArray::number(quintptr(m_pressButton)));
+        performTabDrag(index, event->modifiers(), mime);
+        QMouseEvent release(QEvent::MouseButtonRelease, event->position(), event->globalPosition(),
+                            Qt::LeftButton, Qt::NoButton, event->modifiers());
+        QCoreApplication::sendEvent(this, &release);
+        m_pressed = -1;
+        m_pressButton = nullptr;
+        return;
+    }
+    QTabBar::mouseMoveEvent(event);
+}
+
+void TabBar::performTabDrag(int index, Qt::KeyboardModifiers mods, QMimeData *mime)
+{
+    Q_UNUSED(index)
+    QDrag drag(this);
+    drag.setMimeData(mime);
+    // Moving is proposed; Ctrl proposes a copy. Whether the tab moves or is
+    // copied is decided where it is dropped.
+    drag.exec(Qt::CopyAction | Qt::MoveAction,
+              mods & Qt::ControlModifier ? Qt::CopyAction : Qt::MoveAction);
 }
 
 void TabBar::hoverOver(int index)

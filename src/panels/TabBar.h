@@ -13,10 +13,15 @@ class QDropEvent;
 class QMimeData;
 class QMouseEvent;
 
+// The format a dragged-out tab names itself by. The data carries the side
+// button of the tab as it stood at the drag's press, which names the tab
+// wherever the bar's own move has shifted it to in the meantime.
+inline constexpr auto tabDragFormat = "application/x-rust-commander-tab";
+
 // The pane's tab bar. It says where a context menu was asked for, where a
-// file drag hovers or lands, and when a drag was held over a tab long enough;
-// what those mean is the pane's decision. The drag-out of a tab joins it
-// later (SPEC-TABS-001, plan §G.1).
+// file drag hovers or lands, when a drag was held over a tab long enough, and
+// when one of its tabs is dragged out; what those mean is the pane's decision
+// (SPEC-TABS-001, plan §G.1).
 class TabBar : public QTabBar {
     Q_OBJECT
 
@@ -39,10 +44,17 @@ signals:
     void hoverSwitch(int index);
 
 protected:
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dragLeaveEvent(QDragLeaveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
+    // Runs the drag-out of the tab at `index` once it has been decided; the
+    // mime names the tab. Separated out so that tests can see what would be
+    // dragged without starting a system drag: the seam FileView::performDrag
+    // opened.
+    virtual void performTabDrag(int index, Qt::KeyboardModifiers mods, QMimeData *mime);
 
 private:
     // The tab a file drag is over (-1: none of them): marked while the drag
@@ -54,7 +66,10 @@ private:
     // bar's: a QTabBar has no per-tab widget to carry one.
     void markDropping(bool dropping);
 
-    int m_hovered = -1;  // the tab the file drag is over
-    QTimer m_hover;      // single shot: a drag held still sends no move events
+    int m_pressed = -1;      // the tab under the last press, -1 when over none
+    QPoint m_pressPos;       // where that press landed
+    QWidget *m_pressButton = nullptr;  // the pressed tab's close or pin
+    int m_hovered = -1;      // the tab the file drag is over
+    QTimer m_hover;          // single shot: a drag held still sends no move events
     std::chrono::milliseconds m_hoverInterval{600};
 };
