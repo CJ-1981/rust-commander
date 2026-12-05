@@ -172,6 +172,10 @@ public:
     {
         return m_runner->askOnGuiThread(target);
     }
+    FileOps::Answer ask(const QString &target, bool canAskAgain) override
+    {
+        return m_runner->askOnGuiThread(target, canAskAgain);
+    }
 
     FileOps::Existing askMerge(const QString &folder) override
     {
@@ -429,14 +433,14 @@ void OperationRunner::run(Job job)
 
 // Called on the worker thread. The question is asked on the GUI thread;
 // this thread waits for the answer.
-FileOps::Answer OperationRunner::askOnGuiThread(const QString &target)
+FileOps::Answer OperationRunner::askOnGuiThread(const QString &target, bool canAskAgain)
 {
-    return askGuiThreadQuestion(false, target);
+    return askGuiThreadQuestion(false, target, canAskAgain);
 }
 
 FileOps::Existing OperationRunner::askMergeOnGuiThread(const QString &folder)
 {
-    return askGuiThreadQuestion(true, folder).choice;
+    return askGuiThreadQuestion(true, folder, true).choice;
 }
 
 // The one hand-off for both questions: the question is queued to the GUI
@@ -444,7 +448,8 @@ FileOps::Existing OperationRunner::askMergeOnGuiThread(const QString &folder)
 // under the mutex. The mutex guards only the two short sections here and is
 // never held while a dialog is up; a question abandoned by the destructor
 // is a Cancel for the worker.
-FileOps::Answer OperationRunner::askGuiThreadQuestion(bool merge, const QString &path)
+FileOps::Answer OperationRunner::askGuiThreadQuestion(bool merge, const QString &path,
+                                                      bool canAskAgain)
 {
     {
         const std::lock_guard<std::mutex> lock(m_mutex);
@@ -456,11 +461,11 @@ FileOps::Answer OperationRunner::askGuiThreadQuestion(bool merge, const QString 
 
     QMetaObject::invokeMethod(
             this,
-            [this, merge, path] {
+            [this, merge, path, canAskAgain] {
                 const FileOps::Answer answer = m_closing
                         ? FileOps::Answer(FileOps::Existing::Cancel)
                         : (merge ? FileOps::Answer(m_dialogs.askMerge(path))
-                                 : m_dialogs.askOverwrite(path));
+                                 : m_dialogs.askOverwrite(path, canAskAgain));
                 {
                     const std::lock_guard<std::mutex> lock(m_mutex);
                     m_answer = answer;

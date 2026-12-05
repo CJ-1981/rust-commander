@@ -30,6 +30,12 @@ public:
     // What to do with a target that exists already; a Rename answer carries
     // the name to write under.
     virtual FileOps::Answer askOverwrite(const QString &target) = 0;
+    // The same question; `canAskAgain` false leaves the "all" buttons out.
+    virtual FileOps::Answer askOverwrite(const QString &target, bool canAskAgain)
+    {
+        Q_UNUSED(canAskAgain)
+        return askOverwrite(target);
+    }
     // A folder meeting a folder of the same name: Merge, Overwrite (Replace),
     // Skip or Cancel.
     virtual FileOps::Existing askMerge(const QString &folder) = 0;
@@ -48,6 +54,7 @@ public:
     Answer ask(const QString &title, const QString &text) override;
     void tell(const QString &title, const QString &text) override;
     FileOps::Answer askOverwrite(const QString &target) override;
+    FileOps::Answer askOverwrite(const QString &target, bool canAskAgain) override;
     FileOps::Existing askMerge(const QString &folder) override;
 
 private:

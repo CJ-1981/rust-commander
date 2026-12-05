@@ -156,6 +156,18 @@ public:
     {
     }
 
+    // Whether the job can ask more than once (several items, or a folder).
+    void setCanAskAgain(const QStringList &sources)
+    {
+        m_canAskAgain = sources.size() > 1;
+        for (const QString &source : sources) {
+            std::error_code ec;
+            if (fs::is_directory(fs::symlink_status(toPath(source), ec))) {
+                m_canAskAgain = true;
+            }
+        }
+    }
+
     bool copy(const QStringList &sources, const QString &targetFolder, QString *error,
               FileOps::Totals *totals);
     bool move(const QStringList &sources, const QString &targetFolder,
@@ -210,6 +222,9 @@ private:
     FileOps::Progress &m_progress;
     bool m_skipAll = false;
     bool m_overwriteAll = false;
+    // False while the job is one plain file: it can clash once, so there is
+    // nothing for an "all" answer to apply to, and the question is told so.
+    bool m_canAskAgain = true;
     // Destinations the folder question was answered for, and the answers,
     // in step: asked about once per destination folder and per job.
     QStringList m_askedMerge;
@@ -288,7 +303,7 @@ FileOps::Answer Engine::decide(fs::path &target, QString *error)
     if (!m_prompt) {
         return {FileOps::Existing::Cancel};
     }
-    FileOps::Answer answer = m_prompt->ask(toQString(target));
+    FileOps::Answer answer = m_prompt->ask(toQString(target), m_canAskAgain);
     // A Rename answered with a name that is taken in the meantime is asked
     // about again; three re-asks at most, then the job fails with an error.
     int renameReasks = 0;
@@ -321,7 +336,7 @@ FileOps::Answer Engine::decide(fs::path &target, QString *error)
                 fail(error, tr("%1 already exists.").arg(toQString(proposed)));
                 return answer;
             }
-            answer = m_prompt->ask(toQString(target));
+            answer = m_prompt->ask(toQString(target), m_canAskAgain);
             if (answer.choice == FileOps::Existing::Cancel) {
                 fail(error, {});
                 return answer;
@@ -815,6 +830,7 @@ bool copy(const QStringList &sources, const QString &targetFolder, OverwriteProm
 {
     clear(error);
     Engine engine(&prompt, progress);
+    engine.setCanAskAgain(sources);
     return engine.copy(sources, targetFolder, error, totals);
 }
 
@@ -823,6 +839,7 @@ bool move(const QStringList &sources, const QString &targetFolder, OverwriteProm
 {
     clear(error);
     Engine engine(&prompt, progress);
+    engine.setCanAskAgain(sources);
     return engine.move(sources, targetFolder, options, error, totals);
 }
 

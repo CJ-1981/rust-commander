@@ -31,6 +31,13 @@ public:
         }
         return script.takeFirst();
     }
+    // Whether the job can ask again, as the engine said at each question.
+    FileOps::Answer ask(const QString &target, bool canAskAgain) override
+    {
+        askedAgain.append(canAskAgain);
+        return ask(target);
+    }
+    QList<bool> askedAgain;
     FileOps::Existing askMerge(const QString &folder) override
     {
         mergeTargets.append(folder);
@@ -142,6 +149,10 @@ private slots:
     void deeperFoldersMergeSilently();
     void aSymlinkAtTheNameIsAskedTheOldWay();
     void anAllAnswerReplacesOrSkipsTheFolderWithoutAsking();
+    // ---- a single plain file is not offered the "all" answers ----
+    void aSingleFileIsAskedWithoutAll();
+    void severalFilesAreAskedWithAll();
+    void aSingleFolderIsAskedWithAll();
 };
 
 void TestFileOps::copiesFilesAndFolders()
@@ -1448,6 +1459,76 @@ void TestFileOps::anAllAnswerReplacesOrSkipsTheFolderWithoutAsking()
         QCOMPARE(readFile(target + "/x.txt"), QString("old x"));
         QCOMPARE(readFile(target + "/y.txt"), QString("old y"));
     }
+}
+
+// ---- a single plain file is not offered the "all" answers ----
+
+// One plain file to copy or move can clash once, so there is nothing for
+// Replace all or Skip all to apply to: the engine says so with the question.
+void TestFileOps::aSingleFileIsAskedWithoutAll()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target);
+    writeFile(source + "/report.txt", "new");
+    writeFile(target + "/report.txt", "old");
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.script = {FileOps::Existing::Skip};
+    QVERIFY(FileOps::copy({source + "/report.txt"}, target, answers, progress, &error));
+    QCOMPARE(answers.askedAgain, QList<bool>{false});
+
+    answers.askedAgain.clear();
+    answers.script = {FileOps::Existing::Skip};
+    QVERIFY(FileOps::move({source + "/report.txt"}, target, answers, progress, &error));
+    QCOMPARE(answers.askedAgain, QList<bool>{false});
+}
+
+// Several files can clash one after the other: the "all" answers apply.
+void TestFileOps::severalFilesAreAskedWithAll()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target);
+    writeFile(source + "/a.txt", "new a");
+    writeFile(source + "/b.txt", "new b");
+    writeFile(target + "/a.txt", "old a");
+    writeFile(target + "/b.txt", "old b");
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.script = {FileOps::Existing::Skip, FileOps::Existing::Skip};
+    QVERIFY(FileOps::copy({source + "/a.txt", source + "/b.txt"}, target, answers, progress,
+                          &error));
+    QCOMPARE(answers.askedAgain, (QList<bool>{true, true}));
+}
+
+// One folder holds many files, each of which can clash: the "all" answers
+// apply to a single folder too.
+void TestFileOps::aSingleFolderIsAskedWithAll()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source + "/one");
+    makeFolder(target + "/one");
+    writeFile(source + "/one/a.txt", "new a");
+    writeFile(target + "/one/a.txt", "old a");
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.merge = {FileOps::Existing::Merge};
+    answers.script = {FileOps::Existing::Skip};
+    QVERIFY(FileOps::copy({source + "/one"}, target, answers, progress, &error));
+    QCOMPARE(answers.askedAgain, QList<bool>{true});
 }
 
 QTEST_MAIN(TestFileOps)
