@@ -28,6 +28,10 @@ struct FileEntry {
 // Human-readable size, e.g. "1.4 MB".
 QString humanSize(qint64 bytes);
 
+// @MX:ANCHOR: [SPEC-COLS-001] the one definition of "what is an extension";
+// the Extension column and the trimmed display of the names both call it.
+// @MX:REASON: a second definition would let the column and the painted names
+// tell different stories about the same file.
 // The part of `name` after its last dot, spelled as the name spells it. A
 // dot at the start or at the end, and a name without a dot, have no
 // extension; a folder's name never gets one decided here.
