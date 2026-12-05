@@ -15,6 +15,7 @@
 class FileProxyModel;
 class GridProxyModel;
 class QLabel;
+class QMenu;
 class ThumbnailProvider;
 class QContextMenuEvent;
 class QDragEnterEvent;
@@ -99,6 +100,17 @@ public:
     // previews on, on scrolling and on resizing.
     void requestVisibleThumbnails();
 
+    // The columns shown and their order, spelled as the settings spell them
+    // ("name", "size", "type", "modified", "created", "extension"). The Name
+    // column is always among them and always first; unknown names and
+    // repeats are dropped.
+    void setColumnsShown(const QStringList &ids);
+    QStringList columnsShown() const;
+    // Whether the names are painted without their extensions. What the model
+    // hands out stays the full name.
+    void setHideExtensions(bool hide);
+    bool hideExtensions() const { return m_hideExtensions; }
+
     // Paths of the selected rows, top to bottom.
     QStringList selectedPaths() const;
     // Path of the row under the cursor; if there is none, of the first selected
@@ -121,6 +133,13 @@ public:
 
     // Whether a drop of `mime` onto `targetFolder` would do something.
     static bool dropIsPossible(const QMimeData &mime, const QString &targetFolder);
+    // What a drop of `mime` means under these keys: Copy or Move. `ask` is
+    // set when the files come from this app and no modifier chose, and the
+    // user is to be asked which it is to be.
+    // @MX:ANCHOR: [SPEC-TABS-001] the one rule for what a drop means; the file list's dropEvent and
+    // the pane's tab drop both ask it, so their answers cannot drift apart
+    static Qt::DropAction dropAction(const QMimeData &mime, Qt::KeyboardModifiers modifiers,
+                                     bool *ask);
     // Whether two paths name the same item. Case matters, except on Windows.
     static bool samePath(const QString &a, const QString &b);
     // Whether `path` is `folder` itself or lies inside it.
@@ -152,6 +171,9 @@ signals:
     void activated();
     // Esc was pressed here with no quick search open.
     void escapePressed();
+    // One of the pane's column choices changed: the shown set, their order,
+    // or the hide-extensions choice.
+    void columnsChanged();
     // The cursor or the marks moved. The pane keeps its status line from
     // these rather than from the selection model, which is swapped with the
     // model at every change of look.
@@ -173,6 +195,10 @@ protected:
     // Runs the drag once it has been decided. Separated out so that tests can
     // see what would be dragged without starting a system drag.
     virtual void performDrag(QMimeData *mime, const QPixmap &image, const QPoint &hotSpot);
+    // The column menu on the header, built fresh on every request; its
+    // actions are wired to this view. Separated out so that tests can ask for
+    // the menu and trigger its actions without running it.
+    QMenu *buildHeaderMenu(const QPoint &headerPosition);
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dragMoveEvent(QDragMoveEvent *event) override;
     void dragLeaveEvent(QDragLeaveEvent *event) override;
@@ -212,6 +238,14 @@ private:
     void selectRubberRows();
     void rubberTiles(QItemSelectionModel *selection);
     void setDropRow(int row);
+    // Shows or hides one of the chosen columns; the menu's checks work it.
+    void setColumnChosen(int column, bool chosen);
+    // Moves one column one visual place left (-1) or right (+1); the Name
+    // column never moves.
+    void moveColumn(int column, int places);
+    // The chosen list is the display order: read it back off the header,
+    // which the moves and the choices reorder.
+    void syncChosenToHeader();
     // Shared by dragEnterEvent and dragMoveEvent.
     void updateDrag(QDragMoveEvent *event);
     void updateDropRow(const QPoint &position, const QMimeData &mime);
@@ -286,6 +320,8 @@ private:
     int m_shiftAnchorFile = -1;  // where a run of Shift+arrows began, over the grid
     QStringList m_lastMarkPaths; // the marks, by path, as of the last change
     QString m_lastCursorPath;    // the cursor, by path, as of the last change
+    QStringList m_chosenColumns;  // the columns shown and their order, by stable id
+    bool m_hideExtensions = false;
     Press m_press = Press::None;
     QPoint m_pressPos;
     QItemSelection m_pressedSelection;  // what was marked when a plain click landed

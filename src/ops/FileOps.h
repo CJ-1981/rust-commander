@@ -17,6 +17,23 @@ enum class Existing {
     Overwrite,
     SkipAll,
     OverwriteAll,
+    KeepBoth,  // write beside it, under the next free numbered name
+    Rename,    // write under a name the answer carries
+    Merge,     // fold into the folder that is there; only the folder question returns it
+};
+
+// The answer to a question about a target that exists: the choice, and for
+// a Rename the name to write under. An Existing converts, so a script of
+// plain choices reads as answers without a name.
+struct Answer {
+    Existing choice = Existing::Cancel;
+    QString name;
+    Answer() = default;
+    Answer(Existing choice, QString name = {})
+        : choice(choice)
+        , name(std::move(name))
+    {
+    }
 };
 
 // How a move is carried out.
@@ -35,6 +52,15 @@ public:
     // Work done so far out of the work there is (bytes, plus one per file
     // and folder), and what is being worked on. Returns false to stop.
     virtual bool tick(qint64 done, qint64 total, const QString &current) = 0;
+
+    // The same report, with the raw bytes done and the bytes there are to do
+    // beside the mixed count. Every report carries both counts; a progress
+    // that needs no bytes overrides only the one above.
+    virtual bool tick(qint64 done, qint64 total, qint64 bytesDone, qint64 bytesTotal,
+                      const QString &current)
+    {
+        return tick(done, total, current);
+    }
 };
 
 // Decides what happens to targets that already exist.
@@ -42,7 +68,18 @@ class OverwritePrompt {
 public:
     virtual ~OverwritePrompt() = default;
 
-    virtual Existing ask(const QString &target) = 0;
+    virtual Answer ask(const QString &target) = 0;
+    // `canAskAgain` is false when the job is one plain file, which can clash
+    // once, so Replace all and Skip all have nothing to apply to. Asks as
+    // above by default.
+    virtual Answer ask(const QString &target, bool canAskAgain)
+    {
+        Q_UNUSED(canAskAgain)
+        return ask(target);
+    }
+    // A folder meeting a folder of the same name: Merge, Overwrite (Replace),
+    // Skip or Cancel.
+    virtual Existing askMerge(const QString &folder) = 0;
 };
 
 // How much was done.
@@ -54,9 +91,12 @@ struct Totals {
 
 // Everything below clears `error` when called and sets it when it failed or
 // was stopped. It stays empty when the user stopped it.
+// @MX:NOTE: [AUTO] the empty-error contract — an empty `*error` from copy() and move() means the user stopped it; both Cancel paths (the file question and the folder question) keep it, and every failure sets a non-empty one
 //
-// Copying a folder into a folder of the same name merges them; each file
-// that already exists is asked about, unless "all" was chosen before.
+// A folder of the job meeting a folder of the same name at the target is
+// asked about (Merge, Replace, Skip or Cancel), once per destination folder
+// and per job; folders deeper inside merge silently, and each file that
+// already exists is asked about, unless "all" was chosen before.
 
 bool copy(const QStringList &sources, const QString &targetFolder, OverwritePrompt &prompt,
           Progress &progress, QString *error, Totals *totals = nullptr);
@@ -84,6 +124,13 @@ qint64 sizeOf(const QString &path);
 // The rules are the strictest of the systems the app runs on, so that files
 // made on one stay valid on the others. If not, `reason` says why not.
 bool isAllowedName(const QString &name, QString *reason = nullptr);
+
+// The first free numbered name for `name` in `folder`: "report 2.pdf" beside
+// "report.pdf", then "report 3.pdf", a dotfile numbered whole (".gitignore 2"),
+// the number before the last extension otherwise. Taken is what the file
+// system says, so a name that differs only by case counts as taken there.
+// Nothing is created; the name only is computed.
+QString nextFreeName(const QString &folder, const QString &name);
 
 // What remove() and trash() refuse: `home`, any folder above it up to the
 // root of its volume, and that root.

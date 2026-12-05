@@ -2,7 +2,7 @@
 id: SPEC-OPS-001
 title: "Pause and resume for file operations"
 version: "0.2.1"
-status: draft
+status: completed
 created: 2026-12-05
 updated: 2026-12-05
 author: MoAI (orchestrator)
@@ -22,6 +22,7 @@ tier: S
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase) |
 | 2026-12-05 | MoAI (orchestrator) | Plan audit iteration 1 (0.81, FAIL) applied: 10 requirements and 11 criteria merged into the Tier S budget (8 and 8, plus one edge case); the CTest timeout line corrected; citations widened (0.2.0) |
+| 2026-12-05 | MoAI (orchestrator) | Sync phase: README, product.md and structure.md updated on the branch; independent code review PASS at 93; merged into `main` (`9f479c0`); status completed, the §F column set to pass |
 | 2026-12-05 | MoAI (orchestrator) | Run-phase start: the expected test totals in plan.md and spec-compact.md corrected (Qt's test framework counts two cases beyond the slots), found by the baseline run and not by an audit (0.2.1) |
 
 ## §A Overview
@@ -122,15 +123,15 @@ Detailed Given-When-Then scenarios: `plan.md` §F. All are in
 
 | AC | Requirement | Test | Status |
 |---|---|---|---|
-| AC-001 | REQ-OPS-001, REQ-OPS-003 | `pauseHoldsAJobUntilItIsResumed` | pending |
-| AC-002 | REQ-OPS-002 | `theWindowShowsAtOnceAndTheButtonsFollow` | pending |
-| AC-003 | REQ-OPS-004 | `stopWhileHeldEndsTheJobAsBefore` | pending |
-| AC-004 | REQ-OPS-005, REQ-OPS-006 | `resumeUnderPauseAllReleasesTheRunningJobOnly` | pending |
-| AC-004a | REQ-OPS-008 | `aJobWithoutProgressIsNotHeld` (edge case, skipped without `RC_TEST_TRASH=1`) | pending |
-| AC-005 | REQ-OPS-007 | `pauseAllEndsWithTheQueue` | pending |
-| AC-006 | REQ-OPS-002 | `theGuiStaysFreeWhileAJobIsHeld` | pending |
-| AC-007 | REQ-OPS-001, REQ-OPS-004 | `goingAwayWhileHeldDoesNotHang` (edge case) | pending |
-| AC-008 | REQ-OPS-001 | `aPauseAskedDuringTheOverwriteQuestionTakesEffectAfterIt` (edge case) | pending |
+| AC-001 | REQ-OPS-001, REQ-OPS-003 | `pauseHoldsAJobUntilItIsResumed` | pass |
+| AC-002 | REQ-OPS-002 | `theWindowShowsAtOnceAndTheButtonsFollow` | pass |
+| AC-003 | REQ-OPS-004 | `stopWhileHeldEndsTheJobAsBefore` | pass |
+| AC-004 | REQ-OPS-005, REQ-OPS-006 | `resumeUnderPauseAllReleasesTheRunningJobOnly` | pass |
+| AC-004a | REQ-OPS-008 | `aJobWithoutProgressIsNotHeld` (edge case, skipped without `RC_TEST_TRASH=1`) | pass |
+| AC-005 | REQ-OPS-007 | `pauseAllEndsWithTheQueue` | pass |
+| AC-006 | REQ-OPS-002 | `theGuiStaysFreeWhileAJobIsHeld` | pass |
+| AC-007 | REQ-OPS-001, REQ-OPS-004 | `goingAwayWhileHeldDoesNotHang` (edge case) | pass |
+| AC-008 | REQ-OPS-001 | `aPauseAskedDuringTheOverwriteQuestionTakesEffectAfterIt` (edge case) | pass |
 
 ## §G Out of Scope
 

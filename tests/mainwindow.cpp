@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QHeaderView>
 #include <QImage>
 #include <QMimeData>
 #include <QDir>
@@ -16,6 +17,7 @@
 #include <QTimer>
 #include <QPointer>
 #include <QSignalSpy>
+#include <QTabBar>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QToolBar>
@@ -34,6 +36,7 @@
 #include "app/Settings.h"
 #include "app/Theme.h"
 #include "ops/Clipboard.h"
+#include "ops/OperationsWindow.h"
 #include "helpers.h"
 #include "panels/FileProxyModel.h"
 #include "panels/FileView.h"
@@ -183,6 +186,17 @@ bool ctrlWheel(PaneWidget &pane, int angle)
     return QApplication::sendEvent(pane.files()->viewport(), &event);
 }
 
+// Names the tab at `index` of `pane` the way the user does: a double-click on
+// the bar, answered by the script.
+void nameTab(PaneWidget *pane, ScriptedDialogs &dialogs, int index, const QString &name)
+{
+    QTabBar *bar = pane->findChild<QTabBar *>();
+    QVERIFY(bar);
+    dialogs.text = name;
+    QTest::mouseDClick(bar, Qt::LeftButton, Qt::NoModifier, bar->tabRect(index).center());
+    dialogs.text = std::nullopt;
+}
+
 }  // namespace
 
 class TestMainWindow : public QObject {
@@ -195,6 +209,7 @@ private slots:
     void tabGoesToTheOtherPaneButNotFromAField();
     void shortcutsActOnTheActivePane();
     void f5CopiesToTheOtherPane();
+    void theWindowMenuItemFollowsTheJobs();
     void deletingForGoodAsksFirst();
     void tabsHaveTheirKeys();
     void panesCanBeSwappedAndTheDividerReset();
@@ -207,6 +222,17 @@ private slots:
     void theUpdaterKnowsNewerVersions();
     void favoritesCanBeAddedAndRemoved();
     void tabsAndDividerAreSavedOnClosing();
+    // ---- tab names survive a restart (SPEC-SESS-001) ----
+    void anOldSettingsFileRestoresUnnamedAndAMismatchZipsByIndex();
+    void aTabNameRoundTripsThroughTheDiskFile();
+
+    // ---- reopen a closed tab (SPEC-TABS-001) ----
+    void reopenClosedTabHasItsKey();
+
+    // ---- locked and kept survive a restart (SPEC-TABS-001) ----
+    void lockedAndKeptTabsSurviveARestart();
+    void anOldSettingsFileHasNoTicks();
+
     void f3AndF4OpenTheViewer();
 
     // ---- the image viewer (SPEC-THUMB-001, M3) ----
@@ -246,6 +272,27 @@ private slots:
     void thePaneToolbarHasAPasteButtonAndTheKeyRowStaysAsItIs();
     void ctrlCXAndVActOnTheActivePaneFromTheFileList();
     void ctrlCXAndVEditTheTextOfAFieldAndPasteNoFiles();
+
+    // ---- workspaces (SPEC-WORK-001) ----
+    void savingAWorkspaceStoresBothPanesTabsUnderItsName();
+    void savingAsksToOverwriteAnExistingNameAndRefusesAnEmptyOne();
+    void theWorkspacesMenuOffersSaveTheEntriesAndARemoveSubmenu();
+    void applyingAWorkspaceReplacesBothPanesInOneStep();
+    void aWorkspaceWhoseFoldersVanishedStillOpensLikeARestart();
+    void removingAWorkspaceRewritesTheListAndEmptiesTheMenu();
+    void aWorkspaceRoundTripsFoldersWhoseNamesTheSettingsEscapes();
+
+// ---------------------------------------------------------------------------
+    // ---- the text copies: Copy path and name, Copy name, Copy path ----
+    void copyPathPutsTheFolderShownInTheActivePaneOnTheClipboard();
+    void withNothingToWorkOnTheTextCopiesAreDisabledButCopyPathIsNot();
+    void theEditMenuAndTheContextMenuOfferTheThreeWithoutKeysOrButtons();
+    void aCopyOnTheFileClipboardIsDroppedByTheTextAndACutStays();
+
+    // ---- the pane's column choice is remembered (SPEC-COLS-001) ----
+    void selectGroupAndRenameKeepTheWholeName();
+    void theColumnChoiceIsStoredAndRestored();
+    void aHandEditedColumnListCannotPutNameSecond();
 
 private:
     QTemporaryDir m_settings;
@@ -351,6 +398,56 @@ void TestMainWindow::f5CopiesToTheOtherPane()
     f.click(f.left(), "two.txt");
     f.window->actions().copy->trigger();
     QCOMPARE(f.dialogs.told.size(), told + 1);
+}
+
+// The Window menu holds the operations entry: it follows the jobs, shows the
+// window even before the show delay has passed, and is disabled and the
+// window gone when the last job ends.
+void TestMainWindow::theWindowMenuItemFollowsTheJobs()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    // The menu sits between View and Help.
+    const QList<QAction *> menus = f.window->menuBar()->actions();
+    int viewAt = -1;
+    for (int i = 0; i < menus.size(); ++i) {
+        if (menus.at(i)->text() == QLatin1String("&View")) {
+            viewAt = i;
+        }
+    }
+    QVERIFY2(viewAt >= 0, "no View menu in the menu bar");
+    QCOMPARE(menus.at(viewAt + 1)->text(), QLatin1String("&Window"));
+    QCOMPARE(menus.at(viewAt + 2)->text(), QLatin1String("&Help"));
+
+    QAction *operations = f.window->actions().operations;
+    QVERIFY2(operations, "the Window menu's item does not exist");
+    QVERIFY2(!operations->isEnabled(), "no job is running, yet the entry is enabled");
+
+    // A copy of 400 small files queued through the pane outlasts the show delay.
+    for (int i = 0; i < 400; ++i) {
+        writeFile(f.a + QString("/f%1.txt").arg(i, 3, 10, QLatin1Char('0')), "x");
+    }
+    // The pane's refresh of the outside change is debounced: the marks are
+    // taken only once the listing holds the files written here.
+    QVERIFY(f.settle());
+    QTRY_COMPARE_WITH_TIMEOUT(f.left()->files()->model()->rowCount(), 403, 5000);
+    f.left()->selectAll();
+    f.window->actions().copy->trigger();
+    QVERIFY2(operations->isEnabled(), "the job is running, yet the entry is disabled");
+
+    // The trigger lands on the same turn as the copy: the show delay has not
+    // passed, and the window shows all the same.
+    operations->trigger();
+    OperationsWindow *window = f.window->findChild<OperationsWindow *>();
+    QVERIFY2(window, "the entry did not show the operations window");
+    QVERIFY(window->isVisible());
+
+    // After the last job ends, the entry is disabled and the window is gone
+    // by itself.
+    QTRY_VERIFY_WITH_TIMEOUT(!operations->isEnabled(), 15000);
+    QTRY_VERIFY_WITH_TIMEOUT(f.window->findChild<OperationsWindow *>() == nullptr, 15000);
+    QVERIFY(QFileInfo::exists(f.b + "/f000.txt"));
+    QVERIFY(QFileInfo::exists(f.b + "/f399.txt"));
 }
 
 void TestMainWindow::deletingForGoodAsksFirst()
@@ -647,13 +744,16 @@ void TestMainWindow::tabsAndDividerAreSavedOnClosing()
     Fixture f;
     QVERIFY(f.ready);
     f.left()->addTab(f.b);
+    nameTab(f.left(), f.dialogs, 1, QStringLiteral("Sub"));
     f.window->splitter()->setSizes({300, 800});
     const QList<int> sizes = f.window->splitter()->sizes();
     const int width = f.window->splitter()->width();
     f.window->close();
 
     QCOMPARE(Settings::tabPaths(0), QStringList({f.a, f.b}));
+    QCOMPARE(Settings::tabNames(0), QStringList({QString(), QStringLiteral("Sub")}));
     QCOMPARE(Settings::tabPaths(1), QStringList({f.b}));
+    QCOMPARE(Settings::tabNames(1), QStringList({QString()}));
 
     // The divider is where it was left.
     QMainWindow probe;
@@ -676,6 +776,183 @@ void TestMainWindow::tabsAndDividerAreSavedOnClosing()
     QCOMPARE(next.leftPane()->tabPaths(), QStringList({f.a, f.b}));
     QCOMPARE(next.leftPane()->directory(), f.b);
     QCOMPARE(next.rightPane()->directory(), f.b);
+    // The names are back, and the unnamed tab shows its folder's name.
+    QTabBar *bar = next.leftPane()->findChild<QTabBar *>();
+    QVERIFY(bar);
+    QCOMPARE(bar->tabText(0), QStringLiteral("a"));
+    QCOMPARE(bar->tabText(1), QStringLiteral("Sub"));
+}
+
+void TestMainWindow::anOldSettingsFileRestoresUnnamedAndAMismatchZipsByIndex()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    // A store in the pre-SPEC shape: the paths, and no names key anywhere.
+    Settings::setTabPaths(0, {f.a, f.b});
+    Settings::setTabPaths(1, {f.b});
+    {
+        MainWindow next(nullptr, &f.dialogs);
+        next.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&next));
+        QTabBar *left = next.leftPane()->findChild<QTabBar *>();
+        QVERIFY(left);
+        QCOMPARE(left->tabText(0), QStringLiteral("a"));
+        QCOMPARE(left->tabText(1), QStringLiteral("b"));
+        QTabBar *right = next.rightPane()->findChild<QTabBar *>();
+        QVERIFY(right);
+        QCOMPARE(right->tabText(0), QStringLiteral("b"));
+        QCOMPARE(next.leftPane()->tabStates().at(0).title, QString());
+        QCOMPARE(next.leftPane()->tabStates().at(1).title, QString());
+        QCOMPARE(next.rightPane()->tabStates().at(0).title, QString());
+    }
+
+    // More names than paths: the extra name is ignored.
+    Settings::setTabNames(0, {QStringLiteral("X"), QStringLiteral("Y"), QStringLiteral("Z")});
+    {
+        MainWindow next(nullptr, &f.dialogs);
+        next.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&next));
+        QTabBar *left = next.leftPane()->findChild<QTabBar *>();
+        QVERIFY(left);
+        QCOMPARE(left->tabText(0), QStringLiteral("X"));
+        QCOMPARE(left->tabText(1), QStringLiteral("Y"));
+        QCOMPARE(next.leftPane()->tabStates().at(0).title, QStringLiteral("X"));
+        QCOMPARE(next.leftPane()->tabStates().at(1).title, QStringLiteral("Y"));
+    }
+
+    // Fewer names than paths: the rest stay unnamed.
+    Settings::setTabNames(0, {QStringLiteral("X")});
+    {
+        MainWindow next(nullptr, &f.dialogs);
+        next.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&next));
+        QTabBar *left = next.leftPane()->findChild<QTabBar *>();
+        QVERIFY(left);
+        QCOMPARE(left->tabText(0), QStringLiteral("X"));
+        QCOMPARE(left->tabText(1), QStringLiteral("b"));
+        QCOMPARE(next.leftPane()->tabStates().at(0).title, QStringLiteral("X"));
+        QCOMPARE(next.leftPane()->tabStates().at(1).title, QString());
+    }
+}
+
+void TestMainWindow::aTabNameRoundTripsThroughTheDiskFile()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.left()->addTab(f.b);
+    nameTab(f.left(), f.dialogs, 1, QStringLiteral("a, b = c"));
+    f.window->close();
+
+    // The proof is against the file on disk, not the process's cached object.
+    Settings::values().sync();
+    QSettings onDisk(Settings::values().fileName(), QSettings::IniFormat);
+    QCOMPARE(onDisk.value("panes/0/tabNames").toStringList(),
+             QStringList({QString(), QStringLiteral("a, b = c")}));
+
+    // A fresh window shows the name exactly.
+    MainWindow next(nullptr, &f.dialogs);
+    next.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&next));
+    QTabBar *bar = next.leftPane()->findChild<QTabBar *>();
+    QVERIFY(bar);
+    QCOMPARE(bar->tabText(1), QStringLiteral("a, b = c"));
+}
+
+// AC-007: the key brings the last closed tab of the active pane back, and
+// the File menu lists the command right after Close tab, with that key.
+void TestMainWindow::reopenClosedTabHasItsKey()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.left()->addTab(f.a + "/sub");
+    QVERIFY(f.settle());
+    f.left()->closeTab(1);
+    QCOMPARE(f.left()->tabPaths(), QStringList({f.a}));
+
+    pressSequence(f.window.get(), "Ctrl+Shift+W");
+    QVERIFY(f.settle());
+    QCOMPARE(f.left()->tabPaths(), QStringList({f.a, f.a + "/sub"}));
+
+    // In the File menu, right after Close tab.
+    QMenu *file = f.window->menuBar()->actions().at(0)->menu();
+    QVERIFY(file);
+    const QList<QAction *> offered = file->actions();
+    int closeAt = -1;
+    for (int i = 0; i < offered.size(); ++i) {
+        if (offered.at(i) == f.window->actions().closeTab) {
+            closeAt = i;
+        }
+    }
+    QVERIFY(closeAt >= 0);
+    QAction *reopen = offered.value(closeAt + 1);
+    QVERIFY(reopen);
+    QCOMPARE(reopen, f.window->actions().reopenTab);
+    QCOMPARE(reopen->text(), QStringLiteral("Reopen closed tab"));
+    QCOMPARE(reopen->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+W")));
+}
+
+// AC-008: the two ticks are saved with the tabs at quit and come back at
+// the next start, with the names.
+void TestMainWindow::lockedAndKeptTabsSurviveARestart()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.left()->addTab(f.b);
+    QVERIFY(f.settle());
+    nameTab(f.left(), f.dialogs, 0, QStringLiteral("A"));
+    f.left()->setTabLocked(0, true);
+    f.left()->setTabKept(1, true);
+    f.window->close();
+
+    // The store holds both tick lists beside the paths.
+    QCOMPARE(Settings::tabPaths(0), QStringList({f.a, f.b}));
+    QCOMPARE(Settings::tabFlags(0),
+             QVector<Settings::TabFlags>({{true, false}, {false, true}}));
+
+    MainWindow next(nullptr, &f.dialogs);
+    next.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&next));
+    QCOMPARE(next.leftPane()->tabPaths(), QStringList({f.a, f.b}));
+    QTabBar *bar = next.leftPane()->findChild<QTabBar *>();
+    QVERIFY(bar);
+    QCOMPARE(bar->tabText(0), QStringLiteral("A"));
+    QVERIFY(next.leftPane()->isTabLocked(0));
+    QVERIFY(!next.leftPane()->isTabKept(0));
+    QVERIFY(next.leftPane()->isTabKept(1));
+    QVERIFY(!next.leftPane()->isTabLocked(1));
+    // The ticks show on the tabs again: the lock on the left, the pin where
+    // the "×" was.
+    QVERIFY(bar->tabButton(0, QTabBar::LeftSide));
+    QCOMPARE(qobject_cast<QToolButton *>(bar->tabButton(1, QTabBar::RightSide))->objectName(),
+             QStringLiteral("tabPin"));
+}
+
+// AC-008: a store written before the ticks were kept reads as nothing
+// locked and nothing kept, and nothing is asked.
+void TestMainWindow::anOldSettingsFileHasNoTicks()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    Settings::setTabPaths(0, {f.a, f.b});
+    Settings::setTabPaths(1, {f.b});
+    {
+        MainWindow next(nullptr, &f.dialogs);
+        next.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&next));
+        QCOMPARE(next.leftPane()->tabPaths(), QStringList({f.a, f.b}));
+        QVERIFY(!next.leftPane()->isTabLocked(0));
+        QVERIFY(!next.leftPane()->isTabKept(0));
+        QVERIFY(!next.leftPane()->isTabLocked(1));
+        QVERIFY(!next.leftPane()->isTabKept(1));
+        QTabBar *bar = next.leftPane()->findChild<QTabBar *>();
+        QVERIFY(bar);
+        QVERIFY(bar->tabButton(0, QTabBar::LeftSide) == nullptr);
+        QCOMPARE(qobject_cast<QToolButton *>(bar->tabButton(0, QTabBar::RightSide))->objectName(),
+                 QStringLiteral("tabClose"));
+        QVERIFY(f.dialogs.questions.isEmpty());  // nothing asked
+        QVERIFY(f.dialogs.told.isEmpty());
+    }
 }
 
 void TestMainWindow::f3AndF4OpenTheViewer()
@@ -1060,7 +1337,8 @@ void TestMainWindow::theEditMenuHoldsCutCopyAndPasteAndF5StaysTheOtherPane()
     QMenu *edit = f.window->menuBar()->actions().at(1)->menu();
     QVERIFY(edit);
     QCOMPARE(edit->title(), QStringLiteral("&Edit"));
-    QCOMPARE(edit->actions(), QList<QAction *>({actions.cut, actions.copyToClipboard, actions.paste}));
+    QCOMPARE(edit->actions().mid(0, 3),
+             QList<QAction *>({actions.cut, actions.copyToClipboard, actions.paste}));
 
     QCOMPARE(actions.copy->text(), QStringLiteral("Copy"));
     QCOMPARE(actions.copy->shortcut(), QKeySequence(QStringLiteral("F5")));
@@ -1565,6 +1843,611 @@ void TestMainWindow::ctrl1SwapsTheActivePaneAndTheViewMenuHoldsTiles()
     QVERIFY(!f.left()->showsTiles());
     pressSequence(f.window.get(), "Ctrl+1");
     QVERIFY(!f.right()->showsTiles());
+}
+
+// ---------------------------------------------------------------------------
+// Workspaces (SPEC-WORK-001).
+// ---------------------------------------------------------------------------
+
+void TestMainWindow::savingAWorkspaceStoresBothPanesTabsUnderItsName()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    // The left pane gains a second tab, named through its double-click.
+    f.left()->addTab(f.a + "/sub");
+    nameTab(f.left(), f.dialogs, 1, QStringLiteral("Sub"));
+
+    f.dialogs.text = QStringLiteral("Project");
+    f.window->actions().saveWorkspace->trigger();
+    f.dialogs.text = std::nullopt;
+
+    // The store holds it already, while the window is still open — nothing
+    // was closed.
+    const QVector<Settings::Workspace> workspaces = Settings::workspaces();
+    QCOMPARE(workspaces.size(), 1);
+    QCOMPARE(workspaces.first().name, QStringLiteral("Project"));
+    QCOMPARE(workspaces.first().left.size(), 2);
+    QCOMPARE(workspaces.first().left.at(0).path, f.a);
+    QCOMPARE(workspaces.first().left.at(0).title, QString());
+    QCOMPARE(workspaces.first().left.at(1).path, f.a + "/sub");
+    QCOMPARE(workspaces.first().left.at(1).title, QStringLiteral("Sub"));
+    QCOMPARE(workspaces.first().right.size(), 1);
+    QCOMPARE(workspaces.first().right.at(0).path, f.b);
+    QCOMPARE(workspaces.first().right.at(0).title, QString());
+}
+
+void TestMainWindow::savingAsksToOverwriteAnExistingNameAndRefusesAnEmptyOne()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.dialogs.text = QStringLiteral("Project");
+    f.window->actions().saveWorkspace->trigger();
+    f.dialogs.text = QStringLiteral("Other");
+    f.window->actions().saveWorkspace->trigger();
+    QCOMPARE(Settings::workspaces().size(), 2);
+    QCOMPARE(Settings::workspaces().at(0).name, QStringLiteral("Project"));
+    QCOMPARE(Settings::workspaces().at(1).name, QStringLiteral("Other"));
+
+    // The left pane gains a tab: the changed set is what a Yes stores.
+    f.left()->addTab(f.b);
+
+    // Yes: replaced at its place in the list, still first.
+    f.dialogs.text = QStringLiteral("Project");
+    f.dialogs.answer = Dialogs::Answer::Yes;
+    f.window->actions().saveWorkspace->trigger();
+    QCOMPARE(f.dialogs.questions.size(), 1);  // the overwrite question
+    QCOMPARE(Settings::workspaces().size(), 2);
+    QCOMPARE(Settings::workspaces().at(0).name, QStringLiteral("Project"));
+    QCOMPARE(Settings::workspaces().at(0).left.size(), 2);
+    QCOMPARE(Settings::workspaces().at(0).left.at(1).path, f.b);
+    QCOMPARE(Settings::workspaces().at(1).name, QStringLiteral("Other"));
+
+    // No: nothing stored, "Project" keeps its set of before.
+    f.left()->addTab(f.a);
+    f.dialogs.answer = Dialogs::Answer::No;
+    f.window->actions().saveWorkspace->trigger();
+    QCOMPARE(f.dialogs.questions.size(), 2);
+    QCOMPARE(Settings::workspaces().at(0).left.size(), 2);
+    QCOMPARE(Settings::workspaces().at(0).left.at(1).path, f.b);
+
+    // An empty, a blank and a cancelled name: asked each time, nothing stored.
+    const QVector<Settings::Workspace> before = Settings::workspaces();
+    f.dialogs.answer = Dialogs::Answer::Yes;
+    const int asked = f.dialogs.textsAsked;
+    f.dialogs.text = QString();
+    f.window->actions().saveWorkspace->trigger();
+    QCOMPARE(f.dialogs.textsAsked, asked + 1);
+    f.dialogs.text = QStringLiteral("   ");
+    f.window->actions().saveWorkspace->trigger();
+    QCOMPARE(f.dialogs.textsAsked, asked + 2);
+    f.dialogs.text = std::nullopt;
+    f.window->actions().saveWorkspace->trigger();
+    QCOMPARE(f.dialogs.textsAsked, asked + 3);
+    QCOMPARE(Settings::workspaces().size(), before.size());
+    for (int i = 0; i < before.size(); ++i) {
+        QCOMPARE(Settings::workspaces().at(i).name, before.at(i).name);
+        QCOMPARE(Settings::workspaces().at(i).left.size(), before.at(i).left.size());
+        QCOMPARE(Settings::workspaces().at(i).left.at(0).path, before.at(i).left.at(0).path);
+        QCOMPARE(Settings::workspaces().at(i).right.size(), before.at(i).right.size());
+        QCOMPARE(Settings::workspaces().at(i).right.at(0).path, before.at(i).right.at(0).path);
+    }
+}
+
+void TestMainWindow::theWorkspacesMenuOffersSaveTheEntriesAndARemoveSubmenu()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    // A fresh store — an older version's settings without a workspaces key.
+    QVERIFY(Settings::workspaces().isEmpty());
+    QMenu *menu = f.window->workspacesMenu();
+    QVERIFY(QMetaObject::invokeMethod(menu, "aboutToShow"));  // which fills it
+    QCOMPARE(menu->actions().size(), 2);
+    QCOMPARE(menu->actions().at(0), f.window->actions().saveWorkspace);
+    QCOMPARE(menu->actions().at(1)->text(), QStringLiteral("(nothing yet)"));
+    QVERIFY(!menu->actions().at(1)->isEnabled());
+    for (QAction *action : menu->actions()) {
+        QVERIFY(!action->menu());
+    }
+
+    // Two workspaces saved: the entries in list order and a Remove submenu.
+    f.dialogs.text = QStringLiteral("First");
+    f.window->actions().saveWorkspace->trigger();
+    f.dialogs.text = QStringLiteral("Second");
+    f.window->actions().saveWorkspace->trigger();
+    f.dialogs.text = std::nullopt;
+    QVERIFY(QMetaObject::invokeMethod(menu, "aboutToShow"));
+    const QList<QAction *> actions = menu->actions();
+    QCOMPARE(actions.size(), 5);  // save, separator, first, second, remove
+    QCOMPARE(actions.at(0), f.window->actions().saveWorkspace);
+    QVERIFY(actions.at(1)->isSeparator());
+    QCOMPARE(actions.at(2)->text(), QStringLiteral("First"));
+    QCOMPARE(actions.at(3)->text(), QStringLiteral("Second"));
+    // Each entry's tooltip carries the two panes' first folders, one per line.
+    QCOMPARE(actions.at(2)->toolTip(), f.a + "\n" + f.b);
+    QCOMPARE(actions.at(3)->toolTip(), f.a + "\n" + f.b);
+    QMenu *remove = actions.at(4)->menu();
+    QVERIFY(remove);
+    QCOMPARE(remove->title(), QStringLiteral("Remove workspace"));
+    QCOMPARE(remove->actions().size(), 2);
+    QCOMPARE(remove->actions().at(0)->text(), QStringLiteral("First"));
+    QCOMPARE(remove->actions().at(1)->text(), QStringLiteral("Second"));
+
+    // The Go menu holds the submenu after Favorites.
+    QCOMPARE(f.window->menuBar()->actions().at(2)->text(), QStringLiteral("&Go"));
+    const QList<QAction *> goActions = f.window->menuBar()->actions().at(2)->menu()->actions();
+    const int favorites = goActions.indexOf(f.window->favoritesMenu()->menuAction());
+    const int workspaces = goActions.indexOf(menu->menuAction());
+    QVERIFY(favorites >= 0);
+    QCOMPARE(workspaces, favorites + 1);
+
+    // Refilling again keeps exactly one Remove submenu: the one of the fill
+    // before is deleted, not piled up hidden.
+    QVERIFY(QMetaObject::invokeMethod(menu, "aboutToShow"));
+    QCOMPARE(menu->findChildren<QMenu *>().size(), 1);
+}
+
+void TestMainWindow::applyingAWorkspaceReplacesBothPanesInOneStep()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    // Project: the left pane a and a/sub named "Sub", the right pane b alone.
+    f.left()->addTab(f.a + "/sub");
+    nameTab(f.left(), f.dialogs, 1, QStringLiteral("Sub"));
+    f.dialogs.text = QStringLiteral("Project");
+    f.window->actions().saveWorkspace->trigger();
+    f.dialogs.text = std::nullopt;
+
+    // Saved since then: the left pane moved to b with two tabs and "txt" in
+    // its filter, the right pane is on a with three tabs.
+    f.left()->navigateTo(f.b);
+    QVERIFY(f.settle());
+    f.left()->filterField()->setText(QStringLiteral("txt"));
+    f.right()->addTab(f.a);
+    f.right()->addTab(f.a);
+    QVERIFY(f.settle());
+
+    QMenu *menu = f.window->workspacesMenu();
+    QVERIFY(QMetaObject::invokeMethod(menu, "aboutToShow"));
+    QAction *entry = nullptr;
+    for (QAction *action : menu->actions()) {
+        if (action->text() == QLatin1String("Project")) {
+            entry = action;
+        }
+    }
+    QVERIFY(entry);
+    entry->trigger();
+    QVERIFY(f.settle());
+
+    // The left pane carries exactly the two stored tabs, with their texts.
+    QCOMPARE(f.left()->tabStates().size(), 2);
+    QCOMPARE(f.left()->tabStates().at(0).path, f.a);
+    QCOMPARE(f.left()->tabStates().at(0).title, QString());
+    QCOMPARE(f.left()->tabStates().at(1).path, f.a + "/sub");
+    QCOMPARE(f.left()->tabStates().at(1).title, QStringLiteral("Sub"));
+    QTabBar *leftBar = f.left()->findChild<QTabBar *>();
+    QVERIFY(leftBar);
+    QCOMPARE(leftBar->tabText(0), QStringLiteral("a"));
+    QCOMPARE(leftBar->tabText(1), QStringLiteral("Sub"));
+    QCOMPARE(leftBar->currentIndex(), 0);
+    QCOMPARE(f.left()->directory(), f.a);
+
+    // The right pane exactly the one stored tab, first is current.
+    QCOMPARE(f.right()->tabStates().size(), 1);
+    QCOMPARE(f.right()->tabStates().at(0).path, f.b);
+    QTabBar *rightBar = f.right()->findChild<QTabBar *>();
+    QVERIFY(rightBar);
+    QCOMPARE(rightBar->currentIndex(), 0);
+    QCOMPARE(f.right()->directory(), f.b);
+
+    // The filter is left as it is, and nothing was asked or told.
+    QCOMPARE(f.left()->filterField()->text(), QStringLiteral("txt"));
+    QVERIFY(f.dialogs.questions.isEmpty());
+    QVERIFY(f.dialogs.told.isEmpty());
+}
+
+void TestMainWindow::aWorkspaceWhoseFoldersVanishedStillOpensLikeARestart()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    // A dedicated empty folder for the left pane, removed after saving.
+    const QString gone = f.root.path() + "/gone";
+    QVERIFY(makeFolder(gone));
+    f.left()->navigateTo(gone);
+    QVERIFY(f.settle());
+    f.dialogs.text = QStringLiteral("Vanish");
+    f.window->actions().saveWorkspace->trigger();
+    f.dialogs.text = std::nullopt;
+    QCOMPARE(Settings::workspaces().size(), 1);
+
+    QVERIFY(QDir(f.root.path()).rmdir(QStringLiteral("gone")));
+
+    QMenu *menu = f.window->workspacesMenu();
+    QVERIFY(QMetaObject::invokeMethod(menu, "aboutToShow"));
+    QAction *entry = nullptr;
+    for (QAction *action : menu->actions()) {
+        if (action->text() == QLatin1String("Vanish")) {
+            entry = action;
+        }
+    }
+    QVERIFY(entry);
+    entry->trigger();
+
+    // The tab is kept with the stored path, and the listing comes back empty:
+    // the status line says so, and nothing was asked or told.
+    QCOMPARE(f.left()->tabStates().size(), 1);
+    QCOMPARE(f.left()->tabStates().at(0).path, gone);
+    QCOMPARE(f.left()->directory(), gone);
+    QVERIFY(f.settle());
+    QTRY_VERIFY(f.left()->statusLabel()->text().contains(QStringLiteral("Nothing here")));
+    QVERIFY(f.dialogs.questions.isEmpty());
+    QVERIFY(f.dialogs.told.isEmpty());
+}
+
+void TestMainWindow::removingAWorkspaceRewritesTheListAndEmptiesTheMenu()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    for (const QString &name : {QStringLiteral("One"), QStringLiteral("Two"), QStringLiteral("Three")}) {
+        f.dialogs.text = name;
+        f.window->actions().saveWorkspace->trigger();
+    }
+    f.dialogs.text = std::nullopt;
+    QCOMPARE(Settings::workspaces().size(), 3);
+
+    QMenu *menu = f.window->workspacesMenu();
+    const auto removeMenu = [menu]() -> QMenu * {
+        for (QAction *action : menu->actions()) {
+            if (action->menu() && action->menu()->title() == QStringLiteral("Remove workspace")) {
+                return action->menu();
+            }
+        }
+        return nullptr;
+    };
+
+    QVERIFY(QMetaObject::invokeMethod(menu, "aboutToShow"));
+    QMenu *remove = removeMenu();
+    QVERIFY(remove);
+    QCOMPARE(remove->actions().size(), 3);
+    remove->actions().at(1)->trigger();  // the middle one
+    const QVector<Settings::Workspace> left = Settings::workspaces();
+    QCOMPARE(left.size(), 2);
+    QCOMPARE(left.at(0).name, QStringLiteral("One"));
+    QCOMPARE(left.at(1).name, QStringLiteral("Three"));
+
+    // Out go the two that are left; once the last remaining one is gone, the
+    // list is empty and the menu shows the empty shape again.
+    QVERIFY(QMetaObject::invokeMethod(menu, "aboutToShow"));
+    remove = removeMenu();
+    QVERIFY(remove);
+    QCOMPARE(remove->actions().size(), 2);
+    remove->actions().at(0)->trigger();  // "One"
+    QVERIFY(QMetaObject::invokeMethod(menu, "aboutToShow"));
+    remove = removeMenu();
+    QVERIFY(remove);
+    QCOMPARE(remove->actions().size(), 1);
+    remove->actions().at(0)->trigger();  // "Three", the last remaining one
+    QVERIFY(Settings::workspaces().isEmpty());
+
+    QVERIFY(QMetaObject::invokeMethod(menu, "aboutToShow"));
+    QCOMPARE(menu->actions().size(), 2);
+    QCOMPARE(menu->actions().at(1)->text(), QStringLiteral("(nothing yet)"));
+    QVERIFY(!menu->actions().at(1)->isEnabled());
+    for (QAction *action : menu->actions()) {
+        QVERIFY(!action->menu());
+    }
+}
+
+void TestMainWindow::aWorkspaceRoundTripsFoldersWhoseNamesTheSettingsEscapes()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const QString comma = f.root.path() + "/a, b";
+    const QString equals = f.root.path() + "/x=y";
+    QVERIFY(makeFolder(comma));
+    QVERIFY(makeFolder(equals));
+    f.left()->navigateTo(comma);
+    f.right()->navigateTo(equals);
+    QVERIFY(f.settle());
+
+    f.dialogs.text = QStringLiteral("Odd");
+    f.window->actions().saveWorkspace->trigger();
+    f.dialogs.text = std::nullopt;
+    QCOMPARE(Settings::workspaces().size(), 1);
+
+    // Both panes moved to other folders since the save.
+    f.left()->navigateTo(f.a);
+    f.right()->addTab(f.a);
+    QVERIFY(f.settle());
+
+    QMenu *menu = f.window->workspacesMenu();
+    QVERIFY(QMetaObject::invokeMethod(menu, "aboutToShow"));
+    QAction *entry = nullptr;
+    for (QAction *action : menu->actions()) {
+        if (action->text() == QLatin1String("Odd")) {
+            entry = action;
+        }
+    }
+    QVERIFY(entry);
+    entry->trigger();
+
+    // The same paths, comma and equals sign and all.
+    QCOMPARE(f.left()->tabStates().size(), 1);
+    QCOMPARE(f.left()->tabStates().at(0).path, comma);
+    QCOMPARE(f.right()->tabStates().size(), 1);
+    QCOMPARE(f.right()->tabStates().at(0).path, equals);
+
+}
+
+// ---------------------------------------------------------------------------
+// The text copies: Copy path and name, Copy name, Copy path. They write the
+// system clipboard and leave the file clipboard of the window to its own rule.
+// ---------------------------------------------------------------------------
+
+// AC-004: Copy path is always the folder shown in the active pane, whether or
+// not a row is marked or under the cursor.
+void TestMainWindow::copyPathPutsTheFolderShownInTheActivePaneOnTheClipboard()
+{
+    QTemporaryDir emptyRoot;
+    makeFolder(emptyRoot.path() + "/empty");
+    Fixture f(emptyRoot.path() + "/empty");
+    QVERIFY(f.ready);
+    clearSystemClipboard();
+
+    QTest::mouseClick(f.right()->files()->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+    QCOMPARE(f.window->activePane(), f.right());
+    f.window->actions().copyPath->trigger();
+    QCOMPARE(QGuiApplication::clipboard()->text(), f.right()->directory());
+
+    // In the other pane it is that pane's folder; no separator at the end.
+    f.click(f.left(), "one.txt");
+    f.window->actions().copyPath->trigger();
+    QCOMPARE(QGuiApplication::clipboard()->text(), f.a);
+    clearSystemClipboard();
+}
+
+// AC-005 (and AC-005a): the two copies of rows follow the work of the active
+// pane, as Cut and Copy do; Copy path always has the folder to give.
+void TestMainWindow::withNothingToWorkOnTheTextCopiesAreDisabledButCopyPathIsNot()
+{
+    QTemporaryDir emptyRoot;
+    makeFolder(emptyRoot.path() + "/empty");
+    Fixture f(emptyRoot.path() + "/empty");
+    QVERIFY(f.ready);
+    clearSystemClipboard();
+    const MainWindow::Actions &actions = f.window->actions();
+
+    QTest::mouseClick(f.right()->files()->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+    QCOMPARE(f.window->activePane(), f.right());
+    QTRY_VERIFY(!f.right()->hasWork());
+    QVERIFY(!actions.copyPathAndName->isEnabled());
+    QVERIFY(!actions.copyName->isEnabled());
+    QVERIFY(actions.copyPath->isEnabled());
+
+    // A row under the cursor in the left pane: all three have something.
+    f.click(f.left(), "one.txt");
+    f.left()->files()->clearSelection();  // the row under the cursor stands for the selection
+    QTRY_VERIFY(actions.copyPathAndName->isEnabled());
+    QVERIFY(actions.copyName->isEnabled());
+    QVERIFY(actions.copyPath->isEnabled());
+
+    // Nothing to work on in the active pane: a hand trigger writes nothing.
+    QTest::mouseClick(f.right()->files()->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+    QCOMPARE(f.window->activePane(), f.right());
+    QTRY_VERIFY(!f.right()->hasWork());
+    actions.copyPathAndName->trigger();
+    QCOMPARE(QGuiApplication::clipboard()->text(), QString());
+    clearSystemClipboard();
+}
+
+// AC-006: the three sit in the Edit menu after a separator, and in one
+// "Copy to clipboard" submenu in the context menu; no key, no icon, no
+// button, and the function keys along the bottom stay as they are.
+void TestMainWindow::theEditMenuAndTheContextMenuOfferTheThreeWithoutKeysOrButtons()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const MainWindow::Actions &actions = f.window->actions();
+
+    QMenu *edit = f.window->menuBar()->actions().at(1)->menu();
+    QVERIFY(edit);
+    const QList<QAction *> editActions = edit->actions();
+    QCOMPARE(editActions.size(), 7);
+    QCOMPARE(editActions.mid(0, 3), QList<QAction *>({actions.cut, actions.copyToClipboard, actions.paste}));
+    QVERIFY(editActions.at(3)->isSeparator());
+    QCOMPARE(editActions.mid(4),
+             QList<QAction *>({actions.copyPathAndName, actions.copyName, actions.copyPath}));
+
+    QMenu menu;
+    f.left()->fillContextMenu(&menu);
+    const QList<QAction *> offered = menu.actions();
+    const int afterPaste = offered.indexOf(actions.paste);
+    QVERIFY(afterPaste >= 0);
+    QAction *copyTextAction = offered.value(afterPaste + 1);
+    QVERIFY(copyTextAction);
+    QMenu *copyTextMenu = copyTextAction->menu();
+    QVERIFY(copyTextMenu);
+    QCOMPARE(copyTextMenu->title(), QStringLiteral("Copy to clipboard"));
+    QCOMPARE(copyTextMenu->actions(),
+             QList<QAction *>({actions.copyPathAndName, actions.copyName, actions.copyPath}));
+
+    QCOMPARE(actions.copyPathAndName->text(), QStringLiteral("Copy path and name"));
+    QCOMPARE(actions.copyName->text(), QStringLiteral("Copy name"));
+    QCOMPARE(actions.copyPath->text(), QStringLiteral("Copy path"));
+    for (QAction *action : {actions.copyPathAndName, actions.copyName, actions.copyPath}) {
+        QCOMPARE(action->shortcut(), QKeySequence());
+        QVERIFY(action->icon().isNull());
+        QCOMPARE(action->toolTip(), action->text());
+        QCOMPARE(action->menuRole(), QAction::NoRole);
+        QVERIFY(!f.left()->buttonFor(action));
+        QVERIFY(!f.right()->buttonFor(action));
+    }
+
+    QWidget *keyRow = f.window->findChild<QWidget *>("keyRow");
+    QVERIFY(keyRow);
+    // Its own buttons, not those inside the command line at its end.
+    const QList<QToolButton *> buttons =
+            keyRow->findChildren<QToolButton *>(QString(), Qt::FindDirectChildrenOnly);
+    QCOMPARE(buttons.size(), 8);
+}
+
+// AC-007 (and AC-007a): a copy of files on the file clipboard is dropped when
+// a text copy replaces the URLs on the system clipboard; a cut stays and is
+// moved by a paste as before.
+void TestMainWindow::aCopyOnTheFileClipboardIsDroppedByTheTextAndACutStays()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    clearSystemClipboard();
+    FileClipboard *clip = f.window->fileClipboard();
+    QVERIFY(clip->isEmpty());
+    const MainWindow::Actions &actions = f.window->actions();
+
+    f.click(f.left(), "one.txt");
+    actions.copyToClipboard->trigger();
+    QCOMPARE(clip->paths(), QStringList({f.a + "/one.txt"}));
+    QVERIFY(actions.paste->isEnabled());
+
+    // The text takes the clipboard over: the copy of files is dropped by the
+    // file clipboard's own rule for a write by another.
+    actions.copyPathAndName->trigger();
+    QTRY_VERIFY(clip->paths().isEmpty());
+    QTRY_VERIFY(!actions.paste->isEnabled());
+    QTRY_VERIFY(systemUrls().isEmpty());
+    QCOMPARE(QGuiApplication::clipboard()->text(), f.a + "/one.txt");
+
+    // A cut stays: the names on the system clipboard do not end it.
+    actions.cut->trigger();
+    QCOMPARE(clip->paths(), QStringList({f.a + "/one.txt"}));
+    QVERIFY(clip->isCut());
+    actions.copyName->trigger();
+    QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("one.txt"));
+    QVERIFY(systemUrls().isEmpty());
+    QVERIFY(actions.paste->isEnabled());
+
+    // The cut is moved by a paste in the other pane.
+    QTest::mouseClick(f.right()->files()->viewport(), Qt::LeftButton, Qt::NoModifier, QPoint(5, 5));
+    QCOMPARE(f.window->activePane(), f.right());
+    actions.paste->trigger();
+    QTRY_VERIFY(QFileInfo::exists(f.b + "/one.txt"));
+    QTRY_VERIFY(!QFileInfo::exists(f.a + "/one.txt"));
+    clearSystemClipboard();
+}
+
+void TestMainWindow::selectGroupAndRenameKeepTheWholeName()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    // A third file joins the pane's folder; the list picks it up.
+    writeFile(f.a + "/report.txt", "r");
+    f.left()->refresh();
+    QVERIFY(QTest::qWaitFor([&] { return !f.left()->files()->fileModel()->isLoading(); }));
+
+    // Extensions are hidden on the pane the work happens in.
+    f.left()->files()->setHideExtensions(true);
+    f.click(f.left(), "report.txt");
+
+    // Select group answers the whole name, though only "report" is painted.
+    QTimer::singleShot(0, [&] {
+        auto *dialog = qobject_cast<SelectGroupDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dialog);
+        dialog->patternsField()->setText("*.txt");
+        QTest::mouseClick(dialog->markButton(), Qt::LeftButton);
+    });
+    pressSequence(f.window.get(), "Ctrl++");
+    const QStringList marked = f.left()->selectedPaths();
+    QVERIFY(marked.contains(f.a + "/report.txt"));
+    QVERIFY(marked.contains(f.a + "/one.txt"));
+
+    // Unselect group takes what answered away again, the whole name too.
+    QAction *unselect = nullptr;
+    for (QAction *action : f.window->findChildren<QAction *>()) {
+        if (action->text() == QStringLiteral("Unselect group")) {
+            unselect = action;
+        }
+    }
+    QVERIFY(unselect);
+    QTimer::singleShot(0, [&] {
+        auto *dialog = qobject_cast<SelectGroupDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dialog);
+        dialog->patternsField()->setText("*.txt");
+        QTest::mouseClick(dialog->unmarkButton(), Qt::LeftButton);
+    });
+    unselect->trigger();
+    QVERIFY(f.left()->selectedPaths().isEmpty());
+
+    // Rename offers the whole name as well; answering with it changes
+    // nothing.
+    QAction *rename = nullptr;
+    for (QAction *action : f.window->findChildren<QAction *>()) {
+        if (action->text() == QStringLiteral("Rename")) {
+            rename = action;
+        }
+    }
+    QVERIFY(rename);
+    f.dialogs.text = QStringLiteral("report.txt");  // the same name: no change
+    rename->trigger();
+    f.dialogs.text = std::nullopt;
+    QCOMPARE(f.dialogs.offered, QStringLiteral("report.txt"));
+}
+
+void TestMainWindow::theColumnChoiceIsStoredAndRestored()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    // Pane one chooses; pane two stays as it came.
+    f.left()->files()->setColumnsShown({"name", "size", "type", "modified", "created"});
+    f.left()->files()->setHideExtensions(true);
+
+    // The record holds the choice at once, and only pane one's: pane two
+    // has no record at all, since it never chose anything.
+    QCOMPARE(Settings::columns(0),
+             QStringList({"name", "size", "type", "modified", "created"}));
+    QCOMPARE(Settings::extensionsHidden(0), true);
+    QVERIFY(!Settings::values().contains("panes/1/columns"));
+    QVERIFY(!Settings::values().contains("panes/1/hideExtensions"));
+
+    // A fresh window brings pane one back the way it chose, pane two as
+    // today.
+    {
+        Fixture again;
+        QVERIFY(again.ready);
+        QCOMPARE(again.left()->files()->columnsShown(),
+                 QStringList({"name", "size", "type", "modified", "created"}));
+        QCOMPARE(again.left()->files()->hideExtensions(), true);
+        QCOMPARE(again.right()->files()->columnsShown(),
+                 QStringList({"name", "size", "type", "modified"}));
+        QCOMPARE(again.right()->files()->hideExtensions(), false);
+    }
+
+    // With nothing stored, a pane starts as it always did.
+    Settings::values().clear();
+    QCOMPARE(Settings::columns(0), QStringList({"name", "size", "type", "modified"}));
+    QCOMPARE(Settings::extensionsHidden(0), false);
+}
+
+void TestMainWindow::aHandEditedColumnListCannotPutNameSecond()
+{
+    // A hand-edited store puts Created first and Name second. The reader
+    // forces the Name column back to the front and keeps the rest in the
+    // order they were given.
+    Settings::values().setValue("panes/0/columns",
+                                QStringList({"created", "name", "extension", "size"}));
+    QCOMPARE(Settings::columns(0), QStringList({"name", "created", "extension", "size"}));
+
+    // The pane the store belongs to comes up the same way: Name first.
+    Fixture f;
+    QVERIFY(f.ready);
+    QCOMPARE(f.left()->files()->columnsShown(),
+             QStringList({"name", "created", "extension", "size"}));
+    QCOMPARE(f.left()->files()->horizontalHeader()->visualIndex(FileModel::NameColumn), 0);
+
+    // An empty list means the same thing on both sides of the wall: today's
+    // four, as a store without the key reads.
+    f.right()->files()->setColumnsShown(QStringList());
+    QCOMPARE(f.right()->files()->columnsShown(),
+             QStringList({"name", "size", "type", "modified"}));
 }
 
 QTEST_MAIN(TestMainWindow)

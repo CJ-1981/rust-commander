@@ -28,16 +28,16 @@ Rust Commander is a keyboard-driven, dual-pane file manager in the spirit of Tot
 ## Core Features
 
 ### File management
-- Dual panes with tabs per pane, per-tab Back/Forward history, a draggable divider, and pane swap (Ctrl+U).
+- Dual panes with tabs per pane, per-tab Back/Forward history, a draggable divider, and pane swap (Ctrl+U). Each tab has a menu with Lock tab (the tab stays on its folder; another folder opens in a new tab beside it), Keep tab open (a pin replaces the ×; Close tab and Close other tabs spare it), Close other tabs and Reopen closed tab (Ctrl+Shift+W, ten deep per pane); the two ticks are remembered. Files dropped on a tab go into its folder, a drag held over a tab switches to it, and a tab dragged into the other pane moves there (copied with Ctrl) (`TabBar`, `src/panels/TabBar.{h,cpp}`).
 - Folder tree beside the file list (optional), favourites (hotlist), volumes menu, home, and path bar with completion.
-- Copy and move between panes or to any folder, with overwrite prompts (Skip / Overwrite, with "all" variants) and progress that can be stopped.
+- Copy and move between panes or to any folder, with clash prompts (Replace / Skip / Keep both / Rename / Replace all / Skip all / Cancel, and Merge / Replace / Skip / Cancel when a folder meets a folder of the same name) and an operations window that shows the queue with the speed and the time left, where an operation can be stopped, paused and resumed (Pause all holds the waiting operations too) and a waiting one dropped; the window can be closed while the work goes on.
 - Rename, multi-rename, create folder, create file, move to Trash, permanent delete (with protection of the home folder and everything above it).
-- Clipboard: Ctrl+C copies and Ctrl+X cuts the marked items (or the row under the cursor), Ctrl+V pastes into the folder under the cursor or the folder shown; a copy is shared with Finder or Explorer through the system clipboard, a cut is app-internal (`FileClipboard`, `src/ops/Clipboard.{h,cpp}`).
+- Clipboard: Ctrl+C copies and Ctrl+X cuts the marked items (or the row under the cursor), Ctrl+V pastes into the folder under the cursor or the folder shown; a copy is shared with Finder or Explorer through the system clipboard, a cut is app-internal (`FileClipboard`, `src/ops/Clipboard.{h,cpp}`). The Edit menu also copies text: *Copy path and name*, *Copy name* and *Copy path* put the paths of the marked items, their names, or the folder shown on the system clipboard (`PaneWidget::copyPaths`, `copyNames`, `copyDirectoryPath`).
 - Marking: rubber-band selection, mark/unmark, select / unselect group by wildcard, select all.
-- Quick search, live filter, optional hidden-file display, optional folder sizes, folder listings refreshed automatically when another program changes the folder.
+- Quick search, live filter, optional hidden-file display, optional folder sizes, a per-pane choice of which columns the file list shows and in which order (with a per-pane hiding of name extensions), and folder listings refreshed automatically when another program changes the folder.
 
 ### Viewer and editor
-- A text viewer and editor (`src/viewer/ViewerWindow.{h,cpp}`) opened from a pane.
+- A text viewer and editor (`src/viewer/ViewerWindow.{h,cpp}`) opened from a pane; a file of a known type opens in color (`src/viewer/Highlighter.{h,cpp}` colors keywords, strings, comments, numbers and preprocessor lines by rule, in the syntax colors of the scheme in use). The coloring is rule-based, not a parser; there is no on/off switch, and a window that is already open keeps its colors when the theme changes.
 
 ### Tools (`src/tools`)
 - **Content search** — regex search in file names and contents, results shown in a table (`SearchWindow`, `FileSearch`).
@@ -52,7 +52,7 @@ Rust Commander is a keyboard-driven, dual-pane file manager in the spirit of Tot
 
 ### Appearance and command line
 - Nine colour schemes in `src/app/Theme.cpp`: `default`, `default-dark`, `solarized-light`, `solarized-dark`, `monokai`, `gruvbox-dark`, `dracula`, `nord`, `one-dark`; light / dark / follow-system mode; text scaling.
-- An Edit menu with Cut, Copy and Paste (the clipboard commands above); the context menu of a file list and a Paste button in each pane's tool bar offer the same.
+- An Edit menu with Cut, Copy and Paste (the clipboard commands above) and, after a separator, Copy path and name, Copy name and Copy path; the context menu of a file list offers the same, the last three under *Copy to clipboard*, and a Paste button in each pane's tool bar as well.
 - A command line inside the window (`src/app/CommandLine`) with history.
 
 ### Update and packaging
@@ -83,4 +83,4 @@ The following are **candidate** follow-up ideas collected during project documen
 6. **Linux** — either a Linux build and CI job, or an explicit "not supported" statement in the README.
 7. **Version bump procedure** — done: the version is written once, in `project(... VERSION ...)` of `CMakeLists.txt`; `APP_VERSION` and the macOS `Info.plist` (`CFBundleVersion`, `CFBundleShortVersionString`, via `${MACOSX_BUNDLE_*}` placeholders) both derive from it. CI reads it from the same call.
 8. **Windows hard-link identity in DuplicateFinder** — the duplicate scan uses Unix `stat` identity to tell hard links apart; review the Windows behaviour.
-9. **README refresh** — done in the working tree (uncommitted at the time of writing): the branch description, the test count (sixteen programs) and the CI artifacts (DMG and NSIS installer alongside the two zips) now match the code, and the untrue "checks at startup" sentence is gone.
+9. **README refresh** — done in the working tree (uncommitted at the time of writing): the branch description, the test count (eighteen programs) and the CI artifacts (DMG and NSIS installer alongside the two zips) now match the code, and the untrue "checks at startup" sentence is gone.

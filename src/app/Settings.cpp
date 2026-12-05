@@ -1,7 +1,42 @@
 #include "Settings.h"
 
+#include "panels/FileModel.h"
+
 #include <QDir>
 #include <QMainWindow>
+
+namespace {
+
+// The counted list of one pane inside a workspace entry: <side>/count, then
+// <side>/1/path, <side>/1/title, <side>/2/path, ... counted from 1.
+QVector<Settings::WorkspaceTab> readWorkspaceTabs(QSettings &s, const char *side)
+{
+    const QString prefix = QString::fromLatin1(side) + QLatin1Char('/');
+    QVector<Settings::WorkspaceTab> tabs;
+    const int count = s.value(prefix + "count").toInt();
+    tabs.reserve(count);
+    for (int j = 1; j <= count; ++j) {
+        const QString key = prefix + QString::number(j);
+        Settings::WorkspaceTab tab;
+        tab.path = s.value(key + "/path").toString();
+        tab.title = s.value(key + "/title").toString();
+        tabs.append(tab);
+    }
+    return tabs;
+}
+
+void writeWorkspaceTabs(QSettings &s, const char *side, const QVector<Settings::WorkspaceTab> &tabs)
+{
+    const QString prefix = QString::fromLatin1(side) + QLatin1Char('/');
+    s.setValue(prefix + "count", tabs.size());
+    for (int j = 0; j < tabs.size(); ++j) {
+        const QString key = prefix + QString::number(j + 1);
+        s.setValue(key + "/path", tabs.at(j).path);
+        s.setValue(key + "/title", tabs.at(j).title);
+    }
+}
+
+}  // namespace
 
 void Settings::storeIn(const QString &folder)
 {
@@ -108,6 +143,87 @@ void Settings::setTabPaths(int pane, const QStringList &paths)
     values().setValue(QString("panes/%1/tabs").arg(pane), paths);
 }
 
+// @MX:ANCHOR: [SPEC-SESS-001] the panes/<n>/tabNames layout written here is the SSOT of the restart state's
+// names: a plain QStringList beside panes/<n>/tabs, index for index, written at quit together with the paths.
+// A missing key is the store of the version before names were kept and reads as all empty; the reader zips,
+// so names past the paths' end are ignored and paths past the names' end stay unnamed. TABS-001 grows the
+// restart state on this layout the same way it grows workspaces/items.
+QStringList Settings::tabNames(int pane)
+{
+    return values().value(QString("panes/%1/tabNames").arg(pane)).toStringList();
+}
+
+void Settings::setTabNames(int pane, const QStringList &names)
+{
+    values().setValue(QString("panes/%1/tabNames").arg(pane), names);
+}
+
+QStringList Settings::columns(int pane)
+{
+    const QStringList stored =
+            values().value(QString("panes/%1/columns").arg(pane)).toStringList();
+    const QStringList defaults = fileColumnIds().mid(0, 4);  // today's four, in today's order
+    if (stored.isEmpty()) {
+        return defaults;  // the store of a version before the choice was kept
+    }
+    QStringList chosen;
+    for (const QString &id : stored) {
+        if (fileColumnFromId(id) >= 0 && !chosen.contains(id)) {
+            chosen.append(id);
+        }
+    }
+    // The Name column cannot be hidden by anybody, and always keeps the
+    // first place, whatever the stored list said about its position.
+    chosen.removeAll(defaults.first());
+    chosen.prepend(defaults.first());
+    return chosen;
+}
+
+void Settings::setColumns(int pane, const QStringList &ids)
+{
+    values().setValue(QString("panes/%1/columns").arg(pane), ids);
+}
+
+bool Settings::extensionsHidden(int pane)
+{
+    return values().value(QString("panes/%1/hideExtensions").arg(pane), false).toBool();
+}
+
+void Settings::setExtensionsHidden(int pane, bool hide)
+{
+    values().setValue(QString("panes/%1/hideExtensions").arg(pane), hide);
+}
+
+// The ticks sit beside the names in the same index-for-index list form: an
+// entry is "1" where the tick is on, empty where it is off. A missing key —
+// the store of the version before the ticks — reads as none.
+QVector<Settings::TabFlags> Settings::tabFlags(int pane)
+{
+    const QStringList locked =
+            values().value(QString("panes/%1/locked").arg(pane)).toStringList();
+    const QStringList kept = values().value(QString("panes/%1/kept").arg(pane)).toStringList();
+    QVector<TabFlags> flags(qMax(locked.size(), kept.size()));
+    for (int i = 0; i < flags.size(); ++i) {
+        flags[i].locked = i < locked.size() && locked.at(i) == QLatin1String("1");
+        flags[i].kept = i < kept.size() && kept.at(i) == QLatin1String("1");
+    }
+    return flags;
+}
+
+void Settings::setTabFlags(int pane, const QVector<TabFlags> &flags)
+{
+    QStringList locked;
+    QStringList kept;
+    locked.reserve(flags.size());
+    kept.reserve(flags.size());
+    for (const TabFlags &flag : flags) {
+        locked.append(flag.locked ? QStringLiteral("1") : QString());
+        kept.append(flag.kept ? QStringLiteral("1") : QString());
+    }
+    values().setValue(QString("panes/%1/locked").arg(pane), locked);
+    values().setValue(QString("panes/%1/kept").arg(pane), kept);
+}
+
 QVector<Settings::Bookmark> Settings::bookmarks()
 {
     QSettings &s = values();
@@ -133,6 +249,50 @@ void Settings::setBookmarks(const QVector<Bookmark> &bookmarks)
         s.setArrayIndex(i);
         s.setValue("name", bookmarks[i].name);
         s.setValue("path", bookmarks[i].path);
+    }
+    s.endArray();
+    s.endGroup();
+}
+
+// @MX:ANCHOR: [SPEC-WORK-001] the workspaces/items key layout written here is the SSOT of the storage shape: a
+// name, then left/count with left/<j>/path and left/<j>/title, and the same under right/ — the inner lists are
+// counted scalar keys, not nested arrays, because QSettings arrays do not nest. TABS-001 grows the same entries
+// (per-tab history and friends) and must read this shape first; missing sub-keys read as defaults, so entries
+// written before stay valid.
+QVector<Settings::Workspace> Settings::workspaces()
+{
+    QSettings &s = values();
+    s.beginGroup("workspaces");
+    QVector<Workspace> result;
+    const int count = s.beginReadArray("items");
+    result.reserve(count);
+    for (int i = 0; i < count; ++i) {
+        s.setArrayIndex(i);
+        Workspace workspace;
+        workspace.name = s.value("name").toString();
+        workspace.left = readWorkspaceTabs(s, "left");
+        workspace.right = readWorkspaceTabs(s, "right");
+        result.append(workspace);
+    }
+    s.endArray();
+    s.endGroup();
+    return result;
+}
+
+// @MX:NOTE: [SPEC-WORK-001] the whole array is rewritten on every save, as setBookmarks does: two app instances
+// share the store and the last whole-list write wins, so a workspace saved in the other instance can be lost
+// by a save here. No locking exists to reuse.
+void Settings::setWorkspaces(const QVector<Workspace> &workspaces)
+{
+    QSettings &s = values();
+    s.beginGroup("workspaces");
+    s.remove("items");
+    s.beginWriteArray("items", workspaces.size());
+    for (int i = 0; i < workspaces.size(); ++i) {
+        s.setArrayIndex(i);
+        s.setValue("name", workspaces[i].name);
+        writeWorkspaceTabs(s, "left", workspaces[i].left);
+        writeWorkspaceTabs(s, "right", workspaces[i].right);
     }
     s.endArray();
     s.endGroup();

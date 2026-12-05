@@ -2,9 +2,9 @@
 id: SPEC-VIEW-001
 title: "Syntax highlighting in the viewer and editor"
 version: "0.1.0"
-status: draft
+status: completed
 created: 2026-11-29
-updated: 2026-11-29
+updated: 2026-12-05
 author: MoAI (manager-spec)
 priority: P2
 phase: "v0.3.1 target"
@@ -21,6 +21,7 @@ tier: M
 | Date | Author | Change |
 |---|---|---|
 | 2026-11-29 | MoAI (manager-spec) | Initial draft (plan-phase) |
+| 2026-12-05 | MoAI (manager-docs) | Sync phase: status completed; every AC of §F verified (all `pass`); the project documents now name the highlighter. Recorded in `progress.md` §E.4 |
 
 ## §A Overview
 

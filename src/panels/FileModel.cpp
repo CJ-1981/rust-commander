@@ -38,6 +38,31 @@ QString humanSize(qint64 bytes)
     return QLocale::system().formattedDataSize(bytes, 1, QLocale::DataSizeTraditionalFormat);
 }
 
+QString fileExtension(const QString &name)
+{
+    const int dot = name.lastIndexOf(QLatin1Char('.'));
+    // The dot must not start the name, and at least one character must
+    // follow it.
+    if (dot <= 0 || dot + 1 >= name.size()) {
+        return {};
+    }
+    return name.mid(dot + 1);
+}
+
+QStringList fileColumnIds()
+{
+    static const QStringList ids = {
+        QStringLiteral("name"),         QStringLiteral("size"),
+        QStringLiteral("type"),         QStringLiteral("modified"),
+        QStringLiteral("created"),      QStringLiteral("extension")};
+    return ids;
+}
+
+int fileColumnFromId(const QString &id)
+{
+    return fileColumnIds().indexOf(id);
+}
+
 FileModel::FileModel(QObject *parent)
     : QAbstractTableModel(parent)
 {
@@ -148,6 +173,10 @@ void FileModel::load(const QString &path)
             entry.isDir = info.isDir();
             entry.size = entry.isDir ? 0 : info.size();
             entry.modified = info.lastModified();
+            // @MX:NOTE: [SPEC-COLS-001] the birth time is read once per
+            // listing pass, under the same cancel check as the rest; on
+            // network volumes it may cost a round trip per entry.
+            entry.created = info.birthTime();
             entry.suffix = info.suffix().toLower();
             entry.isSymLink = info.isSymLink();
             if (entry.isDir) {
@@ -364,6 +393,13 @@ QVariant FileModel::data(const QModelIndex &index, int role) const
         case ModifiedColumn:
             // The year in full, so that "26.11.26" and "26.11.27" are told apart.
             return QLocale::system().toString(entry->modified, QStringLiteral("yyyy-MM-dd HH:mm"));
+        case CreatedColumn:
+            return entry->created.isValid()
+                       ? QLocale::system().toString(entry->created, QStringLiteral("yyyy-MM-dd HH:mm"))
+                       : QString();
+        case ExtensionColumn:
+            // The dot in a folder's name is not an extension.
+            return entry->isDir ? QString() : fileExtension(entry->name);
         default:
             return {};
         }
@@ -413,6 +449,10 @@ QVariant FileModel::data(const QModelIndex &index, int role) const
             return entry->type;
         case ModifiedColumn:
             return entry->modified;
+        case CreatedColumn:
+            return entry->created;
+        case ExtensionColumn:
+            return entry->isDir ? QString() : fileExtension(entry->name);
         default:
             return {};
         }
@@ -435,6 +475,10 @@ QVariant FileModel::headerData(int section, Qt::Orientation orientation, int rol
         return tr("Type");
     case ModifiedColumn:
         return tr("Modified");
+    case CreatedColumn:
+        return tr("Created");
+    case ExtensionColumn:
+        return tr("Extension");
     default:
         return {};
     }

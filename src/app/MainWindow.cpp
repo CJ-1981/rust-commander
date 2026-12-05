@@ -72,6 +72,62 @@ QStringList startFolders(int pane)
     return paths;
 }
 
+// What a pane's tabs are and what a workspace stores: the same folder and
+// name, in the two types' own words.
+QVector<Settings::WorkspaceTab> workspaceTabsOf(const QVector<PaneWidget::TabState> &states)
+{
+    QVector<Settings::WorkspaceTab> tabs;
+    tabs.reserve(states.size());
+    for (const PaneWidget::TabState &state : states) {
+        tabs.append(Settings::WorkspaceTab {state.path, state.title});
+    }
+    return tabs;
+}
+
+QVector<PaneWidget::TabState> tabStatesOf(const QVector<Settings::WorkspaceTab> &tabs)
+{
+    QVector<PaneWidget::TabState> states;
+    states.reserve(tabs.size());
+    for (const Settings::WorkspaceTab &tab : tabs) {
+        states.append(PaneWidget::TabState {tab.path, tab.title});
+    }
+    return states;
+}
+
+// The names a pane's tabs carry, in bar order: what the restart saves beside
+// the folder paths.
+QStringList tabNamesOf(const QVector<PaneWidget::TabState> &states)
+{
+    QStringList names;
+    names.reserve(states.size());
+    for (const PaneWidget::TabState &state : states) {
+        names.append(state.title);
+    }
+    return names;
+}
+
+// Which tabs are locked or kept, in bar order: the ticks the restart saves
+// beside the names, in the two types' own words.
+QVector<Settings::TabFlags> tabFlagsOf(const QVector<PaneWidget::TabFlags> &flags)
+{
+    QVector<Settings::TabFlags> saved;
+    saved.reserve(flags.size());
+    for (const PaneWidget::TabFlags &flag : flags) {
+        saved.append(Settings::TabFlags {flag.locked, flag.kept});
+    }
+    return saved;
+}
+
+QVector<PaneWidget::TabFlags> paneFlagsOf(const QVector<Settings::TabFlags> &flags)
+{
+    QVector<PaneWidget::TabFlags> pane;
+    pane.reserve(flags.size());
+    for (const Settings::TabFlags &flag : flags) {
+        pane.append(PaneWidget::TabFlags {flag.locked, flag.kept});
+    }
+    return pane;
+}
+
 QKeySequence key(const char *keys)
 {
     return QKeySequence(QLatin1String(keys));
@@ -125,17 +181,56 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
         m_right->refresh();
     });
 
+    // The Window menu's entry exists while operations do.
+    connect(m_runner, &OperationRunner::jobStarted, this,
+            [this] { m_actions.operations->setEnabled(true); });
+    connect(m_runner, &OperationRunner::finished, this,
+            [this] { m_actions.operations->setEnabled(m_runner->isBusy()); });
+
+    // The tabs come back where they were, names and ticks included; the last
+    // tab added is the one shown, as at every start.
+    const QStringList leftNames = Settings::tabNames(0);
+    const QStringList rightNames = Settings::tabNames(1);
+    int index = 0;
     for (const QString &path : startFolders(0)) {
         m_left->addTab(path);
+        if (index < leftNames.size()) {
+            m_left->setTabTitle(index, leftNames.at(index));
+        }
+        ++index;
     }
+    m_left->setTabFlags(paneFlagsOf(Settings::tabFlags(0)));
+    index = 0;
     for (const QString &path : startFolders(1)) {
         m_right->addTab(path);
+        if (index < rightNames.size()) {
+            m_right->setTabTitle(index, rightNames.at(index));
+        }
+        ++index;
     }
+    m_right->setTabFlags(paneFlagsOf(Settings::tabFlags(1)));
     const QByteArray divider = Settings::restoreLayout(this);
     if (!divider.isEmpty()) {
         m_splitter->restoreState(divider);
     } else {
         m_splitter->setSizes({1, 1});
+    }
+    // Each pane's column choice comes back beside its tabs; a pane that
+    // never chose anything reads as today's four, extensions shown.
+    m_left->files()->setColumnsShown(Settings::columns(0));
+    m_left->files()->setHideExtensions(Settings::extensionsHidden(0));
+    m_right->files()->setColumnsShown(Settings::columns(1));
+    m_right->files()->setHideExtensions(Settings::extensionsHidden(1));
+    // What comes back here is not a change the user made, so the saving of a
+    // choice starts only now, once every pane has its own back: a change is
+    // a deliberate act, and is written the moment it is made, for the pane
+    // that made it.
+    for (PaneWidget *pane : {m_left, m_right}) {
+        connect(pane->files(), &FileView::columnsChanged, this, [this, pane] {
+            const int index = pane == m_left ? 0 : 1;
+            Settings::setColumns(index, pane->files()->columnsShown());
+            Settings::setExtensionsHidden(index, pane->files()->hideExtensions());
+        });
     }
     // The keys go to the file list, not to a button.
     m_left->setFocusToFiles();
@@ -216,6 +311,24 @@ void MainWindow::createActions()
             widget->files()->addAction(action);
         }
     }
+    // @MX:NOTE: [SPEC-PATH-001] the three text copies are made without `make` because they have
+    // no icon, and get no shortcut on purpose, so that no key is taken from a text field.
+    a.copyPathAndName = new QAction(tr("Copy path and name"), this);
+    a.copyName = new QAction(tr("Copy name"), this);
+    a.copyPath = new QAction(tr("Copy path"), this);
+    for (QAction *action : {a.copyPathAndName, a.copyName, a.copyPath}) {
+        action->setToolTip(action->text());
+        action->setMenuRole(QAction::NoRole);
+    }
+    connect(a.copyPathAndName, &QAction::triggered, this, [pane] { pane()->copyPaths(); });
+    connect(a.copyName, &QAction::triggered, this, [pane] { pane()->copyNames(); });
+    connect(a.copyPath, &QAction::triggered, this, [pane] { pane()->copyDirectoryPath(); });
+    // The context menu takes the three as one group; the Edit menu shows them
+    // one under the other, so they are added there themselves.
+    m_copyTextMenu = new QMenu(tr("Copy to clipboard"), this);
+    m_copyTextMenu->addAction(a.copyPathAndName);
+    m_copyTextMenu->addAction(a.copyName);
+    m_copyTextMenu->addAction(a.copyPath);
     QList<QKeySequence> trashKeys = {key("F8"), key("Del")};
     QList<QKeySequence> eraseKeys = {key("Shift+F8"), key("Shift+Del")};
 #ifdef Q_OS_MACOS
@@ -334,6 +447,8 @@ void MainWindow::createActions()
     make(&a.previousTab, "chevrons-left", tr("Previous tab"), {key(previousTabKeys)},
          [pane] { pane()->previousTab(); });
     make(&a.closeTab, "x", tr("Close tab"), {key("Ctrl+W")}, [pane] { pane()->closeCurrentTab(); });
+    make(&a.reopenTab, "refresh-cw", tr("Reopen closed tab"), {key("Ctrl+Shift+W")},
+         [pane] { pane()->reopenClosedTab(); });
     make(&a.swapPanes, "arrow-left-right", tr("Swap panes"), {key("Ctrl+U")}, [this] {
         // The first pane goes to the end, which makes it the right one.
         m_splitter->addWidget(m_splitter->widget(0));
@@ -360,6 +475,9 @@ void MainWindow::createActions()
         added.path = folder;
         updated.append(added);
         Settings::setBookmarks(updated);
+    });
+    make(&a.saveWorkspace, "folder-plus", tr("Save tabs as workspace…"), {}, [this] {
+        saveWorkspace();
     });
     m_biggerText = new QAction(tr("&Bigger text"), this);
     Icons::setIcon(m_biggerText, "a-arrow-up");
@@ -433,10 +551,19 @@ void MainWindow::createActions()
     m_quit->setShortcuts({QKeySequence(QKeySequence::Quit), key("Ctrl+Q")});
     connect(m_quit, &QAction::triggered, this, &QWidget::close);
 
+    // The one fixed door to the operations window. Made without `make`
+    // because it has no icon, and with NoRole so the macOS menu bar keeps it
+    // in the Window menu instead of a system one (as the text copies are).
+    a.operations = new QAction(tr("&Operations"), this);
+    a.operations->setMenuRole(QAction::NoRole);
+    a.operations->setEnabled(false);  // it exists while operations do
+    connect(a.operations, &QAction::triggered, this, [this] { m_runner->showOperationsWindow(); });
+
     // What the panes' context menus offer, besides their own.
     const QList<QAction *> menuActions = {a.view,    a.edit,     a.rename,  a.copy,    a.move,
                                           a.trash,  a.erase,    a.newFolder, a.newFile, a.cut,
-                                          a.copyToClipboard, a.paste, a.selectAll, a.properties};
+                                          a.copyToClipboard, a.paste, m_copyTextMenu->menuAction(),
+                                          a.selectAll, a.properties};
     m_left->setMenuActions(menuActions);
     m_right->setMenuActions(menuActions);
 
@@ -501,12 +628,17 @@ void MainWindow::createMenus()
     file->addAction(a.properties);
     file->addSeparator();
     file->addAction(a.closeTab);
+    file->addAction(a.reopenTab);
     file->addAction(m_quit);
 
     QMenu *edit = menuBar()->addMenu(tr("&Edit"));
     edit->addAction(a.cut);
     edit->addAction(a.copyToClipboard);
     edit->addAction(a.paste);
+    edit->addSeparator();
+    edit->addAction(a.copyPathAndName);
+    edit->addAction(a.copyName);
+    edit->addAction(a.copyPath);
 
     QMenu *go = menuBar()->addMenu(tr("&Go"));
     go->addAction(a.back);
@@ -520,6 +652,9 @@ void MainWindow::createMenus()
     connect(m_volumes, &QMenu::aboutToShow, this, &MainWindow::fillVolumes);
     m_favorites = go->addMenu(tr("F&avorites"));
     connect(m_favorites, &QMenu::aboutToShow, this, &MainWindow::fillFavorites);
+    m_workspaces = go->addMenu(tr("&Workspaces"));
+    Icons::setIcon(m_workspaces->menuAction(), "folder-input");
+    connect(m_workspaces, &QMenu::aboutToShow, this, &MainWindow::fillWorkspaces);
     go->addAction(a.hotlist);
 
     QMenu *view = menuBar()->addMenu(tr("&View"));
@@ -544,6 +679,9 @@ void MainWindow::createMenus()
     view->addAction(m_biggerText);
     view->addAction(m_smallerText);
     view->addAction(m_normalText);
+
+    QMenu *windowMenu = menuBar()->addMenu(tr("&Window"));
+    windowMenu->addAction(a.operations);
 
     QMenu *help = menuBar()->addMenu(tr("&Help"));
     help->addAction(m_updaterCheck);
@@ -753,8 +891,10 @@ void MainWindow::refreshActions()
     // the cursor stands for the selection.
     const bool work = !pane->selectedPaths().isEmpty() || !pane->cursorPath().isEmpty();
     const bool cursor = !pane->cursorPath().isEmpty();
+    // Copy path needs no row: the folder shown is always there to give.
     for (QAction *action : {m_actions.copy, m_actions.move, m_actions.trash, m_actions.erase,
-                            m_actions.cut, m_actions.copyToClipboard}) {
+                            m_actions.cut, m_actions.copyToClipboard, m_actions.copyPathAndName,
+                            m_actions.copyName}) {
         action->setEnabled(work);
     }
     // What the clipboard holds, not what this pane shows.
@@ -863,6 +1003,100 @@ void MainWindow::removeFavorite(const QString &path)
         }
     }
     Settings::setBookmarks(kept);
+}
+
+// The list is read and rebuilt on every open, as the favorites are: the save
+// first, "(nothing yet)" while none is stored, otherwise a separator, an
+// entry per workspace and a Remove workspace submenu with the same names.
+void MainWindow::fillWorkspaces()
+{
+    m_workspaces->clear();
+    // clear() keeps the Remove submenu of the fill before alive (its menu
+    // action is the submenu's own): it is deleted here, so that refilling
+    // does not pile up hidden menus.
+    const QList<QMenu *> staleSubmenus = m_workspaces->findChildren<QMenu *>();
+    for (QMenu *stale : staleSubmenus) {
+        delete stale;
+    }
+    m_workspaces->addAction(m_actions.saveWorkspace);
+    const QVector<Settings::Workspace> workspaces = Settings::workspaces();
+    if (workspaces.isEmpty()) {
+        QAction *none = m_workspaces->addAction(tr("(nothing yet)"));
+        none->setEnabled(false);
+        return;
+    }
+    m_workspaces->addSeparator();
+    for (const Settings::Workspace &workspace : workspaces) {
+        const QString name = workspace.name;
+        QAction *open = m_workspaces->addAction(name);
+        // Where the workspace goes: the first folder of each pane.
+        open->setToolTip(workspace.left.value(0).path + "\n" + workspace.right.value(0).path);
+        connect(open, &QAction::triggered, this, [this, name] { applyWorkspace(name); });
+    }
+    QMenu *remove = m_workspaces->addMenu(tr("Remove workspace"));
+    for (const Settings::Workspace &workspace : workspaces) {
+        const QString name = workspace.name;
+        QAction *gone = remove->addAction(name);
+        connect(gone, &QAction::triggered, this, [this, name] { removeWorkspace(name); });
+    }
+}
+
+void MainWindow::saveWorkspace()
+{
+    const std::optional<QString> name =
+            m_dialogs->askText(tr("Name the workspace"), tr("Name of the workspace:"));
+    // An empty answer, blank spaces or a cancel: nothing is stored.
+    if (!name || name->trimmed().isEmpty()) {
+        return;
+    }
+    const QString workspaceName = name->trimmed();
+    Settings::Workspace saved;
+    saved.name = workspaceName;
+    saved.left = workspaceTabsOf(m_left->tabStates());
+    saved.right = workspaceTabsOf(m_right->tabStates());
+    QVector<Settings::Workspace> workspaces = Settings::workspaces();
+    // A name that is saved already: asked, and replaced where it stands, so
+    // the list keeps the user's save order.
+    for (int i = 0; i < workspaces.size(); ++i) {
+        if (workspaces[i].name == workspaceName) {
+            const Dialogs::Answer overwrite =
+                    m_dialogs->ask(tr("Save workspace"),
+                                   tr("There is a workspace named %1 already. Overwrite it?")
+                                           .arg(workspaceName));
+            if (overwrite != Dialogs::Answer::Yes) {
+                return;
+            }
+            workspaces[i] = saved;
+            Settings::setWorkspaces(workspaces);
+            return;
+        }
+    }
+    workspaces.append(saved);
+    Settings::setWorkspaces(workspaces);
+}
+
+void MainWindow::applyWorkspace(const QString &name)
+{
+    // Both panes go back in one step, without questions, as a hotlist entry
+    // does. A folder that is gone shows as a restart shows it: a quiet tab.
+    for (const Settings::Workspace &workspace : Settings::workspaces()) {
+        if (workspace.name == name) {
+            m_left->setTabStates(tabStatesOf(workspace.left));
+            m_right->setTabStates(tabStatesOf(workspace.right));
+            return;
+        }
+    }
+}
+
+void MainWindow::removeWorkspace(const QString &name)
+{
+    QVector<Settings::Workspace> kept;
+    for (const Settings::Workspace &workspace : Settings::workspaces()) {
+        if (workspace.name != name) {
+            kept.append(workspace);
+        }
+    }
+    Settings::setWorkspaces(kept);
 }
 
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
@@ -984,6 +1218,10 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
     Settings::setTabPaths(0, m_left->tabPaths());
     Settings::setTabPaths(1, m_right->tabPaths());
+    Settings::setTabNames(0, tabNamesOf(m_left->tabStates()));
+    Settings::setTabNames(1, tabNamesOf(m_right->tabStates()));
+    Settings::setTabFlags(0, tabFlagsOf(m_left->tabFlags()));
+    Settings::setTabFlags(1, tabFlagsOf(m_right->tabFlags()));
     Settings::saveLayout(this, m_splitter->saveState());
     event->accept();
 }

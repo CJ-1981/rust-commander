@@ -18,6 +18,26 @@ public:
         QString path;
     };
 
+    // The folder and the name of one tab, as a workspace stores it.
+    struct WorkspaceTab {
+        QString path;
+        QString title;  // empty: the folder's name
+    };
+
+    // The two ticks of one tab: locked to its folder, and kept open.
+    struct TabFlags {
+        bool locked = false;
+        bool kept = false;
+        bool operator==(const TabFlags &other) const = default;
+    };
+
+    // The tabs of both panes under a name.
+    struct Workspace {
+        QString name;
+        QVector<WorkspaceTab> left;
+        QVector<WorkspaceTab> right;
+    };
+
     // The store itself.
     static QSettings &values();
 
@@ -55,9 +75,30 @@ public:
     // The folders open in each pane's tabs, left to right.
     static QStringList tabPaths(int pane);
     static void setTabPaths(int pane, const QStringList &paths);
+    // The names of each pane's tabs, in the same order as tabPaths();
+    // a store from before they were kept reads as all empty.
+    static QStringList tabNames(int pane);
+    static void setTabNames(int pane, const QStringList &names);
+    // The columns shown in a pane's file list, stable ids in display order;
+    // a column absent from the list is hidden by choice. A store without the
+    // key reads as today's four in today's order; a hand-edited list has
+    // unknown names and repeats dropped and the Name column forced first.
+    static QStringList columns(int pane);
+    static void setColumns(int pane, const QStringList &ids);
+    // Whether a pane's file list shows its names without their extensions.
+    static bool extensionsHidden(int pane);
+    static void setExtensionsHidden(int pane, bool hide);
+    // Which of each pane's tabs are locked or kept, in the same order as
+    // tabPaths(); a store from before they were kept reads as none.
+    static QVector<TabFlags> tabFlags(int pane);
+    static void setTabFlags(int pane, const QVector<TabFlags> &flags);
 
     static QVector<Bookmark> bookmarks();
     static void setBookmarks(const QVector<Bookmark> &bookmarks);
+
+    // The saved workspaces, in list order.
+    static QVector<Workspace> workspaces();
+    static void setWorkspaces(const QVector<Workspace> &workspaces);
 
     // Window size, position and the position of the divider between the panes.
     static void saveLayout(QMainWindow *window, const QByteArray &splitterState);

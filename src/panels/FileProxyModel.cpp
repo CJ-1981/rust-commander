@@ -138,6 +138,17 @@ bool FileProxyModel::lessThan(const QModelIndex &left, const QModelIndex &right)
         }
         order = a->modified < b->modified ? -1 : a->modified > b->modified ? 1 : 0;
         break;
+    case FileModel::CreatedColumn:
+        if (a->created.isValid() != b->created.isValid()) {
+            // Entries without a date go first.
+            return !a->created.isValid();
+        }
+        order = a->created < b->created ? -1 : a->created > b->created ? 1 : 0;
+        break;
+    case FileModel::ExtensionColumn:
+        order = QString::compare(fileExtension(a->name), fileExtension(b->name),
+                                 Qt::CaseInsensitive);
+        break;
     default:
         break;
     }

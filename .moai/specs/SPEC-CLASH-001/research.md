@@ -110,7 +110,7 @@ run for this file.
 ## §7 Tests
 
 - One binary per source file in `tests/`, all linked against `app_core`
-  (`CMakeLists.txt:137-151`). Run with
+  (`CMakeLists.txt:140-152`). Run with
   `ctest --test-dir build --output-on-failure --timeout 120`; `build/`
   is configured with Ninja and Qt 6.10.3.
 - Four scripted prompt classes share one pattern, take the next scripted
@@ -125,12 +125,14 @@ run for this file.
   `QApplication::activeModalWidget()` and sends it a key.
 - Clash tests to extend: `mergesIntoAFolderOfTheSameName`
   (`tests/fileops.cpp:152`), `overwriteChoices` (`:193`),
-  `movingIntoAFolderOfTheSameName` (`:330`),
+  `movingIntoAFolderOfTheSameName` (`:310`),
   `asksAboutExistingTargetsOnTheGuiThread`
   (`tests/operationrunner.cpp:201`), `cancellingInTheQuestionStopsTheRest`
   (`:262`).
-- Static counts by source on 2026-12-05, not a run: `fileops` 23,
-  `operationrunner` 9, `dialogs` 4, `panewidget` 39, `mainwindow` 36.
+- Static counts by source (test functions per binary), not a run:
+  counted at HEAD `8d739e5` and re-counted at `a837234`, same figures:
+  `fileops` 23, `operationrunner` 9, `dialogs` 4, `panewidget` 40,
+  `mainwindow` 38.
   The recorded figures in `SPEC-CLIP-001/progress.md` differ from a
   static count, so the run phase reads real totals before it starts.
 
@@ -148,7 +150,8 @@ run for this file.
 ## §9 Build
 
 - CMake only, C++20, Qt 6.5 minimum (`CMakeLists.txt:10-18`). The
-  dialogs are members of `app_core` (`:21-82`); a change inside
+  dialogs are members of `app_core` (`:21-84`; `:21-82` before
+  SPEC-VIEW-001's merge added two lines); a change inside
   `Dialogs.cpp` needs no build change.
 
 ## §10 Not settled by the code

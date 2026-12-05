@@ -63,6 +63,7 @@ The tools — Compare files, Multi-rename with its preview, Checksums:
 
 - Two file panes side by side, with a divider that can be dragged. A double-click on the divider gives both panes the same width; `Ctrl+U` swaps them.
 - Folder tabs in each pane: `+` or `Ctrl+T` opens a tab on the folder shown, tabs can be dragged into order, a double-click on a tab gives it a name, and `×` closes it (the last one stays). The tabs of both panes are back at the next start.
+- A right-click on a tab opens its menu: New tab, Rename…, *Lock tab*, *Keep tab open*, *Reopen closed tab*, Close tab and *Close other tabs*. A locked tab stays on its folder: any move to another folder opens in a new tab beside it, and Back and Forward have nothing to offer. A kept tab shows a pin instead of `×`, and Close tab and Close other tabs leave it alone; clicking the pin gives the `×` back. Both are remembered between starts. *Reopen closed tab* brings back the last tab you closed, with its name and its ticks, up to ten per pane while the app runs.
 - A line over the tabs marks the active pane, which is the one the shortcuts act on. Clicking in a pane, or pressing `Tab`, makes it the active one.
 - `Alt+Left` and `Alt+Right` go back and forward through the folder history of the tab. Coming back to a folder brings back its cursor and selection, as far as they still exist.
 
@@ -74,9 +75,11 @@ The tools — Compare files, Multi-rename with its preview, Checksums:
 ### Copying, moving and deleting
 
 - Drag and drop between the panes, in both directions, to copy or to move. Release and choose *Copy here* or *Move here*, or hold `Ctrl` to copy and `Shift` or `Alt` to move. Dropping onto a folder row puts the files into that folder.
+- Files can also be dropped on a tab of either pane: they go into that tab's folder by the same rule, and the tab is not switched to. A drag held over a tab for a moment switches to it.
+- A tab can be dragged out of its bar into the other pane: it moves there with its folder, name and ticks. Hold `Ctrl` to copy it instead. A pane's last tab is not moved.
 - Files dragged in from Finder or Explorer are copied. Dragging out to Finder or Explorer copies too: nothing is ever taken away from where it was. A folder cannot be dropped into itself or into its own contents.
 - `F5` copies and `F6` moves the selection to the other pane. `F7` creates a folder, `Ctrl+N` a file, and `F2` renames.
-- File operations run on a worker thread, with a progress window that has a *Stop* button. One operation runs at a time and the others wait their turn. When something with that name is already there, the choice is *Replace*, *Skip*, *Replace all*, *Skip all* or *Cancel*. Copying a folder onto a folder of the same name merges them. A move within one volume is a rename; across volumes it is a copy and a delete.
+- File operations run on a worker thread, one at a time, and show one *operations window*: the running operation with a bar, its speed and about how long is left, and the operations waiting behind it, each with a *Cancel* that drops it without touching the running one. *Stop* stops the running operation, held or not. *Pause* holds it and *Resume* lets it go on; *Pause all* also starts the waiting operations held, and *Resume all* releases them. Closing the window or pressing `Esc` only closes it: the work goes on, and *Window > Operations* brings it back while operations exist. The window opens by itself for an operation that takes a moment, closes by itself when the last one ends, and a move to the Trash is listed with no bar. When something with that name is already there, the choice is *Replace*, *Skip*, *Keep both*, *Rename*, *Replace all*, *Skip all* or *Cancel*; *Replace all* and *Skip all* are offered only when the job can ask more than once, which is several items or a folder. *Keep both* writes the item under the next free numbered name (`report 2.pdf`, then `report 3.pdf`) and touches nothing; *Rename* asks for a name and refuses one that is taken or not allowed. When a folder meets a folder of the same name, the question is *Merge*, *Replace*, *Skip* or *Cancel*: *Merge* puts the contents in, asking about each file; *Replace* deletes the folder that is there first, and there is no undo for it. Folders deeper inside merge without a question. A move within one volume is a rename; across volumes it is a copy and a delete.
 - `F8` or `Del` moves the selection to the Trash, after a confirmation. `Shift+Del` deletes it for good, also after a confirmation. The home folder, and everything above it up to the root of the volume, are never deleted.
 - When an operation is over, both panes show what is there now.
 
@@ -86,13 +89,19 @@ The tools — Compare files, Multi-rename with its preview, Checksums:
 - The three keys act on the active pane, and only while the keyboard is in a file list. In a text field they edit text, as they do everywhere. The same commands are in the Edit menu (Cut, Copy, Paste), in the context menu of a file list, and *Paste* is a button in each pane's tool bar.
 - A Copy stays on the clipboard and can be pasted again and again, until something else is copied or cut. A Cut is over once it is pasted, whatever becomes of the move, and cannot be pasted a second time. `Esc` in a file list calls a cut off; a copy it leaves as it is.
 - Files copied in Finder or Explorer can be pasted in. A Copy made here can be pasted into Finder or Explorer as well. A Cut works inside the app only: no system agrees on what a cut file is.
-- A paste runs like `F5` and `F6`: on a worker thread, with the progress window, its *Stop* button and the choice of *Replace*, *Skip*, *Replace all*, *Skip all* or *Cancel* when something with that name is already there. A folder is never pasted into itself or into its own contents. What has vanished since it was copied, or is already in the folder, is left out, and a message says how many; when everything was left out, nothing runs.
+### Copying a path as text
+
+- The Edit menu has three more commands, which have no key: *Copy path and name* puts the full path of each marked item on the clipboard as text, one to a line, or of the row under the cursor when nothing is marked; *Copy name* puts only the names; *Copy path* puts the folder shown in the active pane. They are also in the context menu of a file list, under *Copy to clipboard*.
+- The text is pasted into a terminal, an editor or a message as it is: paths as the app spells them, names without quotes around them.
+- The clipboard holds one thing. After `Ctrl+C` on files, a *Copy path and name* ends that copy, and there is nothing to paste until `Ctrl+C` is pressed again. A cut is not affected.
+
+- A paste runs like `F5` and `F6`: on a worker thread, in the operations window, with *Stop* and the same question as `F5` when something with that name is already there. A folder is never pasted into itself or into its own contents. What has vanished since it was copied, or is already in the folder, is left out, and a message says how many; when everything was left out, nothing runs.
 
 ### Looking at files
 
-- `F3` opens the item under the cursor in the built-in viewer, read-only. `F4` opens it in the editor, where `Ctrl+S` saves and closing with unsaved changes asks first. `Esc` closes both (the editor asks about changes first, as closing with the mouse does). `Tab` indents in the editor. Files are saved in the encoding they had (a file that isn't UTF-8 is taken byte for byte, so nothing is replaced), with the line endings they had. Text typed in an encoding that can't hold it turns the file into UTF-8, and the window says so. A file that is not text is not shown; a button opens it with its application instead.
+- `F3` opens the item under the cursor in the built-in viewer, read-only. `F4` opens it in the editor, where `Ctrl+S` saves and closing with unsaved changes asks first. `Esc` closes both (the editor asks about changes first, as closing with the mouse does). `Tab` indents in the editor. Files are saved in the encoding they had (a file that isn't UTF-8 is taken byte for byte, so nothing is replaced), with the line endings they had. Text typed in an encoding that can't hold it turns the file into UTF-8, and the window says so. A file that is not text is not shown; a button opens it with its application instead. A file of a known type (C/C++, CMake, Markdown, JSON, INI/TOML, shell, Python, JavaScript/TypeScript, Rust, HTML, CSS, XML, YAML, Dockerfile) is shown in color, in the colors of the theme.
 - `Enter` or a double-click enters a folder. A file opens with the application the system uses for it.
-- Columns for name, size, type and date modified; click a header to sort. `Ctrl+H` shows hidden files. `Ctrl+L` computes the sizes of folders in the background for as long as the switch is on; a size that was measured stays measured, and marking a folder with `Space` measures it on the spot.
+- Columns for name, size, type, date modified, created and extension; click a header to sort. A right-click on a header opens a menu with a tick per column, *Move left* and *Move right*, and *Hide extensions*, which shows the names without their extensions. The Name column has no tick: it is always shown, and always first. Each pane keeps its own choice between starts. In a narrow pane the columns give way: Created and Extension first, then Type, the date modified and the size; Name always stays. `Ctrl+H` shows hidden files. `Ctrl+L` computes the sizes of folders in the background for as long as the switch is on; a size that was measured stays measured, and marking a folder with `Space` measures it on the spot.
 - A live filter (`Ctrl+F`): only the names containing all the typed words are listed.
 - Quick search: typing letters while the list has the keyboard opens a small field over the list, and the cursor jumps to what answers — plain text or `*`/`?` wildcards. `Enter` keeps what it found, `Esc` puts the cursor back where the search began.
 - The path bar shows the folder as buttons to click through. Clicking empty space in it, or typing, turns it into a field: `~` and paths relative to the folder shown are understood, folder names are completed while typing, `Enter` goes there and `Esc` gives up.
@@ -114,10 +123,11 @@ The File menu gathers the tools. Each works on the folder shown and the selectio
 - A theme from the View → Theme menu: the light and the dark of the system, or a famous scheme of its own — Solarized Light, Solarized Dark, Monokai, Gruvbox Dark, Dracula, Nord and One Dark. *Like the system* follows the system when it changes; an explicit choice takes the window frame — the title bar — with it. The same menu hangs off the theme button in each pane's tool bar.
 - The size of the text: `Ctrl+wheel` over the app zooms in and out, View has *Bigger text* (`Ctrl+Alt+=`), *Smaller text* (`Ctrl+Alt+-`) and *Normal size*, and the choice is remembered.
 - Favorites (Go → Favorites; `Ctrl+D` adds the folder shown) and the volumes of the computer (Go → Volumes).
+- Workspaces (Go → Workspaces): *Save tabs as workspace…* stores the tabs of both panes — each folder and the name you gave its tab — under a name. The submenu then lists the saved workspaces; picking one brings both panes back in one step, and *Remove workspace* takes one off the list. A workspace holds the tabs only: not which tab is active, not the filter, not the divider.
 - A terminal in the folder shown: `Ctrl+Alt+T` or the *Terminal* button. On Windows it starts Windows Terminal when that is installed, and Command Prompt otherwise.
 - A command line in the bottom row (`Ctrl+K` brings the cursor there): `cd` goes to a folder, `view` and `edit` open the viewer and the editor, a path that is there is opened or entered, and anything else starts as a program with the rest as its arguments. `~` and relative paths are understood, names complete while typing, the arrow keys walk what was run, and `Esc` gives the keyboard back to the files.
 - The function keys as buttons along the bottom of the window, for anyone who would rather click: `F3` View, `F4` Edit, `F5` Copy, `F6` Move, `F7` New folder, `Shift+F6` Rename, `F8` Delete and `Shift+F8` Delete for good.
-- The window size and position, the divider, the theme, the favorites and the tabs are remembered between starts.
+- The window size and position, the divider, the theme, the favorites, the tabs with their names and their Lock and Keep tab open ticks, and the workspaces are remembered between starts. A tab you named keeps its name after a restart.
 
 ## Keyboard reference
 
@@ -170,6 +180,7 @@ In the path field, `Enter` goes to the typed path and `Esc` returns to the folde
 | `Ctrl`+`T` | New tab, on the folder shown |
 | `Ctrl`+`Tab`, `Ctrl`+`Shift`+`Tab` | Next tab, previous tab |
 | `Ctrl`+`W` | Close the tab |
+| `Ctrl`+`Shift`+`W` | Reopen the tab closed last |
 | `Tab`, `Shift`+`Tab` | Switch to the other pane. Not in a text field, where `Tab` moves on to the next control. |
 | `Ctrl`+`U` | Swap the two panes |
 | Double-click on the divider | Give both panes the same width |
@@ -253,7 +264,7 @@ To give a build to someone else, let Qt's tools put the libraries next to it: `m
 ctest --test-dir build --output-on-failure --timeout 120
 ```
 
-The tests run on Qt's offscreen platform, which CMake sets for them, so no window appears. There are seventeen test programs, for the file model, the file view, the file operations, the system hooks, the operation runner, the clipboard, the path bar, the pane, the main window, the viewer, the file search, multi-rename, the duplicate finder, checksums, file comparison, the dialogs and the command line.
+The tests run on Qt's offscreen platform, which CMake sets for them, so no window appears. There are eighteen test programs, for the file model, the file view, the file operations, the system hooks, the operation runner, the operations window, the clipboard, the path bar, the pane, the main window, the viewer, the file search, multi-rename, the duplicate finder, checksums, file comparison, the dialogs and the command line.
 
 One test, `TestFileOps::trash`, is left out unless `RC_TEST_TRASH=1` is set, because it puts files into the real Trash (the Recycle Bin on Windows). CI sets it:
 
