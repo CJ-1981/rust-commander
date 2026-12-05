@@ -29,6 +29,7 @@ work sits in the main checkout.
 
 | SPEC | Phase | Started | Branch | Session note |
 |---|---|---|---|---|
+| SPEC-THUMB-001 | run | 2026-12-05 | WT-thumb-images | ZCode session, solo; a follow-up fix on the run's branch, in the worktree `rust-commander-spec-thumb-001`: the owner found by hand that `Ctrl+1` does nothing in the main window and the Show menu has no item for the tile view |
 | SPEC-HEX-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `HEX-001`. Plan committed (`5a80b96`), self-reviewed only. Depends on THUMB-001; runs in any order beside EDIT-001. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
 | SPEC-BARS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `BARS-001`. Plan committed (`05a3cca`), self-reviewed only. Depends on THUMB-001 and TABS-001. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
 | SPEC-SETTINGS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `SETTINGS-001`. Plan committed (`461e2ba`), self-reviewed only. Depends on PALETTE-001, and so on THUMB-001. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
