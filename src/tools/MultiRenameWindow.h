@@ -81,6 +81,8 @@ public:
     void setCounterStart(int start);
     void setCounterWidth(int width);
     void setUnderscoresToSpaces(bool on);
+    void setAllOrNothing(bool on);
+    bool allOrNothing() const { return m_allOrNothing; }
     RenameRules::Settings settings() const;
     void resetSettings();
 
@@ -151,6 +153,7 @@ private:
     };
 
     void buildUi();
+    void applySettings(const RenameRules::Settings &settings);
     // Reads the rules from the fields and works out every row. The outcomes
     // of a rename are then shown on their rows, until the rules change.
     void rebuild(const QHash<int, Outcome> &outcomes = {});
@@ -169,6 +172,7 @@ private:
     UndoJournal *m_journal = nullptr;        // the batches go here; it holds what Undo can give back
     std::function<void()> m_undoTrigger;     // what the Undo button fires; the app wires it
     RenameRules::Settings m_settings;
+    bool m_allOrNothing = false;
     bool m_updatePending = false;
 
     QLineEdit *m_mask = nullptr;
