@@ -18,7 +18,8 @@
 
 namespace {
 
-// Answers overwrite questions from a script, and keeps count.
+// Answers overwrite questions from a script, and keeps count. A plain
+// Existing in the script converts to an answer without a name.
 class Answers : public FileOps::OverwritePrompt {
 public:
     FileOps::Answer ask(const QString &target) override
@@ -36,7 +37,7 @@ public:
         return merge.isEmpty() ? FileOps::Existing::Cancel : merge.takeFirst();
     }
 
-    QList<FileOps::Existing> script;
+    QList<FileOps::Answer> script;
     QList<FileOps::Existing> merge;
     QStringList targets;
     QStringList mergeTargets;
@@ -124,6 +125,12 @@ private slots:
     void aCaseOnlyDifferenceCountsAsTaken();
     void keepBothSkipsNumbersThatAreTaken();
     void replaceAllStillOverwritesAfterItIsChosen();
+
+    // ---- SPEC-CLASH-001: the Rename answer and the name it carries ----
+    void renameWritesTheTypedName();
+    void aCancelAfterARenameWritesNothing();
+    void theEngineReasksWhenTheNameIsTakenInBetween();
+    void theEngineFailsAfterThreeReasks();
 };
 
 void TestFileOps::copiesFilesAndFolders()
@@ -969,6 +976,119 @@ void TestFileOps::replaceAllStillOverwritesAfterItIsChosen()
     QCOMPARE(answers.targets.size(), 1);
     QCOMPARE(readFile(target + "/f1"), QString("one"));
     QCOMPARE(readFile(target + "/f2"), QString("two"));
+}
+
+// ---------------------------------------------------------------------------
+// SPEC-CLASH-001. Rename: the item is written under the name the answer
+// carries. The engine re-checks the name at the write, asks again when it
+// was taken in the meantime — three re-asks at most — and a Cancel in the
+// chain stops the job with an empty error.
+// ---------------------------------------------------------------------------
+
+// The typed name is what the item is written under; nothing else moves.
+void TestFileOps::renameWritesTheTypedName()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target);
+    writeFile(source + "/report.pdf", "new");
+    writeFile(target + "/report.pdf", "original");
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.script = {FileOps::Answer{FileOps::Existing::Rename, QStringLiteral("moved.txt")}};
+    QVERIFY(FileOps::copy({source + "/report.pdf"}, target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(answers.asked, 1);
+    QCOMPARE(readFile(target + "/report.pdf"), QString("original"));
+    QCOMPARE(readFile(target + "/moved.txt"), QString("new"));
+}
+
+// The typed name is taken already and the user then cancels: the job stops
+// with an empty error and the target folder is exactly as before.
+void TestFileOps::aCancelAfterARenameWritesNothing()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target);
+    writeFile(source + "/report.pdf", "new");
+    writeFile(target + "/report.pdf", "original");
+    writeFile(target + "/there.txt", "there");
+    const QStringList namesBefore = QDir(target).entryList(QDir::AllEntries | QDir::Hidden
+                                                           | QDir::NoDotAndDotDot);
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.script = {FileOps::Answer{FileOps::Existing::Rename, QStringLiteral("there.txt")},
+                      FileOps::Existing::Cancel};
+    QVERIFY(!FileOps::copy({source + "/report.pdf"}, target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(answers.asked, 2);
+    QCOMPARE(QDir(target).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
+             namesBefore);
+    QCOMPARE(readFile(target + "/report.pdf"), QString("original"));
+    QCOMPARE(readFile(target + "/there.txt"), QString("there"));
+}
+
+// The name is taken in between: the engine asks again, and the second typed
+// name, which is free, is what the item is written under.
+void TestFileOps::theEngineReasksWhenTheNameIsTakenInBetween()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target);
+    writeFile(source + "/report.pdf", "new");
+    writeFile(target + "/report.pdf", "original");
+    writeFile(target + "/there.txt", "there");
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.script = {FileOps::Answer{FileOps::Existing::Rename, QStringLiteral("there.txt")},
+                      FileOps::Answer{FileOps::Existing::Rename, QStringLiteral("free.txt")}};
+    QVERIFY(FileOps::copy({source + "/report.pdf"}, target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(answers.asked, 2);
+    QCOMPARE(readFile(target + "/report.pdf"), QString("original"));
+    QCOMPARE(readFile(target + "/there.txt"), QString("there"));
+    QCOMPARE(readFile(target + "/free.txt"), QString("new"));
+}
+
+// Four taken names in a row — the first ask and three re-asks — and the job
+// fails with an error to show, nothing having been written or touched.
+void TestFileOps::theEngineFailsAfterThreeReasks()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target);
+    writeFile(source + "/report.pdf", "new");
+    writeFile(target + "/report.pdf", "original");
+    writeFile(target + "/there.txt", "there");
+    const QStringList namesBefore = QDir(target).entryList(QDir::AllEntries | QDir::Hidden
+                                                           | QDir::NoDotAndDotDot);
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.script = {FileOps::Answer{FileOps::Existing::Rename, QStringLiteral("there.txt")},
+                      FileOps::Answer{FileOps::Existing::Rename, QStringLiteral("there.txt")},
+                      FileOps::Answer{FileOps::Existing::Rename, QStringLiteral("there.txt")},
+                      FileOps::Answer{FileOps::Existing::Rename, QStringLiteral("there.txt")}};
+    QVERIFY(!FileOps::copy({source + "/report.pdf"}, target, answers, progress, &error));
+    QVERIFY(!error.isEmpty());
+    QCOMPARE(answers.asked, 4);
+    QCOMPARE(QDir(target).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot),
+             namesBefore);
 }
 
 QTEST_MAIN(TestFileOps)

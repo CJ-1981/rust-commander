@@ -51,5 +51,9 @@ public:
     FileOps::Existing askMerge(const QString &folder) override;
 
 private:
+    // Asked until the name passes the validator and is free in the target's
+    // folder, or cancelled; a refusal is shown and asked again.
+    FileOps::Answer askForNewName(const QString &target);
+
     QWidget *m_parent;
 };
