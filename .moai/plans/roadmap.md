@@ -31,7 +31,6 @@ work sits in the main checkout.
 |---|---|---|---|---|
 | SPEC-OPS-001 | run | 2026-12-05 | WT-ops-pause | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-ops-001` |
 | CLASH-001 | run | 2026-12-05 | WT-clash-choices | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-clash-001`, cut from `main`. Planned as `SPEC-CLASH-001` (Tier M), plan audit PASS at 0.91 |
-| SPEC-WORK-001 | run | 2026-12-05 | WT-work-spaces | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-work-001`, cut from `main` (not from PATH-001's branch, by the owner's choice) |
 | OPS-002 | plan | 2026-12-05 | - | ZCode session in the main checkout; proposed ID, no SPEC folder yet |
 | SPEC-THUMB-001 | run | 2026-12-05 | WT-thumb-images | ZCode session, solo (`--solo`); worktree in the sibling folder `rust-commander-spec-thumb-001`, cut from `main` by the owner's request while SPEC-VIEW-001 (also on the F3/F4 path) is still being run |
 
