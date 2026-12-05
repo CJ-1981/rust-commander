@@ -6,7 +6,7 @@ Keep both, Rename and a folder Merge choice on a clash. Tier M,
 
 ## Requirements
 
-- **REQ-CLASH-001** — the file question offers Keep both and Rename…
+- **REQ-CLASH-001** — the file question offers Keep both and Rename…, and Replace all and Skip all only while the job can ask again (several items or a folder);
   beside the five answers it has; Return = Replace, Esc = Cancel.
 - **REQ-CLASH-002** — Keep both writes under the next free numbered
   name, touches nothing existing, sets no "all" answer.

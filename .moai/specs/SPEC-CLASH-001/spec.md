@@ -1,7 +1,7 @@
 ---
 id: SPEC-CLASH-001
 title: "Keep both, Rename and a folder Merge choice on a clash"
-version: "0.3.0"
+version: "0.4.0"
 status: completed
 created: 2026-12-05
 updated: 2026-12-05
@@ -24,6 +24,8 @@ depends_on: [SPEC-CLIP-001]
 | 2026-12-05 | CJ-1981 (manager-spec) | Initial draft (plan-phase) |
 | 2026-12-05 | CJ-1981 (manager-spec) | Revision after plan audit 1 (FAIL, 0.85): the merge-move wording corrected to the pinned behaviour (the source folder is gone only when nothing in it was skipped); §E.1-C added for the rename name loop; static test counts corrected (panewidget 40, mainwindow 38); §0 extended with OPS-002; CMakeLists citations re-verified at HEAD `a837234`; the mutex clause of REQ-CLASH-015 moved to §D Constraints; `depends_on` as a list; UNDO-001 named as the roadmap's proposal |
 | 2026-12-05 | CJ-1981 (ZCode orchestrator) | Run phase complete (four milestones, one commit each), merged into `main` at `afbe4ec`; every acceptance criterion pass, status completed |
+| 2026-12-05 | CJ-1981 (ZCode orchestrator) | Follow-up after the owner tried the app (`0ba85eb`, merged `66617ad`): Replace all and Skip all are offered only while the job can ask again, so a single plain file gets five buttons. REQ-CLASH-001 amended; four tests added. Independent sync audit PASS, 98/100, on the code as merged at `afbe4ec` |
+
 
 ## §A Overview
 
@@ -113,7 +115,7 @@ Delta markers: `[MODIFY]` `src/ops/FileOps.{h,cpp}`,
 `tests/dialogs.cpp`, `tests/operationrunner.cpp`, `tests/panewidget.cpp`.
 No new source file, no new test binary, no build change.
 
-- **REQ-CLASH-001** — When a copy or move comes to a target that exists and no "all" answer is in force, the question shall offer, beside Replace, Skip, Replace all, Skip all and Cancel as today, the two answers Keep both and Rename…, and shall keep Return for Replace and Esc for Cancel.
+- **REQ-CLASH-001** — When a copy or move comes to a target that exists and no "all" answer is in force, the question shall offer Replace, Skip, Keep both, Rename… and Cancel, and also Replace all and Skip all while the job can ask again (several items, or a folder, whose files can each clash), and shall keep Return for Replace and Esc for Cancel.
 - **REQ-CLASH-002** — When the answer to the file question is Keep both, the engine shall write the item under the next free numbered name in the target folder, shall leave everything that is already there untouched, and shall set no "all" answer.
 - **REQ-CLASH-003** — When the answer to the file question is Rename, the engine shall write the item under the name the answer carries.
 - **REQ-CLASH-004** — When a name is typed for a Rename, the dialog shall accept it only when `FileOps::isAllowedName` allows it and nothing with that name exists in the target folder, decided by the file system itself (`fs::exists(fs::symlink_status(...))`, so that a name that differs only by case counts as taken where the file system ignores case); when it refuses a name it shall say why and ask again, and when the user cancels there, the job shall stop with an empty error and nothing shall have been written.
