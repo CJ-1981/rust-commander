@@ -139,6 +139,10 @@ Planned on 2026-12-05 as `SPEC-OPS-001` (Tier S). Not run yet.
 
 #### OPS-002 — Operations window: the queue, speed and time left (M)
 
+Planned on 2026-12-05 as `SPEC-OPS-002` (Tier M). Audit passed on
+iteration 2 (0.94). Not run: it waits for `SPEC-OPS-001` to reach
+`main`.
+
 - **Closes:** speed and time left, a visible list of the waiting jobs,
   cancelling one waiting job without stopping the running one, a progress
   window that can be closed while the work goes on.
