@@ -43,3 +43,26 @@ Initial: 6/10
 Final: 8/10 (with the defaults; the open items are the owner's to
 confirm)
 Rounds completed: 1
+
+## Plan review gate, 2026-12-05
+
+The owner reviewed the committed plan and answered four questions.
+
+Question: Does the SPEC capture the right requirements and scope?
+Answer: Approve the plan as committed.
+
+Question: Keep the change where closing the window or pressing `Esc`
+no longer stops the job?
+Answer: Keep it. Only the Stop button stops a job.
+
+Question: Should a button that shows while jobs exist be in scope?
+Answer: No. The Window menu item is the only entry point.
+
+Question: What happens after the review?
+Answer: Stop here until `SPEC-OPS-001` reaches `main`.
+
+With these answers the defaults of round 1 stand as the owner's
+decisions, except Tier M and the two items the plan settled itself (the
+estimate as text only, trash without progress, the window closing when
+the last job ends); those were not asked about and stay defaults, listed
+in plan.md under "Decisions for the owner to confirm".
