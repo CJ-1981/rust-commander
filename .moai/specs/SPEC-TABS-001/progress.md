@@ -352,3 +352,40 @@ IgnoreAction) — it does not hang, and it does not leave the bar stuck.**
   - The reopen action's icon is `refresh-cw` (an existing icon); the plan
     names none.
 - **Commit:** see the next line of this file.
+
+### M3 — the ticks survive a restart (2026-12-05)
+
+- **RED.** The two mainwindow tests of plan §H added first. Build:
+  `error: no member named 'tabFlags' in 'Settings'` (and `TabFlags`) —
+  the missing-symbol RED.
+- **GREEN.** `test_mainwindow` `Totals: 54 passed, 0 failed` (`51 + 3`);
+  suite **17/17**; `test_panewidget` 57 and `test_fileview` 18 unchanged.
+- **What went in** (plan §E, §G.2, §G.4): `Settings::TabFlags` (locked,
+  kept) and `tabFlags(pane)`/`setTabFlags(pane, …)` under **`panes/<n>/locked`**
+  and **`panes/<n>/kept`** — the key names fixed at M0, each entry `1` or
+  empty, index for index beside `tabs` and `tabNames`, written where the
+  paths are written (`MainWindow::closeEvent`) and applied at startup
+  after the tabs are made; `PaneWidget::TabFlags` and
+  `tabFlags()`/`setTabFlags()`, in the two-types pattern WORK-001 set for
+  `TabState`/`WorkspaceTab`. A store without the keys reads as an empty
+  vector: nothing locked, nothing kept, nothing asked.
+- **No deviation** from plan.md beyond the two-types conversion (the plan
+  leaves the struct's home to the run; the `TabState` precedent decided
+  it).
+- **Commit:** see the next line of this file.
+
+### The run so far (M0-M3)
+
+- Commits: `48acdbf` (M1), `e6135d0` (M2), and the M3 commit after this
+  record. M0 is recorded here and in no commit of its own.
+- Totals: `test_panewidget` 48 -> **57** (+9, AC-001..006),
+  `test_mainwindow` 51 -> **54** (+3, AC-007, AC-008), `test_fileview`
+  **18** unchanged; suite **17/17**.
+- Stability: `test_panewidget` and `test_mainwindow`, five runs each after
+  M3 — all five exit 0.
+- Warnings: the two the tree already had (a nodiscard in `Updater.cpp`,
+  a multi-character constant in `tests/mainwindow.cpp`); none new in the
+  files touched.
+- M4-M6 (drops on a tab, the hover switch, the drag to the other pane) and
+  M7 are not part of this run half; `TabBar` carries only the context
+  menu, with room for the rest.

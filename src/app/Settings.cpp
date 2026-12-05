@@ -146,6 +146,36 @@ void Settings::setTabNames(int pane, const QStringList &names)
     values().setValue(QString("panes/%1/tabNames").arg(pane), names);
 }
 
+// The ticks sit beside the names in the same index-for-index list form: an
+// entry is "1" where the tick is on, empty where it is off. A missing key —
+// the store of the version before the ticks — reads as none.
+QVector<Settings::TabFlags> Settings::tabFlags(int pane)
+{
+    const QStringList locked =
+            values().value(QString("panes/%1/locked").arg(pane)).toStringList();
+    const QStringList kept = values().value(QString("panes/%1/kept").arg(pane)).toStringList();
+    QVector<TabFlags> flags(qMax(locked.size(), kept.size()));
+    for (int i = 0; i < flags.size(); ++i) {
+        flags[i].locked = i < locked.size() && locked.at(i) == QLatin1String("1");
+        flags[i].kept = i < kept.size() && kept.at(i) == QLatin1String("1");
+    }
+    return flags;
+}
+
+void Settings::setTabFlags(int pane, const QVector<TabFlags> &flags)
+{
+    QStringList locked;
+    QStringList kept;
+    locked.reserve(flags.size());
+    kept.reserve(flags.size());
+    for (const TabFlags &flag : flags) {
+        locked.append(flag.locked ? QStringLiteral("1") : QString());
+        kept.append(flag.kept ? QStringLiteral("1") : QString());
+    }
+    values().setValue(QString("panes/%1/locked").arg(pane), locked);
+    values().setValue(QString("panes/%1/kept").arg(pane), kept);
+}
+
 QVector<Settings::Bookmark> Settings::bookmarks()
 {
     QSettings &s = values();

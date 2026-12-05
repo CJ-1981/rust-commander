@@ -57,6 +57,16 @@ public:
     };
     // The folder and the name of every tab, left to right.
     QVector<TabState> tabStates() const;
+    // The two ticks of one tab, as the restart stores them.
+    struct TabFlags {
+        bool locked = false;
+        bool kept = false;
+        bool operator==(const TabFlags &other) const = default;
+    };
+    // Which tabs are locked or kept, in bar order; and the setting of them,
+    // index for index, as the restart read them.
+    QVector<TabFlags> tabFlags() const;
+    void setTabFlags(const QVector<TabFlags> &flags);
     bool canGoBack() const;
     bool canGoForward() const;
     bool hasSelection() const { return !selectedPaths().isEmpty(); }

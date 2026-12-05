@@ -104,6 +104,28 @@ QStringList tabNamesOf(const QVector<PaneWidget::TabState> &states)
     return names;
 }
 
+// Which tabs are locked or kept, in bar order: the ticks the restart saves
+// beside the names, in the two types' own words.
+QVector<Settings::TabFlags> tabFlagsOf(const QVector<PaneWidget::TabFlags> &flags)
+{
+    QVector<Settings::TabFlags> saved;
+    saved.reserve(flags.size());
+    for (const PaneWidget::TabFlags &flag : flags) {
+        saved.append(Settings::TabFlags {flag.locked, flag.kept});
+    }
+    return saved;
+}
+
+QVector<PaneWidget::TabFlags> paneFlagsOf(const QVector<Settings::TabFlags> &flags)
+{
+    QVector<PaneWidget::TabFlags> pane;
+    pane.reserve(flags.size());
+    for (const Settings::TabFlags &flag : flags) {
+        pane.append(PaneWidget::TabFlags {flag.locked, flag.kept});
+    }
+    return pane;
+}
+
 QKeySequence key(const char *keys)
 {
     return QKeySequence(QLatin1String(keys));
@@ -157,8 +179,8 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
         m_right->refresh();
     });
 
-    // The tabs come back where they were, names included; the last tab added
-    // is the one shown, as at every start.
+    // The tabs come back where they were, names and ticks included; the last
+    // tab added is the one shown, as at every start.
     const QStringList leftNames = Settings::tabNames(0);
     const QStringList rightNames = Settings::tabNames(1);
     int index = 0;
@@ -169,6 +191,7 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
         }
         ++index;
     }
+    m_left->setTabFlags(paneFlagsOf(Settings::tabFlags(0)));
     index = 0;
     for (const QString &path : startFolders(1)) {
         m_right->addTab(path);
@@ -177,6 +200,7 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
         }
         ++index;
     }
+    m_right->setTabFlags(paneFlagsOf(Settings::tabFlags(1)));
     const QByteArray divider = Settings::restoreLayout(this);
     if (!divider.isEmpty()) {
         m_splitter->restoreState(divider);
@@ -1084,6 +1108,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
     Settings::setTabPaths(1, m_right->tabPaths());
     Settings::setTabNames(0, tabNamesOf(m_left->tabStates()));
     Settings::setTabNames(1, tabNamesOf(m_right->tabStates()));
+    Settings::setTabFlags(0, tabFlagsOf(m_left->tabFlags()));
+    Settings::setTabFlags(1, tabFlagsOf(m_right->tabFlags()));
     Settings::saveLayout(this, m_splitter->saveState());
     event->accept();
 }

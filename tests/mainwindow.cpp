@@ -193,6 +193,10 @@ private slots:
     // ---- reopen a closed tab (SPEC-TABS-001) ----
     void reopenClosedTabHasItsKey();
 
+    // ---- locked and kept survive a restart (SPEC-TABS-001) ----
+    void lockedAndKeptTabsSurviveARestart();
+    void anOldSettingsFileHasNoTicks();
+
     void f3AndF4OpenTheViewer();
 
     // ---- added by the reviewer; each asserts what a user would expect ----
@@ -782,6 +786,69 @@ void TestMainWindow::reopenClosedTabHasItsKey()
     QCOMPARE(reopen, f.window->actions().reopenTab);
     QCOMPARE(reopen->text(), QStringLiteral("Reopen closed tab"));
     QCOMPARE(reopen->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+W")));
+}
+
+// AC-008: the two ticks are saved with the tabs at quit and come back at
+// the next start, with the names.
+void TestMainWindow::lockedAndKeptTabsSurviveARestart()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.left()->addTab(f.b);
+    QVERIFY(f.settle());
+    nameTab(f.left(), f.dialogs, 0, QStringLiteral("A"));
+    f.left()->setTabLocked(0, true);
+    f.left()->setTabKept(1, true);
+    f.window->close();
+
+    // The store holds both tick lists beside the paths.
+    QCOMPARE(Settings::tabPaths(0), QStringList({f.a, f.b}));
+    QCOMPARE(Settings::tabFlags(0),
+             QVector<Settings::TabFlags>({{true, false}, {false, true}}));
+
+    MainWindow next(nullptr, &f.dialogs);
+    next.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&next));
+    QCOMPARE(next.leftPane()->tabPaths(), QStringList({f.a, f.b}));
+    QTabBar *bar = next.leftPane()->findChild<QTabBar *>();
+    QVERIFY(bar);
+    QCOMPARE(bar->tabText(0), QStringLiteral("A"));
+    QVERIFY(next.leftPane()->isTabLocked(0));
+    QVERIFY(!next.leftPane()->isTabKept(0));
+    QVERIFY(next.leftPane()->isTabKept(1));
+    QVERIFY(!next.leftPane()->isTabLocked(1));
+    // The ticks show on the tabs again: the lock on the left, the pin where
+    // the "×" was.
+    QVERIFY(bar->tabButton(0, QTabBar::LeftSide));
+    QCOMPARE(qobject_cast<QToolButton *>(bar->tabButton(1, QTabBar::RightSide))->objectName(),
+             QStringLiteral("tabPin"));
+}
+
+// AC-008: a store written before the ticks were kept reads as nothing
+// locked and nothing kept, and nothing is asked.
+void TestMainWindow::anOldSettingsFileHasNoTicks()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    Settings::setTabPaths(0, {f.a, f.b});
+    Settings::setTabPaths(1, {f.b});
+    {
+        MainWindow next(nullptr, &f.dialogs);
+        next.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&next));
+        QCOMPARE(next.leftPane()->tabPaths(), QStringList({f.a, f.b}));
+        QVERIFY(!next.leftPane()->isTabLocked(0));
+        QVERIFY(!next.leftPane()->isTabKept(0));
+        QVERIFY(!next.leftPane()->isTabLocked(1));
+        QVERIFY(!next.leftPane()->isTabKept(1));
+        QTabBar *bar = next.leftPane()->findChild<QTabBar *>();
+        QVERIFY(bar);
+        QVERIFY(bar->tabButton(0, QTabBar::LeftSide) == nullptr);
+        QCOMPARE(qobject_cast<QToolButton *>(bar->tabButton(0, QTabBar::RightSide))->objectName(),
+                 QStringLiteral("tabClose"));
+        QVERIFY(f.dialogs.questions.isEmpty());  // nothing asked
+        QVERIFY(f.dialogs.told.isEmpty());
+    }
 }
 
 void TestMainWindow::f3AndF4OpenTheViewer()

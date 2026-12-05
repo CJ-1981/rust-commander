@@ -444,6 +444,27 @@ QVector<PaneWidget::TabState> PaneWidget::tabStates() const
     return states;
 }
 
+QVector<PaneWidget::TabFlags> PaneWidget::tabFlags() const
+{
+    QVector<TabFlags> flags;
+    flags.reserve(m_tabList.size());
+    for (const Tab &entry : m_tabList) {
+        flags.append(TabFlags {entry.locked, entry.kept});
+    }
+    return flags;
+}
+
+// Index for index; what is past the tabs' end is ignored, and a tab without
+// an entry stays as it is.
+void PaneWidget::setTabFlags(const QVector<TabFlags> &flags)
+{
+    const int count = qMin(flags.size(), m_tabList.size());
+    for (int index = 0; index < count; ++index) {
+        setTabLocked(index, flags.at(index).locked);
+        setTabKept(index, flags.at(index).kept);
+    }
+}
+
 bool PaneWidget::canGoBack() const
 {
     return tab().position > 0;
