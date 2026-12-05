@@ -664,7 +664,11 @@ QString PaneWidget::tabTitle(int index) const
     return name.isEmpty() ? Shell::volumeName(entry.path) : name;
 }
 
-void PaneWidget::addTab(const QString &path)
+// @MX:NOTE: [SPEC-TABS-001] one road to a new bar entry: addTab and the reopen of a closed tab go
+// through insertTab, and setTabStates' rebuild uses the same createTab core, so every tab made
+// anywhere carries the close button and, where the tab is locked or kept, the lock and the pin.
+void PaneWidget::insertTab(int index, const QString &path, const QString &title,
+                           const QString &select)
 {
     rememberSelection();
     Tab created;
@@ -678,20 +682,38 @@ void PaneWidget::addTab(const QString &path)
         m_selectNext = created.path;
         created.path = QDir::cleanPath(info.absolutePath());
     }
+    created.title = title;
     created.history = {created.path};
     created.position = 0;
-    m_tabList.append(created);
 
     const QSignalBlocker block(m_tabs);
-    const int index = m_tabs->addTab(tabTitle(m_tabList.size() - 1));
-    m_tabs->setTabToolTip(index, created.path);
-    m_tabs->setTabButton(index, QTabBar::RightSide, closeButton());
-    m_tabs->setCurrentIndex(index);
+    createTab(qBound(0, index, m_tabList.size()), created);
+    m_tabs->setCurrentIndex(qBound(0, index, m_tabList.size() - 1));
+    // The file to select survives the blocked currentChanged.
+    if (!select.isEmpty()) {
+        m_selectNext = select;
+    }
     // currentChanged was blocked on purpose: the tab is loaded here, once.
     m_lastCursorRow = -1;
     m_reloading = false;
     loadTab();
     emit stateChanged();
+}
+
+void PaneWidget::addTab(const QString &path)
+{
+    insertTab(m_tabList.size(), path);
+}
+
+void PaneWidget::createTab(int index, const Tab &created)
+{
+    m_tabList.insert(index, created);
+    const int at = m_tabs->insertTab(index, tabTitle(index));
+    m_tabs->setTabToolTip(at, created.path);
+    m_tabs->setTabButton(at, QTabBar::RightSide, created.kept ? pinButton() : closeButton());
+    if (created.locked) {
+        m_tabs->setTabButton(at, QTabBar::LeftSide, lockButton());
+    }
 }
 
 // The "×" of a tab. It finds its own tab when clicked, so that moving tabs
@@ -716,10 +738,108 @@ QToolButton *PaneWidget::closeButton()
     return close;
 }
 
+// The lock of a locked tab, on the tab's left side. The menu unticks it;
+// the button only shows the state.
+QToolButton *PaneWidget::lockButton()
+{
+    auto *lock = new QToolButton(m_tabs);
+    lock->setObjectName("tabLock");
+    lock->setAutoRaise(true);
+    lock->setFixedSize(16, 16);
+    lock->setFocusPolicy(Qt::NoFocus);
+    lock->setToolTip(tr("Locked to this folder"));
+    Icons::setIcon(lock, "lock");
+    return lock;
+}
+
+// The pin of a kept tab, where the "×" stands. Clicking it unticks keep
+// open; like the "×", it finds its own tab when clicked.
+QToolButton *PaneWidget::pinButton()
+{
+    auto *pin = new QToolButton(m_tabs);
+    pin->setObjectName("tabPin");
+    pin->setAutoRaise(true);
+    pin->setFixedSize(16, 16);
+    pin->setFocusPolicy(Qt::NoFocus);
+    pin->setToolTip(tr("Kept open: click to allow closing"));
+    Icons::setIcon(pin, "pin");
+    connect(pin, &QToolButton::clicked, this, [this, pin] {
+        for (int index = 0; index < m_tabs->count(); ++index) {
+            if (m_tabs->tabButton(index, QTabBar::RightSide) == pin) {
+                setTabKept(index, false);
+                return;
+            }
+        }
+    });
+    return pin;
+}
+
+// Locks a tab to the folder it shows, or unlocks it. Locking cuts the
+// history down to that one folder, so Back and Forward have nothing to
+// offer; unlocking keeps the tab where it is and records again from there.
+void PaneWidget::setTabLocked(int index, bool locked)
+{
+    if (index < 0 || index >= m_tabList.size()) {
+        return;
+    }
+    Tab &entry = m_tabList[index];
+    if (entry.locked == locked) {
+        return;
+    }
+    entry.locked = locked;
+    if (locked) {
+        // The lock is to the folder shown: one history entry, no way back or
+        // forward, until the tab is unlocked.
+        entry.history = {entry.path};
+        entry.position = 0;
+    }
+    // The bar keeps the widget it replaces alive; this one is done with.
+    QWidget *old = m_tabs->tabButton(index, QTabBar::LeftSide);
+    m_tabs->setTabButton(index, QTabBar::LeftSide, locked ? lockButton() : nullptr);
+    if (old) {
+        old->deleteLater();
+    }
+    emit stateChanged();
+}
+
+// Keeps a tab open: the pin takes the "×"'s place on the right side, and
+// closeTab refuses the tab until the pin is clicked or the menu unticks it.
+void PaneWidget::setTabKept(int index, bool kept)
+{
+    if (index < 0 || index >= m_tabList.size()) {
+        return;
+    }
+    Tab &entry = m_tabList[index];
+    if (entry.kept == kept) {
+        return;
+    }
+    entry.kept = kept;
+    QWidget *old = m_tabs->tabButton(index, QTabBar::RightSide);
+    m_tabs->setTabButton(index, QTabBar::RightSide, kept ? pinButton() : closeButton());
+    if (old) {
+        old->deleteLater();
+    }
+    emit stateChanged();
+}
+
+bool PaneWidget::isTabLocked(int index) const
+{
+    return index >= 0 && index < m_tabList.size() && m_tabList.at(index).locked;
+}
+
+bool PaneWidget::isTabKept(int index) const
+{
+    return index >= 0 && index < m_tabList.size() && m_tabList.at(index).kept;
+}
+
 void PaneWidget::closeTab(int index)
 {
     // The last tab stays: a pane always shows a folder.
     if (index < 0 || index >= m_tabList.size() || m_tabList.size() < 2) {
+        return;
+    }
+    // A kept tab is not closed, silently: the pin on the tab says why.
+    if (m_tabList.at(index).kept) {
         return;
     }
     const bool current = index == m_tabs->currentIndex();
@@ -763,16 +883,14 @@ void PaneWidget::setTabStates(const QVector<TabState> &tabs)
         created.position = 0;
         replaced.append(created);
     }
-    m_tabList = replaced;
 
     const QSignalBlocker block(m_tabs);
     while (m_tabs->count() > 0) {
         m_tabs->removeTab(m_tabs->count() - 1);
     }
+    m_tabList.clear();
     for (int index = 0; index < replaced.size(); ++index) {
-        m_tabs->addTab(tabTitle(index));
-        m_tabs->setTabToolTip(index, replaced.at(index).path);
-        m_tabs->setTabButton(index, QTabBar::RightSide, closeButton());
+        createTab(index, replaced.at(index));
     }
     // The first stored tab is current after an apply, not the last.
     m_tabs->setCurrentIndex(0);
@@ -839,6 +957,16 @@ void PaneWidget::showFolder(const QString &folder)
     // until it is marked again. The cursor comes back just the same.
     rememberSelection(false);
     Tab &current = tab();
+    // A tab locked to its folder does not go anywhere: the folder asked for
+    // opens in a new, plain tab right after it, which becomes current.
+    // @MX:NOTE: [SPEC-TABS-001] the locked tab never leaves its folder; the asked-for one opens beside it
+    // @MX:REASON: locking cut the tab's history to the one folder shown (setTabLocked), so Back and Forward
+    // cannot leave it either; the file to select is handed to insertTab, because the currentChanged
+    // lambda would clear m_selectNext.
+    if (current.locked && current.path != folder) {
+        insertTab(m_tabs->currentIndex() + 1, folder, QString(), m_selectNext);
+        return;
+    }
     // The same folder again only reloads it.
     if (current.position < 0 || current.history.at(current.position) != folder) {
         // There is no way forward from here any more.

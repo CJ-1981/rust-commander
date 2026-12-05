@@ -111,10 +111,21 @@ public:
     // Tabs
     void addTab(const QString &path = {});
     void closeTab(int index);
+    // A tab at `index`, made current: the one road of addTab, of the lock
+    // branch in showFolder and of reopening a closed tab.
+    void insertTab(int index, const QString &path, const QString &title = {},
+                   const QString &select = {});
     // Replaces the whole tab set in one step: the bar is rebuilt, the new
     // first tab is shown, and the folder is loaded once in all.
     void setTabStates(const QVector<TabState> &tabs);
     void setTabTitle(int index, const QString &title);
+    // A locked tab stays on the folder it shows; locking cuts its history
+    // down to that folder, and unlocking records moves again from there.
+    void setTabLocked(int index, bool locked);
+    // A kept tab has no "×" and is refused by closeTab.
+    void setTabKept(int index, bool kept);
+    bool isTabLocked(int index) const;
+    bool isTabKept(int index) const;
 
     // Going places
     // A folder; a file is selected in its folder.
@@ -188,6 +199,8 @@ private:
         QString title;        // when the user gave the tab a name
         QStringList history;  // where the tab has been, for Back and Forward
         int position = -1;
+        bool locked = false;  // pinned to the folder it shows
+        bool kept = false;    // refuses to close
     };
 
     // What was selected in a folder, to find it again on the way back.
@@ -225,6 +238,14 @@ private:
     QString unusedName(const QString &base) const;
     void renameTab(int index);
     QToolButton *closeButton();
+    // The lock of a locked tab (left side) and the pin of a kept one (where
+    // the "×" stands); the close button stays as it is.
+    QToolButton *lockButton();
+    QToolButton *pinButton();
+    // The list and bar entries of a tab ready to show: its position in the
+    // list, the bar tab with its tooltip and buttons. No signal and no load:
+    // the caller decides when the folder is loaded and who speaks.
+    void createTab(int index, const Tab &created);
     void dropped(const QList<QUrl> &urls, const QString &targetFolder, Qt::DropAction action,
                  bool ask);
     void showContextMenu(const QPoint &position);

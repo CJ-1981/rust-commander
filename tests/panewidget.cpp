@@ -17,6 +17,7 @@
 #include <QSignalSpy>
 #include <QTabBar>
 #include <QTest>
+#include <QToolButton>
 #include <QTreeView>
 #include <QTimer>
 #include <QUrl>
@@ -282,6 +283,11 @@ private slots:
 
     // ---- the tab's name survives a restart (SPEC-SESS-001) ----
     void setTabTitleNamesAndUnnamesATab();
+
+    // ---- lock a tab and keep a tab open (SPEC-TABS-001) ----
+    void aLockedTabOpensAnotherFolderInANewTab();
+    void lockingKeepsTheTabOnOneFolder();
+    void aKeptTabRefusesToClose();
 
 // ---------------------------------------------------------------------------
     // ---- the text copies: Copy path and name, Copy name, Copy path ----
@@ -1511,6 +1517,130 @@ void TestPaneWidget::copyNamesPutsOnlyTheNamesOnTheClipboard()
     f.pane.copyNames();
     QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("my file.txt"));
     clearClipboard();
+}
+
+// ---------------------------------------------------------------------------
+// Lock a tab and keep a tab open (SPEC-TABS-001).
+// ---------------------------------------------------------------------------
+
+// AC-001: a tab locked to its folder stays on it; the folder asked for opens
+// in a new, plain tab right after it, which becomes current.
+void TestPaneWidget::aLockedTabOpensAnotherFolderInANewTab()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    QTabBar *bar = f.pane.findChild<QTabBar *>();
+    QVERIFY(bar);
+    f.pane.addTab(f.path("other"));
+    QVERIFY(f.settle());
+    bar->setCurrentIndex(0);
+    f.pane.setTabLocked(0, true);
+    QVERIFY(f.pane.isTabLocked(0));
+    QVERIFY(bar->tabButton(0, QTabBar::LeftSide));  // the lock shows on the tab
+
+    // A folder asked for on the locked tab: the locked one stays, a plain
+    // tab opens right after it and becomes current.
+    f.pane.navigateTo(f.path("a/b"));
+    QVERIFY(f.settle());
+    QCOMPARE(f.pane.tabPaths(),
+             QStringList({f.path("a"), f.path("a/b"), f.path("other")}));
+    QCOMPARE(bar->currentIndex(), 1);
+    QCOMPARE(f.pane.directory(), f.path("a/b"));
+    QVERIFY(!f.pane.isTabLocked(1));
+    QVERIFY(!f.pane.isTabKept(1));
+
+    // The same from a third tab, locked on a/b/c and going up: the folder
+    // left is selected in the tab that opened.
+    f.pane.addTab(f.path("a/b/c"));
+    QVERIFY(f.settle());
+    QCOMPARE(bar->currentIndex(), 3);
+    f.pane.setTabLocked(3, true);
+    bar->setCurrentIndex(3);
+    f.pane.goUp();
+    QVERIFY(f.settle());
+    QCOMPARE(f.pane.tabPaths().size(), 5);
+    QCOMPARE(f.pane.tabPaths().at(3), f.path("a/b/c"));  // the locked one stays
+    QCOMPARE(bar->currentIndex(), 4);
+    QCOMPARE(f.pane.tabPaths().at(4), f.path("a/b"));
+    QCOMPARE(f.pane.cursorPath(), f.path("a/b/c"));  // the folder left is selected
+    QVERIFY(f.pane.isTabLocked(3));
+    QVERIFY(!f.pane.isTabLocked(4));
+    QVERIFY(!f.pane.isTabKept(4));
+}
+
+// AC-002: locking cuts the history down to the folder shown, so Back and
+// Forward do nothing; unlocking records moves again from where the tab is.
+void TestPaneWidget::lockingKeepsTheTabOnOneFolder()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    QTabBar *bar = f.pane.findChild<QTabBar *>();
+    QVERIFY(bar);
+    f.pane.navigateTo(f.path("a/b"));
+    QVERIFY(f.settle());
+    QVERIFY(f.pane.canGoBack());
+
+    f.pane.setTabLocked(0, true);
+    QCOMPARE(f.pane.directory(), f.path("a/b"));  // the folder does not change
+    QVERIFY(f.pane.isTabLocked(0));
+    QVERIFY(qobject_cast<QToolButton *>(bar->tabButton(0, QTabBar::LeftSide)));
+    QVERIFY(!f.pane.canGoBack());
+    QVERIFY(!f.pane.canGoForward());
+
+    f.pane.goBack();
+    f.pane.goForward();
+    QCOMPARE(f.pane.directory(), f.path("a/b"));  // nothing moved
+    QCOMPARE(f.pane.tabPaths().size(), 1);        // and no tab was added
+
+    f.pane.setTabLocked(0, false);
+    QVERIFY(!f.pane.isTabLocked(0));
+    QVERIFY(bar->tabButton(0, QTabBar::LeftSide) == nullptr);  // the lock icon is gone
+    f.pane.navigateTo(f.path("a/b/c"));
+    QVERIFY(f.settle());
+    QCOMPARE(f.pane.directory(), f.path("a/b/c"));
+    f.pane.goBack();
+    QVERIFY(f.settle());
+    QCOMPARE(f.pane.directory(), f.path("a/b"));  // recorded again
+}
+
+// AC-003: a kept tab has a pin instead of the "×" and refuses to close;
+// clicking the pin brings the "×" back and the tab closes as asked.
+void TestPaneWidget::aKeptTabRefusesToClose()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    QTabBar *bar = f.pane.findChild<QTabBar *>();
+    QVERIFY(bar);
+    f.pane.addTab(f.path("a/b"));
+    f.pane.addTab(f.path("other"));
+    QVERIFY(f.settle());
+    bar->setCurrentIndex(1);
+    f.pane.setTabKept(1, true);
+    QVERIFY(f.pane.isTabKept(1));
+
+    // Refused, by index and as the current tab.
+    f.pane.closeTab(1);
+    f.pane.closeCurrentTab();
+    QCOMPARE(f.pane.tabPaths().size(), 3);
+
+    // The pin replaces the "×"; the other tabs are not touched by it.
+    auto *pin = qobject_cast<QToolButton *>(bar->tabButton(1, QTabBar::RightSide));
+    QVERIFY(pin);
+    QCOMPARE(pin->objectName(), QStringLiteral("tabPin"));
+    auto *close = qobject_cast<QToolButton *>(bar->tabButton(0, QTabBar::RightSide));
+    QVERIFY(close);
+    QCOMPARE(close->objectName(), QStringLiteral("tabClose"));
+    // A tab that is neither locked nor kept has no lock icon.
+    QVERIFY(bar->tabButton(0, QTabBar::LeftSide) == nullptr);
+
+    // Clicking the pin unticks keep open: the "×" is back and closes the tab.
+    QTest::mouseClick(pin, Qt::LeftButton, Qt::NoModifier, pin->rect().center());
+    QVERIFY(!f.pane.isTabKept(1));
+    auto *closeAgain = qobject_cast<QToolButton *>(bar->tabButton(1, QTabBar::RightSide));
+    QVERIFY(closeAgain);
+    QCOMPARE(closeAgain->objectName(), QStringLiteral("tabClose"));
+    f.pane.closeTab(1);
+    QCOMPARE(f.pane.tabPaths(), QStringList({f.path("a"), f.path("other")}));
 }
 
 QTEST_MAIN(TestPaneWidget)
