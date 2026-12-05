@@ -2,10 +2,19 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPointer>
+#include <QSyntaxHighlighter>
 #include <QTest>
+#include <QTextBlock>
 #include <QTextCursor>
+#include <QTextDocument>
+#include <QTextLayout>
 
+#include <algorithm>
+#include <cmath>
+
+#include "app/Theme.h"
 #include "helpers.h"
+#include "viewer/Highlighter.h"
 #include "viewer/ViewerWindow.h"
 
 namespace {
@@ -32,6 +41,67 @@ struct Fixture {
     }
 };
 
+// Applies a color scheme for the scope it lives in; every test that changes
+// the theme leaves "default" and System behind, also when a check in the
+// middle fails.
+struct TempTheme {
+    TempTheme(Theme::Mode mode, const QString &scheme) { Theme::apply(mode, scheme); }
+    ~TempTheme() { Theme::apply(Theme::Mode::System, QStringLiteral("default")); }
+};
+
+// WCAG relative luminance, and the contrast of two colors on its scale.
+double luminanceOf(const QColor &color)
+{
+    const auto channel = [](double c) {
+        return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * channel(color.redF()) + 0.7152 * channel(color.greenF())
+           + 0.0722 * channel(color.blueF());
+}
+
+double contrastOf(const QColor &a, const QColor &b)
+{
+    return (std::max(luminanceOf(a), luminanceOf(b)) + 0.05)
+           / (std::min(luminanceOf(a), luminanceOf(b)) + 0.05);
+}
+
+// The nine named schemes, and the mode each is applied with in the tests.
+const struct {
+    const char *name;
+    Theme::Mode mode;
+    bool dark;
+} kSchemes[] = {
+    {"default", Theme::Mode::Light, false},         {"default-dark", Theme::Mode::Dark, true},
+    {"solarized-light", Theme::Mode::Light, false}, {"solarized-dark", Theme::Mode::Dark, true},
+    {"monokai", Theme::Mode::Dark, true},           {"gruvbox-dark", Theme::Mode::Dark, true},
+    {"dracula", Theme::Mode::Dark, true},           {"nord", Theme::Mode::Dark, true},
+    {"one-dark", Theme::Mode::Dark, true},
+};
+
+// The texts of the colored ranges of one line, with the color of each.
+QList<QPair<QString, QColor>> coloredTexts(const QTextDocument *document, int line)
+{
+    QList<QPair<QString, QColor>> result;
+    const QTextBlock block = document->findBlockByNumber(line);
+    const QString text = block.text();
+    for (const QTextLayout::FormatRange &range : block.layout()->formats()) {
+        result.append({text.mid(range.start, range.length), range.format.foreground().color()});
+    }
+    return result;
+}
+
+// The texts painted in exactly `color` on that line.
+QStringList rangesOf(const QTextDocument *document, int line, const QColor &color)
+{
+    QStringList result;
+    for (const auto &range : coloredTexts(document, line)) {
+        if (range.second == color) {
+            result.append(range.first);
+        }
+    }
+    return result;
+}
+
 }  // namespace
 
 class TestViewer : public QObject {
@@ -51,6 +121,13 @@ private slots:
     // ---- Esc ----
     void escapeClosesTheViewer();
     void escapeOnAnEditorWithChangesAsksFirst();
+
+    // ---- SPEC-VIEW-001: syntax highlighting ----
+    void lightAndDarkGiveDifferentSyntaxColors();
+    void syntaxColorsAreReadableOnEveryScheme();
+    void aKeywordInsideAStringStaysAString();
+    void anUnknownTypeHasNoColoredRanges();
+    void everyKnownTypeResolvesToItsLanguage();
 };
 
 void TestViewer::escapeClosesTheViewer()
@@ -241,6 +318,138 @@ void TestViewer::reviewSavingKeepsTheBlankLinesAtTheEnd()
     QVERIFY(viewer.save());
     qInfo() << "on disk before:" << f.original.toHex() << "| after:" << f.onDisk().toHex();
     QCOMPARE(f.onDisk(), QByteArray("ba\n\n\n"));
+}
+
+// ---- SPEC-VIEW-001: syntax highlighting ----
+
+void TestViewer::lightAndDarkGiveDifferentSyntaxColors()
+{
+    Theme::SyntaxColors lightColors;
+    Theme::SyntaxColors darkColors;
+    {
+        TempTheme light(Theme::Mode::Light, QStringLiteral("default"));
+        lightColors = Theme::syntaxColors();
+    }
+    {
+        TempTheme dark(Theme::Mode::Dark, QStringLiteral("default-dark"));
+        darkColors = Theme::syntaxColors();
+    }
+    // The kinds that must not be confused across the two sets.
+    QVERIFY(lightColors.keyword != darkColors.keyword);
+    QVERIFY(lightColors.comment != darkColors.comment);
+    QVERIFY(lightColors.string != darkColors.string);
+
+    // Every known scheme takes the light or the dark set, by its own darkness.
+    for (const auto &scheme : kSchemes) {
+        TempTheme guard(scheme.mode, QLatin1String(scheme.name));
+        const Theme::SyntaxColors colors = Theme::syntaxColors();
+        const Theme::SyntaxColors &expected = scheme.dark ? darkColors : lightColors;
+        QCOMPARE(colors.keyword, expected.keyword);
+        QCOMPARE(colors.string, expected.string);
+        QCOMPARE(colors.comment, expected.comment);
+        QCOMPARE(colors.number, expected.number);
+        QCOMPARE(colors.preprocessor, expected.preprocessor);
+    }
+}
+
+void TestViewer::syntaxColorsAreReadableOnEveryScheme()
+{
+    for (const auto &scheme : kSchemes) {
+        TempTheme guard(scheme.mode, QLatin1String(scheme.name));
+        const Theme::SyntaxColors colors = Theme::syntaxColors();
+        const QColor base = QApplication::palette().base().color();
+        // Body text readable, on this scheme's background.
+        QVERIFY(contrastOf(colors.keyword, base) >= 4.5);
+        QVERIFY(contrastOf(colors.string, base) >= 4.5);
+        QVERIFY(contrastOf(colors.comment, base) >= 4.5);
+        QVERIFY(contrastOf(colors.number, base) >= 4.5);
+        QVERIFY(contrastOf(colors.preprocessor, base) >= 4.5);
+        // Five kinds, five colors.
+        QVERIFY(colors.keyword != colors.string);
+        QVERIFY(colors.string != colors.comment);
+        QVERIFY(colors.comment != colors.number);
+        QVERIFY(colors.number != colors.preprocessor);
+    }
+}
+
+void TestViewer::aKeywordInsideAStringStaysAString()
+{
+    QTextDocument doc;
+    doc.setPlainText(QStringLiteral("const char *s = \"if (x) return\";"));
+    const Highlighter::Language *cpp = Highlighter::languageFor(QStringLiteral("a.cpp"));
+    QVERIFY(cpp != nullptr);
+    Highlighter highlighter(*cpp, Theme::syntaxColors(), &doc);
+    highlighter.rehighlight();
+
+    const Theme::SyntaxColors colors = Theme::syntaxColors();
+    // One string range, and the keywords inside stay inside it.
+    const QStringList strings = rangesOf(&doc, 0, colors.string);
+    QCOMPARE(strings.size(), 1);
+    QVERIFY(strings.first().contains(QStringLiteral("if")));
+    QVERIFY(strings.first().contains(QStringLiteral("return")));
+    // The words outside the quotes are keywords, in the order they come.
+    QCOMPARE(rangesOf(&doc, 0, colors.keyword), QStringList({"const", "char"}));
+}
+
+void TestViewer::anUnknownTypeHasNoColoredRanges()
+{
+    Fixture f("int main() { return 0; } // c\n");
+    ViewerWindow viewer(f.path, ViewerWindow::Mode::Edit, f.dialogs);
+    QVERIFY(viewer.isText());
+    // Not one colored range anywhere: .txt is a type the app doesn't know.
+    for (int line = 0; line < viewer.editor()->document()->blockCount(); ++line) {
+        QVERIFY2(coloredTexts(viewer.editor()->document(), line).isEmpty(),
+                 qPrintable(QStringLiteral("line %1").arg(line)));
+    }
+    QVERIFY(viewer.editor()->document()->findChildren<QSyntaxHighlighter *>().isEmpty());
+    QCOMPARE(viewer.editor()->toPlainText(), readFile(f.path));
+    QVERIFY(!viewer.isModified());
+
+    // The resolver agrees: a .txt gets no highlighter.
+    QTextDocument doc;
+    QVERIFY(Highlighter::forFile(f.path, &doc) == nullptr);
+    QVERIFY(doc.findChildren<QSyntaxHighlighter *>().isEmpty());
+}
+
+void TestViewer::everyKnownTypeResolvesToItsLanguage()
+{
+    const struct {
+        const char *path;
+        const char *language;
+    } known[] = {
+        {"a.c", "C/C++"},         {"a.cpp", "C/C++"},
+        {"a.cc", "C/C++"},        {"a.cxx", "C/C++"},
+        {"a.h", "C/C++"},         {"a.hpp", "C/C++"},
+        {"a.hh", "C/C++"},        {"CMakeLists.txt", "CMake"},
+        {"a.cmake", "CMake"},     {"a.md", "Markdown"},
+        {"a.json", "JSON"},       {"a.ini", "INI/TOML"},
+        {"a.toml", "INI/TOML"},   {"a.cfg", "INI/TOML"},
+        {"a.conf", "INI/TOML"},   {"a.properties", "INI/TOML"},
+        {"a.sh", "shell"},        {"a.bash", "shell"},
+        {"a.zsh", "shell"},       {"Makefile", "shell"},
+        {"MAKEFILE", "shell"},    {"a.py", "Python"},
+        {"a.js", "JavaScript/TypeScript"},
+        {"a.jsx", "JavaScript/TypeScript"},
+        {"a.ts", "JavaScript/TypeScript"},
+        {"a.tsx", "JavaScript/TypeScript"},
+        {"a.mjs", "JavaScript/TypeScript"},
+        {"a.rs", "Rust"},         {"a.html", "HTML"},
+        {"a.htm", "HTML"},        {"a.css", "CSS"},
+        {"a.xml", "XML"},         {"a.yml", "YAML"},
+        {"a.yaml", "YAML"},       {"Dockerfile", "Dockerfile"},
+        // Names are matched without regard to case.
+        {"MAIN.CPP", "C/C++"},    {"CMAKELISTS.TXT", "CMake"},
+    };
+    for (const auto &entry : known) {
+        const Highlighter::Language *language = Highlighter::languageFor(QLatin1String(entry.path));
+        QVERIFY2(language != nullptr, entry.path);
+        QCOMPARE(QLatin1String(language->name), QLatin1String(entry.language));
+    }
+
+    // And nothing is known about these.
+    for (const char *path : {"a.txt", "noext", "CMakeLists.txt.bak", "README"}) {
+        QVERIFY2(Highlighter::languageFor(QLatin1String(path)) == nullptr, path);
+    }
 }
 
 QTEST_MAIN(TestViewer)
