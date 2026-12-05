@@ -1,14 +1,16 @@
 # SPEC-CLIPHIST-001 — Research
 
-Date: 2026-12-05. Code citations are from `main` at `46cf3fd`, read at
-that tree while writing this document (the working tree is clean except
-`.moai/state/` telemetry and untracked reports plus the in-flight
-`SPEC-UNDO-001/` folder). Platform facts are marked **Qt fact** (read in
+Date: 2026-12-05. Code citations were first read at `main` `46cf3fd`
+while writing this document and **re-read on the merged `main` at
+`9bdc7f4` the same day, after SPEC-OPS-002, SPEC-TABS-001 and
+SPEC-COLS-001 had merged** — the line numbers below are that tree's,
+and they are re-read again at M0 once SPEC-THUMB-001 merges (plan.md
+§0). Platform facts are marked **Qt fact** (read in
 Qt 6 source or documentation; Qt 6.10.3 is the toolchain this checkout
 builds against, `CMakeLists.txt:17` floors at 6.5) or **platform fact**
 (OS behaviour, with the source named). Baselines were measured today
-with the binaries in `build/bin`, built 2026-12-05 12:37 from this same
-`main`.
+with the binaries in `build/bin`, built 2026-12-05 17:20 from this same
+merged `main`.
 
 ## 1. What exists beside the new module
 
@@ -21,31 +23,32 @@ with the binaries in `build/bin`, built 2026-12-05 12:37 from this same
   signals); `readSystemUrls()` is null-safe (`Clipboard.cpp:130-145`).
   A **cut never publishes** — the system clipboard never sees it.
 - The clipboard actions of the window: `MainWindow::createActions()`
-  (`src/app/MainWindow.cpp:250-264`) — `Ctrl+X/C/V` with
-  `Qt::WidgetWithChildrenShortcut` on each pane's `FileView` and
-  `QAction::NoRole` so the macOS menu bar does not merge them; the Edit
-  menu (`MainWindow.cpp:562-569`) holds Cut, Copy, Paste, a separator,
+  (`src/app/MainWindow.cpp:258`) — `Ctrl+X/C/V` at `:297-301` with
+  `Qt::WidgetWithChildrenShortcut` on each pane's `FileView` (the loop
+  at `:306-311`) and `QAction::NoRole` (`:291`, `:303-305`) so the
+  macOS menu bar does not merge them; the Edit menu
+  (`MainWindow.cpp:620-627`) holds Cut, Copy, Paste, a separator,
   then Copy path and name / Copy name / Copy path; the context-menu
-  list (`MainWindow.cpp:492-498`); the pane tool bar row
-  (`MainWindow.cpp:502-527`, first entry `{a.folderTree, …}` at
-  `:503`); `refreshActions()` enables Paste from the pane's `canPaste()`
-  (`MainWindow.cpp:824`); `FileClipboard::changed` already drives
-  `refreshActions` (`MainWindow.cpp:150-152`).
+  list (`MainWindow.cpp:550-555`); the pane tool bar row
+  (`MainWindow.cpp:559-582`, first entry `{a.folderTree, …}` at
+  `:560`); `refreshActions()` enables Paste from the pane's `canPaste()`
+  (`MainWindow.cpp:885`); `FileClipboard::changed` already drives
+  `refreshActions` (`MainWindow.cpp:173-174`).
 - Where the app writes text to the system clipboard itself:
   `PaneWidget::putTextOnClipboard()`
-  (`src/panels/PaneWidget.cpp:1353-1364`) behind Copy path and name /
-  Copy name / Copy path (`:1326-1351`). Its `@MX:NOTE` (`:1353`) says
-  the file clipboard hears of such a write through `dataChanged` by
-  itself — the same is true for the history.
+  (`src/panels/PaneWidget.cpp:1744-1752`) behind Copy path and name /
+  Copy name / Copy path (`:1714-1739`). Its `@MX:NOTE` (`:1741-1743`)
+  says the file clipboard hears of such a write through `dataChanged`
+  by itself — the same is true for the history.
 - The optional-setter precedent: `PaneWidget::setFileClipboard()`
-  (`PaneWidget.cpp:562-572`) — a plain setter instead of a constructor
+  (`PaneWidget.cpp:638-648`) — a plain setter instead of a constructor
   argument, so tests can build panes with two arguments. The history
   needs the same shape for its one hook into `putTextOnClipboard`.
 - Remembered settings patterns: write-through accessors like
   `Settings::commandHistory` / `setCommandHistory`
-  (`src/app/Settings.cpp:74-82`, the command line keeps at most 30,
-  `MainWindow.cpp:730-737`) and the pane accessors
-  (`Settings.cpp:124-132`). `Settings::values()` is one INI store.
+  (`src/app/Settings.cpp:76-83`, the command line keeps at most 30,
+  `MainWindow.cpp:791-796`) and the pane accessors
+  (`Settings.cpp:126-133`). `Settings::values()` is one INI store.
 - Dialogs: `askText` / `ask` / `tell` (`src/app/Dialogs.h:24-29`);
   `GuiDialogs::askText` is a `QInputDialog`
   (`src/app/Dialogs.cpp:30-39`); tests script them with
@@ -56,15 +59,19 @@ with the binaries in `build/bin`, built 2026-12-05 12:37 from this same
   pixmaps per theme (`:71-90`). `resources/icons/` has
   `clipboard-paste.svg` but no `clipboard-list` and no `pause`; the set
   is Lucide at commit `9cb3934c` (`resources/icons/README.md:5-9`).
-- CMake: `src/ops` sources at `CMakeLists.txt:50-57`; `APP_TESTS` at
-  `:145-146` (17 programs today); each test runs with
-  `QT_QPA_PLATFORM=offscreen` (`:151`); the CTest timeout is 60 s
-  (`:142`).
-- The existing Edit-menu test pins only the Edit menu's **first three**
-  actions (`tests/mainwindow.cpp:1132-1133`, `actions().mid(0, 3)`), so
-  an item added after the copy-text group breaks nothing. The key row
-  test counts its 8 buttons (`:1200`). `init()` clears the settings
-  store before every slot (`:245-250`).
+- CMake: `src/ops` sources at `CMakeLists.txt:52-59`; `APP_TESTS` at
+  `:149-151` (18 programs today); each test runs with
+  `QT_QPA_PLATFORM=offscreen` (`:156`); the CTest timeout is 60 s
+  (`:146`).
+- Two tests pin the Edit menu today: one pins only the menu's **first
+  three** actions (`tests/mainwindow.cpp:1294`, `actions().mid(0, 3)`),
+  and one pins the whole menu — exactly seven actions, one separator,
+  ending with the three copy-text actions
+  (`theEditMenuAndTheContextMenuOfferTheThreeWithoutKeysOrButtons`,
+  assertions at `:1899-1904`) — so an item added after the copy-text
+  group updates that second test's expectations. The key row
+  test counts its 8 buttons (`:1362`). `init()` clears the settings
+  store before every slot (`:261-265`).
 - Clipboard test helpers already exist: `systemUrls()` /
   `setSystemUrls()` / `clearClipboard()` (`tests/clipboard.cpp:14-32`)
   and a `dataChanged` emitted by hand (`:104`) — the pattern the
@@ -177,8 +184,7 @@ with the binaries in `build/bin`, built 2026-12-05 12:37 from this same
   public API entirely. This SPEC scopes it out and carries the privacy
   load with what Qt can see: the secret-mark rule (§3), the
   "only what was copied in this app" switch, pause, and off.
-  Recorded for the owner as the first `[NEEDS CLARIFICATION]`
-  (plan.md §S-1).
+  Recorded for the owner as the §S-1 decision (plan.md §S-1).
 
 ## 5. What the history keeps, and how much
 
@@ -207,7 +213,7 @@ with the binaries in `build/bin`, built 2026-12-05 12:37 from this same
 ## 6. Tests, feeding, and the measured baseline
 
 - New test program `cliphist` (registered in `APP_TESTS`,
-  `CMakeLists.txt:146`; ctest goes 17 → 18). The seam is
+  `CMakeLists.txt:149-151`; ctest goes 18 → 19). The seam is
   `ClipboardHistory::inspect(const QMimeData *)`: tests hand it
   `QMimeData` built in the test — the injectable source — and never
   depend on another application's copy (which offscreen cannot see
@@ -217,17 +223,21 @@ with the binaries in `build/bin`, built 2026-12-05 12:37 from this same
 - `tests/mainwindow.cpp` grows two slots: the surfaces (Edit menu,
   shortcut, tool bar buttons, single non-modal window) and
   copy-files-into-the-active-pane through the window. Helpers in
-  place: the `Fixture` (`:93-152`), `clearSystemClipboard` (`:56-60`),
-  `pressSequence` / `pressIn` (`:44-48`, `:71-75`),
+  place: the `Fixture` (`:95-154`), `clearSystemClipboard` (`:58-62`),
+  `pressSequence` / `pressIn` (`:52-56`, `:73-77`),
   `ScriptedDialogs` (`tests/helpers.h:90-132`) for the save-as-file
   name question.
 - **Baselines measured today** (real runs, offscreen, binaries built
-  from this `main` at 12:37):
-  - `test_mainwindow` → `Totals: 51 passed, 0 failed, 0 skipped`
+  from this merged `main` at 17:20; the audit's own re-measure agreed):
+  - `test_mainwindow` → `Totals: 58 passed, 0 failed, 0 skipped`
   - `test_clipboard` → `Totals: 4 passed, 0 failed, 0 skipped`
-  - `test_panewidget` → `Totals: 48 passed, 0 failed, 0 skipped`
+  - `test_panewidget` → `Totals: 66 passed, 0 failed, 0 skipped`
   - full suite `RC_TEST_TRASH=1 ctest …` → `100% tests passed, 0 tests
-    failed out of 17` (26.9 s).
+    failed out of 18` (58.2 s).
+  These supersede the draft's 51 / 4 / 48 / out-of-17, which were
+  measured at `46cf3fd`, before OPS-002, TABS-001 and COLS-001
+  merged; the run re-measures at M0 again, on the tree THUMB-001 has
+  just merged into.
   Qt's `Totals` counts `initTestCase`/`cleanupTestCase` beyond the
   slots (measured, `SPEC-OPS-001/progress.md`; `SPEC-COLS-001/plan.md`
   §I).
@@ -242,7 +252,7 @@ with the binaries in `build/bin`, built 2026-12-05 12:37 from this same
 - "An exclusion list of apps" is not offerable in a Qt-only
   implementation (§4). The SPEC scopes it out; the secret-mark rule,
   the only-this-app switch, pause and off carry the privacy load.
-  Recorded as `[NEEDS CLARIFICATION]` (plan.md §S-1).
+  Recorded as the §S-1 decision (plan.md §S-1).
 - "What an app marks as secret is never kept" is directly reachable on
   Windows (formats carry the markers, §3) but needs the registered
   `QUtiMimeConverter` on macOS; without it a plain Qt app cannot see

@@ -50,12 +50,16 @@ another application's copy, which offscreen cannot see).
 | AC-016 | REQ-014 | `theHistoryOpensByKeysMenuAndToolbarButton` (mainwindow) |
 
 Expected totals (the before figures were **measured** on 2026-12-05,
-`build/bin` built from this `main`; re-measured at M0):
+`build/bin` built from this `main` after OPS-002 / TABS-001 / COLS-001
+merged; **re-measured at M0** — the run's totals are the M0 numbers
+plus this SPEC's slots, never the absolutes below):
 `test_cliphist` new, 14 slots → `Totals: 16 passed, 0 failed,
-0 skipped`; `test_mainwindow` +2 slots → `Totals: 53 passed, 0 failed,
-0 skipped` (51 measured before); `test_clipboard` 4/0/0 and
-`test_panewidget` 48/0/0 unchanged; suite `0 tests failed out of 18`
-(17 measured before). Qt's Totals counts the fixtures beyond the slots.
+0 skipped`; `test_mainwindow` +2 slots (58 measured before → 60 on
+that tree; THUMB-001's seven slots move the base again before the
+run); `test_clipboard` 4/0/0 and `test_panewidget` 66/0/0, unchanged
+by this SPEC; suite `0 tests failed` out of the M0-measured program
+count + 1 (18 measured before). Qt's Totals counts the fixtures
+beyond the slots.
 
 ## Files to modify
 
@@ -86,7 +90,10 @@ Not modified: `src/ops/Clipboard.{h,cpp}`, `FileOps.*`,
 
 ## Pipeline order (the privacy contract; plan.md §B)
 
-on → paused → only-this-app → read formats → secret/transient mark →
-size caps → fingerprint unchanged → then read the content and build
-the item. A marked or oversize copy is dropped from its format list
-alone; its text or pixels never enter the store.
+on → paused → only-this-app (with the switch on, the poll is stopped
+and no clipboard read happens at all) → read formats → secret/transient
+mark → size caps → fingerprint unchanged → then read the content and
+build the item. A **marked** copy is dropped from its format list
+alone; its content is never read. An **oversize** copy is dropped
+after a transient read of its content, up to the cap (a cap cannot be
+checked otherwise); that read never enters the store.

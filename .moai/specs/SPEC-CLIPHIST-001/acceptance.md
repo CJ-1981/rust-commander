@@ -30,12 +30,12 @@ means `Settings::values().clear()`, done in each program's `init()`.
 | AC-007 | `oversizeContentIsNotRecorded`: a fresh history with one plain item | a text of 1 MiB + 1 bytes is fed; then 101 paths; then a 2049×2049 picture; then a 2048×2048 picture (exactly 16 MiB of pixels) | the first three are not recorded; the 2048×2048 picture is recorded; the plain item keeps its place | REQ-CLIPHIST-005 |
 | AC-008 | `pausedTheListStaysAndNothingIsRecorded`: a fresh history with item A | `setPaused(true)`; B and C are fed; the pause setting is read; `setPaused(false)`; D is fed | after the pause the list is still `A`; B and C were not recorded; `Settings::clipboardHistoryPaused()` read true, then false; after unpause the list is `D, A` | REQ-CLIPHIST-006 |
 | AC-009 | `switchedOffTheListIsClearedAndNothingIsRecorded`: a fresh history with items A and B | `setOn(false)`; C is fed; the setting is read; `setOn(true)`; D is fed | right after switching off the list is empty; C was not recorded; `Settings::clipboardHistoryOn()` read false, then true; after switching on the list is `D` | REQ-CLIPHIST-007 |
-| AC-010 | `onlyThisAppsCopiesAreKeptWhenTheSwitchIsOn`: a fresh history, `setOnlyThisApp(true)` | a foreign text mime is fed through `inspect`; then `recordTextCopy("x")` and `recordFileCopy({p})` run; the setting is read | the fed mime recorded nothing; the two own copies are on the list, text then files newest; `Settings::clipboardHistoryOnlyThisApp()` is true | REQ-CLIPHIST-008 |
+| AC-010 | `onlyThisAppsCopiesAreKeptWhenTheSwitchIsOn`: a fresh history, `setOnlyThisApp(true)` | a foreign text mime is fed through `inspect`; then `recordTextCopy("x")` and `recordFileCopy({p})` run; the setting is read; then a foreign mime is put on the system clipboard itself (not fed), two poll periods are waited out (`qWait` ≈ 2 100 ms), and the count is read; `setOnlyThisApp(false)` and one poll period later the count is read again | the fed mime recorded nothing; the two own copies are on the list, text then files newest; `Settings::clipboardHistoryOnlyThisApp()` is true; the waiting foreign copy was not recorded while the switch was on (the poll read nothing); at the first tick after the switch is off the waiting copy is recorded — proof no fingerprint was fed behind the switch | REQ-CLIPHIST-008 |
 | AC-011 | `theSearchFiltersByPlainSubstringCaseInsensitive`: a fresh history with a text item "Hello world", a files item `…/Report.TXT` (and a sibling), and a 64×48 picture item | `matches` is asked for `hello`, `report`, `txt`, `PICTURE`, `48`, and `zzz` over the three items; the query is cleared | `hello` matches the text item only; `report` and `txt` match the files item only (case-insensitive); `picture` and `48` match the picture item only; `zzz` matches nothing; the cleared query matches all | REQ-CLIPHIST-009 |
 | AC-012 | `anItemCanBeDeletedAndTheListCanBeCleared`: a fresh history with A, B, C (newest first) | `removeAt` of the middle item; then `clear()` | after the removal the list is `A, C` in the same order; after the clear it is empty and `count()` is 0 | REQ-CLIPHIST-013 |
 | AC-013 | `copyAgainPutsTextFilesOrAPictureBack`: a fresh history; the system clipboard cleared; a text item, a files item and a small solid picture item recorded | `copyItemAgain` of the text item; then of the files item; then of the picture item | the clipboard's text equals the item's text; then the clipboard's local-file URLs equal the item's paths; then the clipboard's picture has the item's size and the sampled pixel's colour | REQ-CLIPHIST-010 |
 | AC-014 | `textAndPicturesAreSavedAsFilesInTheGivenFolder`: `test_cliphist` builds the window over a fresh history with `ScriptedDialogs` and a provider pointing at a temp folder | a text item's Save as file runs (scripted name `Notes.txt`); the same name is saved again with the scripted overwrite answer Yes; a picture item is saved (scripted name `Shot.png`); a files row is selected and its button read | `Notes.txt` exists in the temp folder with the item's UTF-8 content; the second save asked first (`questions` grew) and the content is the newer text; `Shot.png` loads as a `QImage` of the item's size; the files row's save button is disabled | REQ-CLIPHIST-012 |
-| AC-015 | `test_mainwindow` `copyingFilesIntoTheActivePaneFromTheHistory`: the `Fixture` window (left `a`, right `b`); the app clipboard and the system clipboard empty; the history reachable from the window | a cut (`Ctrl+X` on `one.txt`) is made in the left pane and the history is read; the cut is cleared; a files item holding `a/one.txt` is fed; the window is opened and its copy-into-pane act triggered with the right pane active | the cut added nothing to the history; after the act `b/one.txt` exists and `a/one.txt` still does; the app clipboard holds `a/one.txt` as a copy (`!isCut()`); the pane's paste rules ran untouched (no `FileOps` change is in the diff) | REQ-CLIPHIST-001, REQ-CLIPHIST-011 |
+| AC-015 | `test_mainwindow` `copyingFilesIntoTheActivePaneFromTheHistory`: the `Fixture` window (left `a`, right `b`); the app clipboard and the system clipboard empty; the history reachable from the window | a cut (`Ctrl+X` on `one.txt`) is made in the left pane and the history is read; the cut is cleared; a files item holding `a/one.txt` is fed; the window is opened and its copy-into-pane act triggered with the right pane active | the cut added nothing to the history; after the act `b/one.txt` exists and `a/one.txt` still does; the app clipboard holds `a/one.txt` as a copy (`!isCut()`); the pane's paste rules ran untouched | REQ-CLIPHIST-001, REQ-CLIPHIST-011 |
 | AC-016 | `theHistoryOpensByKeysMenuAndToolbarButton`: the `Fixture` window | the Edit menu's actions are read; the action's shortcut is read; `buttonFor` is asked in both panes; the action is triggered twice; `isModal` is read | the Edit menu lists `a.clipboardHistory` after `a.copyPath` (with a separator between); the shortcut is `Ctrl+Shift+V`; both panes have a history button; after the first trigger exactly one `ClipboardHistoryWindow` exists among the top-level widgets and it is visible; after the second there is still exactly one; the window is not modal; the key row still has its 8 buttons | REQ-CLIPHIST-014 |
 
 ## §D.1 Edge cases folded into the scenarios
@@ -45,6 +45,10 @@ means `Settings::values().clear()`, done in each program's `init()`.
   strict.
 - AC-014 includes the replace question (asked, and the scripted Yes
   replaces) and the disabled save on a files row.
+- AC-010 includes the poll's idle (the stricter posture of audit
+  iteration 1, m-3): with only-this-app on, a foreign copy waiting on
+  the system clipboard is not read — it is recorded only at the first
+  tick after the switch is off.
 - AC-015 includes the cut clause of REQ-CLIPHIST-001 (a cut adds
   nothing).
 - AC-016 includes the single-instance rule and the untouched key row.
@@ -95,9 +99,13 @@ means `Settings::values().clear()`, done in each program's `init()`.
 ## §D.5 Quality Gate
 
 - Build: exit 0. No lint/format toolchain exists in this repository.
-- Test: `test_cliphist` (new), `test_mainwindow` with their new
-  totals; the full CTest suite green after `cmake --build build`
-  (18 programs once `cliphist` is registered).
+- Test: `test_cliphist` (new, 16 totals) and `test_mainwindow` at the
+  §I baseline **as re-measured at M0** plus this SPEC's 2 slots; the
+  full CTest suite green after `cmake --build build`, out of the
+  M0-measured program count **+ 1** for `cliphist` (18 programs
+  measured 2026-12-05, so 19 on that tree; SPEC-THUMB-001's two
+  programs move the count again before the run — M0 measures what the
+  run actually stands on).
 - Scope: `git diff --name-only -- src tests CMakeLists.txt resources`
   lists only the files of `plan.md` §N; `src/ops/Clipboard.*`,
   `src/ops/FileOps.*`, `src/ops/OperationRunner.*`,
@@ -108,11 +116,16 @@ means `Settings::values().clear()`, done in each program's `init()`.
 
 - [ ] AC-001..AC-016 pass with recorded evidence in `progress.md` §E.2.
 - [ ] Expected totals hold on macOS: `test_cliphist` 16 passed,
-  `test_mainwindow` 53 passed, both 0 failed, 0 skipped; the
-  neighbours unchanged (`test_clipboard` 4, `test_panewidget` 48,
-  re-measured at M0).
+  0 failed, 0 skipped; `test_mainwindow` at the §I baseline **as
+  re-measured at M0** plus this SPEC's 2 slots, 0 failed, 0 skipped
+  (58 measured 2026-12-05 → 60 on that tree; the M0 measurement on
+  the merged tree decides); the neighbours at their M0 re-measured
+  values (`test_clipboard` 4 and `test_panewidget` 66 on
+  2026-12-05).
 - [ ] `RC_TEST_TRASH=1 ctest --test-dir build --output-on-failure
-  --timeout 120` reports `100% tests passed, 0 tests failed out of 18`.
+  --timeout 120` reports `100% tests passed, 0 tests failed` out of
+  the M0-measured program count **+ 1** for `cliphist` (18 measured
+  2026-12-05 → 19 on that tree).
 - [ ] The M0 probe's outcome (the macOS mark mapping, the activation
   feed) is recorded in `progress.md` §E.2 before the store's skip rule
   is called done.

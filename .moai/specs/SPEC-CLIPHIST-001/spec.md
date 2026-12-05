@@ -11,7 +11,7 @@ phase: "v0.5.0 target"
 module: "src/ops/ClipboardHistory, src/app/ClipboardHistoryWindow, src/app/MainWindow, src/app/Settings, src/panels/PaneWidget"
 lifecycle: spec-anchored
 tags: "clipboard, history, privacy, conceal, transient, pause, clear, search, in-memory, only-this-app"
-tier: M
+tier: L
 depends_on: [SPEC-THUMB-001]
 ---
 
@@ -22,6 +22,7 @@ depends_on: [SPEC-THUMB-001]
 | Date | Author | Change |
 |---|---|---|
 | 2026-12-05 | MoAI (manager-spec) | Initial draft (plan-phase); the interview was replaced by the roadmap brief plus this plan's recommended defaults (plan.md §S), which the owner may overrule |
+| 2026-12-05 | MoAI (manager-spec) | Revision after plan-audit iteration 1 (FAIL, 0.85; 2 BLOCKING, 3 MAJOR, 5 MINOR), findings applied in place: §F's status column set to what is true, the THUMB-001 overlap statement corrected to the branch's real diff, the baselines re-measured on the merged `main` (58 / 66 / 4, 18 programs) and made M0-relative, tier M → L (≈1,070 lines), the privacy narration split into its marked-copy and oversize-copy forms, the only-this-app poll made read-nothing, and the five minor findings applied |
 
 ## §A Overview
 
@@ -87,7 +88,7 @@ manager marked as secret is ever kept.
 - The window writes text to the system clipboard itself in three
   places — Copy path and name, Copy name, Copy path — all through
   `PaneWidget::putTextOnClipboard()`
-  (`src/panels/PaneWidget.cpp:1353-1364`).
+  (`src/panels/PaneWidget.cpp:1744-1752`).
 - Qt announces a clipboard change with `dataChanged`; on macOS the
   Cocoa plugin emits it only for the app's own writes and when the app
   becomes active again (`research.md` §2, Qt source), so a Qt-only
@@ -101,15 +102,19 @@ manager marked as secret is ever kept.
   (`research.md` §3). Which applications copied is not visible at all
   (`research.md` §4).
 - Where the history is reached from: the Edit menu today ends with the
-  copy-text group (`src/app/MainWindow.cpp:562-569`), the pane tool
+  copy-text group (`src/app/MainWindow.cpp:620-627`), the pane tool
   bar row is the list built in `MainWindow::createActions()`
-  (`src/app/MainWindow.cpp:502-527`) and shown through
-  `PaneWidget::setActions` (`src/panels/PaneWidget.cpp:478-502`), and
+  (`src/app/MainWindow.cpp:559-582`) and shown through
+  `PaneWidget::setActions` (`src/panels/PaneWidget.cpp:554`), and
   every tool of the window is one `QAction` made by the `make` helper
-  (`MainWindow.cpp:216-229`). The existing Edit-menu test pins only
-  the menu's first three actions (`tests/mainwindow.cpp:1132-1133`).
+  (`MainWindow.cpp:263-276`). Two tests pin the Edit menu today: one
+  pins only the menu's first three actions
+  (`tests/mainwindow.cpp:1294`), and one pins the whole menu — exactly
+  seven actions, one separator, ending with the three copy-text
+  actions (`:1899-1904`) — so the history's menu item updates that
+  second test's expectations (plan.md §I, AC-016).
 - Settings are one INI store with write-through one-line accessors
-  (`src/app/Settings.cpp:74-82`, `:124-132`); `Ctrl+Shift+V` is used
+  (`src/app/Settings.cpp:76-83`, `:126-133`); `Ctrl+Shift+V` is used
   by no shortcut today (grepped).
 - The offscreen test platform keeps the clipboard inside the test
   process (`research.md` §2), so tests feed the history through an
@@ -202,7 +207,7 @@ Delta markers: `[ADD]` `src/ops/ClipboardHistory.{h,cpp}`,
   write is a small direct write of its own, asked first, and a
   paste-into-the-pane goes through the existing
   `FileClipboard::copy` + `PaneWidget::paste()` path
-  (`src/ops/Clipboard.h:22`, `src/panels/PaneWidget.h:161`).
+  (`src/ops/Clipboard.h:22`, `src/panels/PaneWidget.h:221`).
 - `src/ops/Clipboard.{h,cpp}` is not modified: the file clipboard's
   semantics of `SPEC-CLIP-001` — including that a cut never publishes,
   and that module's settled decisions — stand unchanged.
@@ -217,14 +222,19 @@ Delta markers: `[ADD]` `src/ops/ClipboardHistory.{h,cpp}`,
   the oldest API this SPEC leans on; nothing newer than that.
 - The listener is owned by the window and lives only while it does;
   nothing is recorded before the main window exists or after it is
-  gone.
+  gone. (The roadmap brief says "the whole time the app is open";
+  this narrows it to the main window's lifetime, which is the same
+  thing in this single-window app — the note stands in plan.md §S so
+  the deviation stays owner-visible.)
 
 ## §E Non-Functional Requirements
 
 - The poll reads formats, text and local-file URLs — nothing heavier —
   once a second; a picture is decoded only when a change is recorded;
-  while the history is off or paused, the poll stops and no clipboard
-  read happens.
+  while the history is off, paused, or set to only this app, the poll
+  stops and no clipboard read happens — in only-this-app mode a
+  foreign copy is not read into even the transient fingerprint (the
+  app's own copies arrive through their own feeds, plan.md §B).
 - The history window rebuilds its visible rows on `changed()` and on
   each keystroke of the search field; the store itself does no work
   per keystroke.
@@ -235,25 +245,27 @@ Delta markers: `[ADD]` `src/ops/ClipboardHistory.{h,cpp}`,
 ## §F Acceptance Criteria (summary)
 
 Detailed Given-When-Then scenarios: `acceptance.md`. All run offscreen.
+The Status column records what is planned, not what has run: no
+criterion has been executed yet (the plan phase runs no tests).
 
 | AC | Requirement | Test | Status |
 |---|---|---|---|
-| AC-001 | REQ-CLIPHIST-001 | `test_cliphist` `aCopyIsRecordedAsTheNewestItemOfAtMostFifty` | pass |
-| AC-002 | REQ-CLIPHIST-001 | `test_cliphist` `anIdenticalCopyMovesTheNewestToTheTop` | pass |
-| AC-003 | REQ-CLIPHIST-002 | `test_cliphist` `filesComeBeforePictureAndPictureBeforeText` | pass |
-| AC-004 | REQ-CLIPHIST-003 | `test_cliphist` `whatIsMarkedSecretIsNeverRecorded` | pass |
-| AC-005 | REQ-CLIPHIST-003 | `test_cliphist` `aTransientOrAutoGeneratedCopyIsNotRecorded` | pass |
-| AC-006 | REQ-CLIPHIST-004 | `test_cliphist` `nothingIsWrittenToDiskAndAFreshHistoryStartsEmpty` | pass |
-| AC-007 | REQ-CLIPHIST-005 | `test_cliphist` `oversizeContentIsNotRecorded` | pass |
-| AC-008 | REQ-CLIPHIST-006 | `test_cliphist` `pausedTheListStaysAndNothingIsRecorded` | pass |
-| AC-009 | REQ-CLIPHIST-007 | `test_cliphist` `switchedOffTheListIsClearedAndNothingIsRecorded` | pass |
-| AC-010 | REQ-CLIPHIST-008 | `test_cliphist` `onlyThisAppsCopiesAreKeptWhenTheSwitchIsOn` | pass |
-| AC-011 | REQ-CLIPHIST-009 | `test_cliphist` `theSearchFiltersByPlainSubstringCaseInsensitive` | pass |
-| AC-012 | REQ-CLIPHIST-013 | `test_cliphist` `anItemCanBeDeletedAndTheListCanBeCleared` | pass |
-| AC-013 | REQ-CLIPHIST-010 | `test_cliphist` `copyAgainPutsTextFilesOrAPictureBack` | pass |
-| AC-014 | REQ-CLIPHIST-012 | `test_cliphist` `textAndPicturesAreSavedAsFilesInTheGivenFolder` | pass |
-| AC-015 | REQ-CLIPHIST-011 | `test_mainwindow` `copyingFilesIntoTheActivePaneFromTheHistory` | pass |
-| AC-016 | REQ-CLIPHIST-014 | `test_mainwindow` `theHistoryOpensByKeysMenuAndToolbarButton` | pass |
+| AC-001 | REQ-CLIPHIST-001 | `test_cliphist` `aCopyIsRecordedAsTheNewestItemOfAtMostFifty` | planned |
+| AC-002 | REQ-CLIPHIST-001 | `test_cliphist` `anIdenticalCopyMovesTheNewestToTheTop` | planned |
+| AC-003 | REQ-CLIPHIST-002 | `test_cliphist` `filesComeBeforePictureAndPictureBeforeText` | planned |
+| AC-004 | REQ-CLIPHIST-003 | `test_cliphist` `whatIsMarkedSecretIsNeverRecorded` | planned |
+| AC-005 | REQ-CLIPHIST-003 | `test_cliphist` `aTransientOrAutoGeneratedCopyIsNotRecorded` | planned |
+| AC-006 | REQ-CLIPHIST-004 | `test_cliphist` `nothingIsWrittenToDiskAndAFreshHistoryStartsEmpty` | planned |
+| AC-007 | REQ-CLIPHIST-005 | `test_cliphist` `oversizeContentIsNotRecorded` | planned |
+| AC-008 | REQ-CLIPHIST-006 | `test_cliphist` `pausedTheListStaysAndNothingIsRecorded` | planned |
+| AC-009 | REQ-CLIPHIST-007 | `test_cliphist` `switchedOffTheListIsClearedAndNothingIsRecorded` | planned |
+| AC-010 | REQ-CLIPHIST-008 | `test_cliphist` `onlyThisAppsCopiesAreKeptWhenTheSwitchIsOn` | planned |
+| AC-011 | REQ-CLIPHIST-009 | `test_cliphist` `theSearchFiltersByPlainSubstringCaseInsensitive` | planned |
+| AC-012 | REQ-CLIPHIST-013 | `test_cliphist` `anItemCanBeDeletedAndTheListCanBeCleared` | planned |
+| AC-013 | REQ-CLIPHIST-010 | `test_cliphist` `copyAgainPutsTextFilesOrAPictureBack` | planned |
+| AC-014 | REQ-CLIPHIST-012 | `test_cliphist` `textAndPicturesAreSavedAsFilesInTheGivenFolder` | planned |
+| AC-015 | REQ-CLIPHIST-011 | `test_mainwindow` `copyingFilesIntoTheActivePaneFromTheHistory` | planned |
+| AC-016 | REQ-CLIPHIST-014 | `test_mainwindow` `theHistoryOpensByKeysMenuAndToolbarButton` | planned |
 
 ## §G Out of Scope
 
@@ -307,6 +319,8 @@ Detailed Given-When-Then scenarios: `acceptance.md`. All run offscreen.
   decision is kept.
 - `SPEC-UNDO-001` — also grows the Edit menu (undo/redo, planned in
   parallel); the coexistence note is plan.md §0.
-- `SPEC-THUMB-001` — runs in its worktree and touches `PaneWidget`,
-  `FileView` and `CMakeLists.txt`; the overlap and the merge order are
+- `SPEC-THUMB-001` — runs in its worktree and, per its branch diff,
+  touches `FileView`, `PaneWidget`, `MainWindow`, `Settings`,
+  `tests/mainwindow.cpp`, `CMakeLists.txt` and `resources/resources.qrc`
+  among others; the file-by-file overlap and the merge order are
   plan.md §0.
