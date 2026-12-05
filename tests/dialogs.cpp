@@ -30,8 +30,8 @@ Dialogs::Answer asked(GuiDialogs &dialogs, Qt::Key key)
 
 // The overwrite question comes up; what its buttons are is looked at from a
 // scheduled callback, and it is closed with Esc.
-FileOps::Existing overwriteClosedWithEscape(GuiDialogs &dialogs,
-                                            const std::function<void(QMessageBox *)> &inspect)
+FileOps::Answer overwriteClosedWithEscape(GuiDialogs &dialogs,
+                                          const std::function<void(QMessageBox *)> &inspect)
 {
     QTimer::singleShot(0, [inspect] {
         auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
@@ -109,7 +109,7 @@ void TestDialogs::theLetterKeysSitOnTheButtons()
 void TestDialogs::theOverwriteKeysSitOnItsButtons()
 {
     GuiDialogs dialogs(nullptr);
-    const FileOps::Existing answer = overwriteClosedWithEscape(dialogs, [](QMessageBox *box) {
+    const FileOps::Answer answer = overwriteClosedWithEscape(dialogs, [](QMessageBox *box) {
         QAbstractButton *replace = buttonOf(box, QStringLiteral("Replace"));
         QVERIFY(replace);
         QCOMPARE(shortcutOf(replace), QStringLiteral("R, Ctrl+R"));
@@ -120,7 +120,7 @@ void TestDialogs::theOverwriteKeysSitOnItsButtons()
                  QStringLiteral("L, Ctrl+L"));
         QCOMPARE(box->defaultButton(), qobject_cast<QPushButton *>(replace));
     });
-    QCOMPARE(answer, FileOps::Existing::Cancel);
+    QCOMPARE(answer.choice, FileOps::Existing::Cancel);
 }
 
 QTEST_MAIN(TestDialogs)

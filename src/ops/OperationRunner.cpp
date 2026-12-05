@@ -64,9 +64,17 @@ public:
         return !m_runner->m_cancelled.load();
     }
 
-    FileOps::Existing ask(const QString &target) override
+    FileOps::Answer ask(const QString &target) override
     {
         return m_runner->askOnGuiThread(target);
+    }
+
+    FileOps::Existing askMerge(const QString &folder) override
+    {
+        Q_UNUSED(folder)
+        // The folder question is not put up from here yet: nothing is agreed
+        // to, so the job stops.
+        return FileOps::Existing::Cancel;
     }
 
 private:
@@ -190,12 +198,12 @@ void OperationRunner::run(Job job)
 
 // Called on the worker thread. The question is asked on the GUI thread;
 // this thread waits for the answer.
-FileOps::Existing OperationRunner::askOnGuiThread(const QString &target)
+FileOps::Answer OperationRunner::askOnGuiThread(const QString &target)
 {
     {
         const std::lock_guard<std::mutex> lock(m_mutex);
         if (m_abandoned) {
-            return FileOps::Existing::Cancel;
+            return {FileOps::Existing::Cancel};
         }
         m_answered = false;
     }
@@ -203,8 +211,9 @@ FileOps::Existing OperationRunner::askOnGuiThread(const QString &target)
     QMetaObject::invokeMethod(
             this,
             [this, target] {
-                const FileOps::Existing answer =
-                        m_closing ? FileOps::Existing::Cancel : m_dialogs.askOverwrite(target);
+                const FileOps::Answer answer =
+                        m_closing ? FileOps::Answer(FileOps::Existing::Cancel)
+                                  : m_dialogs.askOverwrite(target);
                 {
                     const std::lock_guard<std::mutex> lock(m_mutex);
                     m_answer = answer;
@@ -216,7 +225,7 @@ FileOps::Existing OperationRunner::askOnGuiThread(const QString &target)
 
     std::unique_lock<std::mutex> lock(m_mutex);
     m_answerGiven.wait(lock, [this] { return m_answered || m_abandoned; });
-    return m_abandoned ? FileOps::Existing::Cancel : m_answer;
+    return m_abandoned ? FileOps::Answer(FileOps::Existing::Cancel) : m_answer;
 }
 
 void OperationRunner::showProgress(qint64 done, qint64 total, const QString &current)

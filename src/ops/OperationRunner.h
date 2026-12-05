@@ -62,7 +62,9 @@ private:
     void enqueue(Job job);
     void run(Job job);
     // Called on the worker thread; waits for the GUI thread to answer.
-    FileOps::Existing askOnGuiThread(const QString &target);
+    // @MX:WARN: [AUTO] askOnGuiThread — the question and its answer cross m_mutex and m_answerGiven between the worker and the GUI thread
+    // @MX:REASON: the mutex guards only the two short store and wait sections and is never held while a dialog is up; a change here must keep it that way and keep the destructor's abandon path yielding Cancel
+    FileOps::Answer askOnGuiThread(const QString &target);
     void showProgress(qint64 done, qint64 total, const QString &current);
     void updateProgress(qint64 done, qint64 total, const QString &current);
 
@@ -81,5 +83,6 @@ private:
     std::condition_variable m_answerGiven;
     bool m_answered = false;
     bool m_abandoned = false;
-    FileOps::Existing m_answer = FileOps::Existing::Cancel;
+    // @MX:NOTE: [AUTO] m_answer widened in place (Existing to Answer, so a Rename carries its name); new members stay out of this five-member group, so a parallel SPEC's second group merges cleanly beside it
+    FileOps::Answer m_answer = FileOps::Existing::Cancel;
 };

@@ -21,7 +21,7 @@ namespace {
 // Answers overwrite questions from a script, and keeps count.
 class Answers : public FileOps::OverwritePrompt {
 public:
-    FileOps::Existing ask(const QString &target) override
+    FileOps::Answer ask(const QString &target) override
     {
         ++asked;
         targets.append(target);
@@ -30,9 +30,16 @@ public:
         }
         return script.takeFirst();
     }
+    FileOps::Existing askMerge(const QString &folder) override
+    {
+        mergeTargets.append(folder);
+        return merge.isEmpty() ? FileOps::Existing::Cancel : merge.takeFirst();
+    }
 
     QList<FileOps::Existing> script;
+    QList<FileOps::Existing> merge;
     QStringList targets;
+    QStringList mergeTargets;
     int asked = 0;
 };
 
@@ -109,6 +116,14 @@ private slots:
     void reviewMoveOntoASymlinkedFolderAsksLikeCopy();
     void reviewAMissingSourceDoesNotRemoveItsTarget();
     void reviewBothCopyWaysKeepWhatAFileHasBesidesItsBytes();
+
+    // ---- SPEC-CLASH-001: the Keep both answer and the name it writes ----
+    void keepBothWritesTheNextFreeName();
+    void keepBothPutsAFolderBesideAFileOfTheSameName();
+    void keepBothNamesADotfileWhole();
+    void aCaseOnlyDifferenceCountsAsTaken();
+    void keepBothSkipsNumbersThatAreTaken();
+    void replaceAllStillOverwritesAfterItIsChosen();
 };
 
 void TestFileOps::copiesFilesAndFolders()
@@ -790,6 +805,170 @@ void TestFileOps::reviewBothCopyWaysKeepWhatAFileHasBesidesItsBytes()
     QCOMPARE(tag(f.target + "/small.bin"), tag(f.source + "/small.bin"));
     QCOMPARE(tag(f.target + "/big.bin"), tag(f.source + "/big.bin"));
 #endif
+}
+
+// ---------------------------------------------------------------------------
+// SPEC-CLASH-001. Keep both: the new item is written under the next free
+// numbered name in the target folder, nothing already there is touched, and
+// no "all" answer is set.
+// ---------------------------------------------------------------------------
+
+// Two clashes in one job: the first Keep both writes "report 2.pdf", the
+// second numbers up to "report 3.pdf", and a third clash is still asked
+// about, since Keep both sets no "all" answer. The original is untouched.
+void TestFileOps::keepBothWritesTheNextFreeName()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source + "/one");
+    makeFolder(source + "/two");
+    makeFolder(source + "/three");
+    makeFolder(target);
+    writeFile(source + "/one/report.pdf", "first");
+    writeFile(source + "/two/report.pdf", "second");
+    writeFile(source + "/three/report.pdf", "third");
+    writeFile(target + "/report.pdf", "original");
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.script = {FileOps::Existing::KeepBoth, FileOps::Existing::KeepBoth,
+                      FileOps::Existing::KeepBoth};
+    QVERIFY(FileOps::copy({source + "/one/report.pdf", source + "/two/report.pdf",
+                           source + "/three/report.pdf"},
+                          target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(answers.asked, 3);
+    // One target path per ask was recorded.
+    QCOMPARE(answers.targets.size(), 3);
+    QCOMPARE(readFile(target + "/report.pdf"), QString("original"));
+    QCOMPARE(readFile(target + "/report 2.pdf"), QString("first"));
+    QCOMPARE(readFile(target + "/report 3.pdf"), QString("second"));
+    QCOMPARE(readFile(target + "/report 4.pdf"), QString("third"));
+}
+
+// A folder of the copy meets a FILE of the same name at the target: Keep
+// both writes the folder beside the file, as "photos 2".
+void TestFileOps::keepBothPutsAFolderBesideAFileOfTheSameName()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/photos";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target);
+    writeFile(source + "/p1.txt", "one");
+    writeFile(source + "/p2.txt", "two");
+    writeFile(target + "/photos", "a file");
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.script = {FileOps::Existing::KeepBoth};
+    QVERIFY(FileOps::copy({source}, target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(readFile(target + "/photos"), QString("a file"));
+    QCOMPARE(readFile(target + "/photos 2/p1.txt"), QString("one"));
+    QCOMPARE(readFile(target + "/photos 2/p2.txt"), QString("two"));
+}
+
+// A name that starts with a dot and has no other dot has no extension to
+// split: ".gitignore" is numbered whole, as ".gitignore 2".
+void TestFileOps::keepBothNamesADotfileWhole()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target);
+    writeFile(source + "/.gitignore", "new");
+    writeFile(target + "/.gitignore", "old");
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.script = {FileOps::Existing::KeepBoth};
+    QVERIFY(FileOps::copy({source + "/.gitignore"}, target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(readFile(target + "/.gitignore"), QString("old"));
+    QCOMPARE(readFile(target + "/.gitignore 2"), QString("new"));
+}
+
+// Where the file system ignores case, REPORT.TXT clashes with report.txt:
+// the question comes up, and Keep both writes "REPORT 2.TXT" beside it. On a
+// file system that tells cases apart there is no clash and nothing to ask.
+void TestFileOps::aCaseOnlyDifferenceCountsAsTaken()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target);
+    writeFile(source + "/REPORT.TXT", "new");
+    writeFile(target + "/report.txt", "old");
+    if (!QFileInfo::exists(target + "/REPORT.TXT")) {
+        QSKIP("the volume tells cases apart: a case-only difference is no clash here");
+    }
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.script = {FileOps::Existing::KeepBoth};
+    QVERIFY(FileOps::copy({source + "/REPORT.TXT"}, target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(readFile(target + "/report.txt"), QString("old"));
+    QCOMPARE(readFile(target + "/REPORT 2.TXT"), QString("new"));
+}
+
+// The first free number wins: "report 2.txt" is taken already, so the new
+// file becomes "report 3.txt" and what is there stays as it is.
+void TestFileOps::keepBothSkipsNumbersThatAreTaken()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target);
+    writeFile(source + "/report.txt", "new");
+    writeFile(target + "/report.txt", "old");
+    writeFile(target + "/report 2.txt", "two");
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.script = {FileOps::Existing::KeepBoth};
+    QVERIFY(FileOps::copy({source + "/report.txt"}, target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(readFile(target + "/report.txt"), QString("old"));
+    QCOMPARE(readFile(target + "/report 2.txt"), QString("two"));
+    QCOMPARE(readFile(target + "/report 3.txt"), QString("new"));
+}
+
+// Replace all, once chosen, is not interrupted: one ask, both targets hold
+// the sources' bytes, and the Keep both answers behind it are never reached.
+void TestFileOps::replaceAllStillOverwritesAfterItIsChosen()
+{
+    QTemporaryDir root;
+    const QString source = root.path() + "/src";
+    const QString target = root.path() + "/dst";
+    makeFolder(source);
+    makeFolder(target);
+    writeFile(source + "/f1", "one");
+    writeFile(source + "/f2", "two");
+    writeFile(target + "/f1", "old one");
+    writeFile(target + "/f2", "old two");
+
+    Recorder progress;
+    Answers answers;
+    QString error;
+    answers.script = {FileOps::Existing::OverwriteAll, FileOps::Existing::KeepBoth,
+                      FileOps::Existing::KeepBoth};
+    QVERIFY(FileOps::copy({source + "/f1", source + "/f2"}, target, answers, progress, &error));
+    QCOMPARE(error, QString());
+    QCOMPARE(answers.asked, 1);
+    QCOMPARE(answers.targets.size(), 1);
+    QCOMPARE(readFile(target + "/f1"), QString("one"));
+    QCOMPARE(readFile(target + "/f2"), QString("two"));
 }
 
 QTEST_MAIN(TestFileOps)

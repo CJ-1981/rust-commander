@@ -27,8 +27,12 @@ public:
     virtual Answer ask(const QString &title, const QString &text) = 0;
     // Something to read, with an OK.
     virtual void tell(const QString &title, const QString &text) = 0;
-    // What to do with a target that exists already.
-    virtual FileOps::Existing askOverwrite(const QString &target) = 0;
+    // What to do with a target that exists already; a Rename answer carries
+    // the name to write under.
+    virtual FileOps::Answer askOverwrite(const QString &target) = 0;
+    // A folder meeting a folder of the same name: Merge, Overwrite (Replace),
+    // Skip or Cancel.
+    virtual FileOps::Existing askMerge(const QString &folder) = 0;
 };
 
 // Window dialogs over `parent`.
@@ -43,7 +47,8 @@ public:
                                    const QString &value = {}) override;
     Answer ask(const QString &title, const QString &text) override;
     void tell(const QString &title, const QString &text) override;
-    FileOps::Existing askOverwrite(const QString &target) override;
+    FileOps::Answer askOverwrite(const QString &target) override;
+    FileOps::Existing askMerge(const QString &folder) override;
 
 private:
     QWidget *m_parent;

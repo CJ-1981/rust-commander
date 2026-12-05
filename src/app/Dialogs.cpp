@@ -61,7 +61,7 @@ void GuiDialogs::tell(const QString &title, const QString &text)
     QMessageBox::warning(m_parent, title, text);
 }
 
-FileOps::Existing GuiDialogs::askOverwrite(const QString &target)
+FileOps::Answer GuiDialogs::askOverwrite(const QString &target)
 {
     QMessageBox box(m_parent);
     box.setIcon(QMessageBox::Question);
@@ -97,5 +97,13 @@ FileOps::Existing GuiDialogs::askOverwrite(const QString &target)
     if (clicked == skipAll) {
         return FileOps::Existing::SkipAll;
     }
+    return FileOps::Existing::Cancel;
+}
+
+FileOps::Existing GuiDialogs::askMerge(const QString &folder)
+{
+    Q_UNUSED(folder)
+    // The folder question has no dialog of its own yet: nothing is agreed to,
+    // so the job stops.
     return FileOps::Existing::Cancel;
 }

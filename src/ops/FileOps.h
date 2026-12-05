@@ -17,6 +17,23 @@ enum class Existing {
     Overwrite,
     SkipAll,
     OverwriteAll,
+    KeepBoth,  // write beside it, under the next free numbered name
+    Rename,    // write under a name the answer carries
+    Merge,     // fold into the folder that is there; only the folder question returns it
+};
+
+// The answer to a question about a target that exists: the choice, and for
+// a Rename the name to write under. An Existing converts, so a script of
+// plain choices reads as answers without a name.
+struct Answer {
+    Existing choice = Existing::Cancel;
+    QString name;
+    Answer() = default;
+    Answer(Existing choice, QString name = {})
+        : choice(choice)
+        , name(std::move(name))
+    {
+    }
 };
 
 // How a move is carried out.
@@ -42,7 +59,10 @@ class OverwritePrompt {
 public:
     virtual ~OverwritePrompt() = default;
 
-    virtual Existing ask(const QString &target) = 0;
+    virtual Answer ask(const QString &target) = 0;
+    // A folder meeting a folder of the same name: Merge, Overwrite (Replace),
+    // Skip or Cancel.
+    virtual Existing askMerge(const QString &folder) = 0;
 };
 
 // How much was done.
@@ -54,6 +74,7 @@ struct Totals {
 
 // Everything below clears `error` when called and sets it when it failed or
 // was stopped. It stays empty when the user stopped it.
+// @MX:NOTE: [AUTO] the empty-error contract — an empty `*error` from copy() and move() means the user stopped it; both Cancel paths (the file question and the folder question) keep it, and every failure sets a non-empty one
 //
 // Copying a folder into a folder of the same name merges them; each file
 // that already exists is asked about, unless "all" was chosen before.
@@ -84,6 +105,13 @@ qint64 sizeOf(const QString &path);
 // The rules are the strictest of the systems the app runs on, so that files
 // made on one stay valid on the others. If not, `reason` says why not.
 bool isAllowedName(const QString &name, QString *reason = nullptr);
+
+// The first free numbered name for `name` in `folder`: "report 2.pdf" beside
+// "report.pdf", then "report 3.pdf", a dotfile numbered whole (".gitignore 2"),
+// the number before the last extension otherwise. Taken is what the file
+// system says, so a name that differs only by case counts as taken there.
+// Nothing is created; the name only is computed.
+QString nextFreeName(const QString &folder, const QString &name);
 
 // What remove() and trash() refuse: `home`, any folder above it up to the
 // root of its volume, and that root.

@@ -29,7 +29,7 @@ public:
     {
         told.append(title + ": " + text);
     }
-    FileOps::Existing askOverwrite(const QString &target) override
+    FileOps::Answer askOverwrite(const QString &target) override
     {
         ++asked;
         askedOn = QThread::currentThread();
@@ -39,9 +39,16 @@ public:
         }
         return script.isEmpty() ? FileOps::Existing::Cancel : script.takeFirst();
     }
+    FileOps::Existing askMerge(const QString &folder) override
+    {
+        mergeTargets.append(folder);
+        return merge.isEmpty() ? FileOps::Existing::Cancel : merge.takeFirst();
+    }
 
     QList<FileOps::Existing> script;
+    QList<FileOps::Existing> merge;
     QStringList targets;
+    QStringList mergeTargets;
     QStringList told;
     std::function<void()> whenAsked;
     QThread *askedOn = nullptr;
