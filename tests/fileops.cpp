@@ -1711,7 +1711,7 @@ void TestFileOps::theRecorderSeesEveryItemAndTheNameActuallyWritten()
     QCOMPARE(first.kind, UndoJournal::Record::Kind::Copied);
     QCOMPARE(second.kind, UndoJournal::Record::Kind::Copied);
     QCOMPARE(first.a, source + "/one/a.txt");
-    QCOMPARE(first.b, target + "/a.txt");
+    QCOMPARE(QDir::fromNativeSeparators(first.b), target + "/a.txt");
     QCOMPARE(second.a, source + "/two/report.pdf");
     QCOMPARE(second.b, target + "/report 2.pdf");
     QCOMPARE(readFile(target + "/a.txt"), QString("first"));
@@ -2055,10 +2055,10 @@ void TestFileOps::aCrossVolumeMoveRecordsOneMovedRecord()
     QCOMPARE(journal.records.size(), 2);
     QCOMPARE(journal.records.at(0).kind, UndoJournal::Record::Kind::Moved);
     QCOMPARE(journal.records.at(0).a, f.source + "/a.txt");
-    QCOMPARE(journal.records.at(0).b, f.target + "/a.txt");
+    QCOMPARE(QDir::fromNativeSeparators(journal.records.at(0).b), f.target + "/a.txt");
     QCOMPARE(journal.records.at(1).kind, UndoJournal::Record::Kind::Moved);
     QCOMPARE(journal.records.at(1).a, f.source + "/sub");
-    QCOMPARE(journal.records.at(1).b, f.target + "/sub");
+    QCOMPARE(QDir::fromNativeSeparators(journal.records.at(1).b), f.target + "/sub");
 
     UndoJournal history;
     const UndoOnce once = undoOnce(journal.records, UndoJournal::Step::Kind::Move, history);

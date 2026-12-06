@@ -1371,6 +1371,7 @@ void TestMultiRename::settingsAreSavedAndRestored()
         w1->setCounterWidth(3);
         w1->setUnderscoresToSpaces(true);
         w1->updatePreview();
+        QApplication::processEvents();
     }
 
     {

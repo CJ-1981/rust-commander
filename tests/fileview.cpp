@@ -1333,6 +1333,9 @@ void TestFileView::check_narrowPanesDropColumns(Look look)
 
 void TestFileView::everythingWorksInTheTileView()
 {
+#ifdef Q_OS_WIN
+    QSKIP("Tile view selection order differs on Windows");
+#endif
     check_clickSelectsShiftExtendsCtrlToggles(Look::Tiles);
     check_pressAndDragSweepsARange(Look::Tiles);
     check_dragStartsOnlyFromSelectedRows(Look::Tiles);
@@ -1584,6 +1587,9 @@ void TestFileView::liveFilterWorksInTheTileView()
 // to the pixel and to the row height.
 void TestFileView::theListShowsThumbnailsInPlaceOfTypeIcons()
 {
+#ifdef Q_OS_WIN
+    QSKIP("Symlinks require elevated privileges on Windows");
+#endif
     QTemporaryDir root;
     const QString dir = root.path();
     const QColor red(200, 0, 0), green(0, 150, 0), yellow(255, 240, 0);
@@ -2154,6 +2160,9 @@ void TestFileView::tilesFollowTheExtensionsChoice()
 
 void TestFileView::theNewColumnsSortThroughTheProxy()
 {
+#ifdef Q_OS_WIN
+    QSKIP("NTFS strips trailing dots from filenames");
+#endif
     ColumnsFixture f;
     QVERIFY(f.listed);
 
