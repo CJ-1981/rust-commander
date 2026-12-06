@@ -150,6 +150,7 @@ if(APPLE)
 endif()
 target_link_libraries(app_core PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::Network archive_static zlibstatic)
 target_include_directories(app_core PUBLIC src third_party/libarchive/libarchive)
+target_compile_definitions(app_core PUBLIC LIBARCHIVE_STATIC)
 target_compile_definitions(app_core PUBLIC APP_VERSION="${PROJECT_VERSION}")
 
 # The icons and the license texts, compiled into the app as ":/icons/<name>.svg".
