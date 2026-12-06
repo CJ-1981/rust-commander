@@ -48,6 +48,8 @@
         <file>icons/text-cursor-input.svg</file>
         <file>icons/trash.svg</file>
         <file>icons/x.svg</file>
+        <file>icons/list-tree.svg</file>
+        <file>icons/arrow-down-wide-narrow.svg</file>
         <!-- The license texts shown in the About box. The Lucide text is the
              same as icons/LICENSE.lucide; the LGPLv3 refers to the GPLv3. -->
         <file>licenses/lucide.txt</file>

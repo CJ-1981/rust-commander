@@ -149,6 +149,9 @@ bool FileProxyModel::lessThan(const QModelIndex &left, const QModelIndex &right)
         order = QString::compare(fileExtension(a->name), fileExtension(b->name),
                                  Qt::CaseInsensitive);
         break;
+    case FileModel::LocationColumn:
+        order = QString::compare(a->location, b->location, Qt::CaseInsensitive);
+        break;
     default:
         break;
     }

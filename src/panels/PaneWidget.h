@@ -15,6 +15,7 @@ class FileClipboard;
 class QDragEnterEvent;
 class QDropEvent;
 class FileModel;
+class FlatModel;
 class FileProxyModel;
 class ThumbnailProvider;
 class QFileSystemModel;
@@ -202,6 +203,11 @@ public:
     void goUp();
     void goHome();
     void refresh();
+    bool showsFlat() const { return m_flatKind == FlatKind::AllFiles; }
+    bool showsBigFiles() const { return m_flatKind == FlatKind::BigFiles; }
+    void setShowsFlat(bool on);
+    void findBigFiles();
+    void setShowsBigFiles(bool on);
 
     // Doing things, on the selection and the cursor of this pane
     void openCursor();
@@ -355,7 +361,15 @@ private:
 
     Dialogs &m_dialogs;
     OperationRunner &m_runner;
+    enum class FlatKind { None, AllFiles, BigFiles };
+    void enterFlat(FlatKind kind, qint64 minBytes = -1);
+    void endFlat();
+
     FileModel *m_model;
+    FlatModel *m_flat;
+    FlatKind m_flatKind = FlatKind::None;
+    QString m_flatCursor;
+    QStringList m_flatMarks;
     FileProxyModel *m_proxy;
     FileView *m_view;
     QSplitter *m_split = nullptr;

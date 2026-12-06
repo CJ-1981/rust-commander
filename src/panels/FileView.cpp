@@ -401,6 +401,7 @@ FileView::FileView(QWidget *parent)
 void FileView::setFileModel(FileProxyModel *model)
 {
     m_model = model;
+    m_showsLocationColumn = false;
     if (!m_grid) {
         m_grid = new GridProxyModel(this);
         // The structural changes of the folder relayout the grid; the cursor
@@ -417,6 +418,7 @@ void FileView::setFileModel(FileProxyModel *model)
     setModel(model);
     bindSelectionModel();
     setupDetailsHeader();
+    horizontalHeader()->resizeSection(FileModel::LocationColumn, 160);
     setSortingEnabled(true);
     updateColumns();
 }
@@ -961,6 +963,9 @@ QMenu *FileView::buildHeaderMenu(const QPoint &headerPosition)
     // One checkable entry per column other than Name; a check is the pane's
     // choice, so the Name column, which nobody may hide, has no entry.
     for (int column = FileModel::NameColumn + 1; column < FileModel::ColumnCount; ++column) {
+        if (column == FileModel::LocationColumn) {
+            continue;
+        }
         QAction *action = menu->addAction(model()->headerData(column, Qt::Horizontal).toString());
         action->setCheckable(true);
         action->setChecked(m_chosenColumns.contains(fileColumnIds().at(column)));
@@ -975,7 +980,7 @@ QMenu *FileView::buildHeaderMenu(const QPoint &headerPosition)
     connect(left, &QAction::triggered, this, [this, openedAt] { moveColumn(openedAt, -1); });
     QAction *right = menu->addAction(tr("Move right"));
     right->setEnabled(openedAt > FileModel::NameColumn
-                      && header->visualIndex(openedAt) < FileModel::ColumnCount - 1);
+                      && header->visualIndex(openedAt) < FileModel::LocationColumn - 1);
     connect(right, &QAction::triggered, this, [this, openedAt] { moveColumn(openedAt, +1); });
 
     menu->addSeparator();
@@ -1226,6 +1231,17 @@ void FileView::updateColumns()
         setColumnHidden(column, !shown);
         previous = shown;
     }
+    setColumnHidden(FileModel::LocationColumn,
+                    !(m_showsLocationColumn && previous && fits(FileModel::LocationColumn)));
+}
+
+void FileView::setShowsLocationColumn(bool on)
+{
+    if (m_showsLocationColumn == on) {
+        return;
+    }
+    m_showsLocationColumn = on;
+    updateColumns();
 }
 
 void FileView::resizeEvent(QResizeEvent *event)
@@ -1800,7 +1816,7 @@ void FileView::sweepTo(const QPoint &position)
     const int from = qMin(anchor, row);
     const int to = qMax(anchor, row);
     QItemSelection range;
-    range.select(m_model->index(from, 0), m_model->index(to, FileModel::ColumnCount - 1));
+    range.select(m_model->index(from, 0), m_model->index(to, m_model->columnCount() - 1));
     selection->select(range, QItemSelectionModel::ClearAndSelect);
     const int column = currentIndex().isValid() ? currentIndex().column() : FileModel::NameColumn;
     selection->setCurrentIndex(m_model->index(row, column), QItemSelectionModel::NoUpdate);
@@ -1865,7 +1881,7 @@ void FileView::selectRubberRows()
         return;
     }
     QItemSelection range;
-    range.select(m_model->index(top, 0), m_model->index(bottom, FileModel::ColumnCount - 1));
+    range.select(m_model->index(top, 0), m_model->index(bottom, m_model->columnCount() - 1));
     selection->select(range, QItemSelectionModel::ClearAndSelect);
     // The cursor sits at the end of the band the pointer is at.
     const int cursorRow = rowAt(qBound(0, m_pointer.y(), yBottom));

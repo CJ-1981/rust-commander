@@ -50,6 +50,8 @@ public:
         QAction *up = nullptr;
         QAction *home = nullptr;
         QAction *typePath = nullptr;
+        QAction *flat = nullptr;
+        QAction *bigFiles = nullptr;
         QAction *refresh = nullptr;
         QAction *filter = nullptr;
         QAction *selectAll = nullptr;

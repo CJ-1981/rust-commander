@@ -107,6 +107,7 @@ public:
     // column is always among them and always first; unknown names and
     // repeats are dropped.
     void setColumnsShown(const QStringList &ids);
+    void setShowsLocationColumn(bool on);
     QStringList columnsShown() const;
     // Whether the names are painted without their extensions. What the model
     // hands out stays the full name.
@@ -326,6 +327,7 @@ private:
     QStringList m_lastMarkPaths; // the marks, by path, as of the last change
     QString m_lastCursorPath;    // the cursor, by path, as of the last change
     QStringList m_chosenColumns;  // the columns shown and their order, by stable id
+    bool m_showsLocationColumn = false;
     bool m_hideExtensions = false;
     Press m_press = Press::None;
     QPoint m_pressPos;

@@ -72,6 +72,9 @@ struct Query {
 
     // Whether the folders inside the folders are looked through too.
     bool recursive = true;
+    // Whether the folders inside application bundles and packages — what
+    // QFileInfo::isBundle() reports — are left unlooked.
+    bool skipBundles = false;
     // The search ends once this many results are found; 0 or less: never
     // because of that.
     int maxResults = kDefaultMaxResults;
