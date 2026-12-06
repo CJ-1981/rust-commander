@@ -18,6 +18,7 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Concurrent Svg Network)
 qt_standard_project_setup()
 
 # Vendored zlib and libarchive (static, minimal codecs/backends).
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 set(ZLIB_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(SKIP_INSTALL_ALL ON CACHE BOOL "" FORCE)
 add_subdirectory(third_party/zlib EXCLUDE_FROM_ALL)
