@@ -1,10 +1,12 @@
 #include <QCheckBox>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QStackedWidget>
 #include <QTableView>
 #include <QTest>
 #include <QTemporaryDir>
@@ -53,9 +55,12 @@ private slots:
     // The window.
     void theWindowComparesTwoFiles();
     void nextAndPreviousWalkTheDifferences();
-    void aBinaryFileIsRefused();
+    void binaryFilesAreComparedByteByByte();
     void theOptionsChangeTheComparison();
     void swappingSidesSwapsTheRows();
+    void hideUnchangedLinesFiltersTableAndKeepsNavigation();
+    void imageCompareDisplaysSideBySideAndPixelDiff();
+    void byteCompareToggleAndSwapAcrossModes();
 };
 
 void TestCompare::identicalFilesAreAllEqual()
@@ -322,20 +327,34 @@ void TestCompare::nextAndPreviousWalkTheDifferences()
     QCOMPARE(window->table()->selectionModel()->currentIndex().row(), last);
 }
 
-void TestCompare::aBinaryFileIsRefused()
+void TestCompare::binaryFilesAreComparedByteByByte()
 {
     QTemporaryDir root;
     ScriptedDialogs dialogs;
-    const QString binary = root.path() + "/photo.bin";
-    QFile file(binary);
-    QVERIFY(file.open(QIODevice::WriteOnly));
-    file.write(QByteArray("ok so far\x00 and not after", 22));
-    file.close();
+    const QString binA = root.path() + "/a.bin";
+    const QString binB = root.path() + "/b.bin";
+    {
+        QFile file(binA);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray("ok so far\x00 and not after", 22));
+    }
+    {
+        QFile file(binB);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray("ok sX far\x00 and not after", 22));
+    }
 
-    std::unique_ptr<CompareWindow> window(CompareWindow::open(binary, binary, dialogs));
-    QVERIFY(!window->statusLabel()->text().isEmpty());
-    QVERIFY(window->statusLabel()->text().contains(QStringLiteral("not a text file")));
+    std::unique_ptr<CompareWindow> window(CompareWindow::open(binA, binA, dialogs));
+    QCOMPARE(window->mode(), CompareWindow::Mode::Byte);
+    QVERIFY(window->statusLabel()->text().contains(QStringLiteral("the same")));
     QCOMPARE(window->differences(), 0);
+    QCOMPARE(window->table()->model()->rowCount(), 0);
+
+    window->compare(binA, binB);
+    QCOMPARE(window->mode(), CompareWindow::Mode::Byte);
+    QCOMPARE(window->differences(), 1);
+    QCOMPARE(window->table()->model()->rowCount(), 1);
+    QVERIFY(window->statusLabel()->text().contains(QStringLiteral("1 differing bytes")));
 }
 
 void TestCompare::theOptionsChangeTheComparison()
@@ -384,6 +403,105 @@ void TestCompare::swappingSidesSwapsTheRows()
     const QList<Row> swappedRows = window->rows();
     QCOMPARE(int(std::count_if(swappedRows.cbegin(), swappedRows.cend(), isRemoved)), added);
     QCOMPARE(int(std::count_if(swappedRows.cbegin(), swappedRows.cend(), isAdded)), removed);
+}
+
+void TestCompare::hideUnchangedLinesFiltersTableAndKeepsNavigation()
+{
+    QTemporaryDir root;
+    ScriptedDialogs dialogs;
+    QByteArray leftBytes;
+    QByteArray rightBytes;
+    for (int i = 1; i <= 100; ++i) {
+        leftBytes += QStringLiteral("line %1\n").arg(i).toUtf8();
+        if (i == 10 || i == 90) {
+            rightBytes += QStringLiteral("changed %1\n").arg(i).toUtf8();
+        } else {
+            rightBytes += QStringLiteral("line %1\n").arg(i).toUtf8();
+        }
+    }
+    const QString left = makeFile(root.path(), "left.txt", leftBytes.constData());
+    const QString right = makeFile(root.path(), "right.txt", rightBytes.constData());
+
+    std::unique_ptr<CompareWindow> window(CompareWindow::open(left, right, dialogs));
+    QVERIFY(window->table()->model()->rowCount() >= 100);
+
+    window->hideUnchangedBox()->setChecked(true);
+    QCOMPARE(window->table()->model()->rowCount(), 2);
+    QCOMPARE(window->table()->model()->index(0, 0).data().toInt(), 10);
+    QCOMPARE(window->table()->model()->index(1, 0).data().toInt(), 90);
+
+    window->nextButton()->click();
+    QCOMPARE(window->table()->selectionModel()->currentIndex().row(), 0);
+    window->nextButton()->click();
+    QCOMPARE(window->table()->selectionModel()->currentIndex().row(), 1);
+    window->previousButton()->click();
+    QCOMPARE(window->table()->selectionModel()->currentIndex().row(), 0);
+
+    window->hideUnchangedBox()->setChecked(false);
+    QVERIFY(window->table()->model()->rowCount() >= 100);
+
+    // Identical files with hide-unchanged checked -> 0 rows and "The files are the same."
+    window->hideUnchangedBox()->setChecked(true);
+    window->compare(left, left);
+    QCOMPARE(window->table()->model()->rowCount(), 0);
+    QVERIFY(window->statusLabel()->text().contains(QStringLiteral("the same")));
+}
+
+void TestCompare::imageCompareDisplaysSideBySideAndPixelDiff()
+{
+    QTemporaryDir root;
+    ScriptedDialogs dialogs;
+    const QString imgA = root.path() + "/a.png";
+    const QString imgB = root.path() + "/b.png";
+    const QString textFile = makeFile(root.path(), "note.txt", "hello\n");
+
+    QImage imageA(10, 10, QImage::Format_ARGB32);
+    imageA.fill(Qt::red);
+    QVERIFY(imageA.save(imgA));
+
+    QImage imageB = imageA;
+    for (int i = 0; i < 4; ++i) {
+        imageB.setPixelColor(i, 0, Qt::blue);
+    }
+    QVERIFY(imageB.save(imgB));
+
+    std::unique_ptr<CompareWindow> window(CompareWindow::open(imgA, imgA, dialogs));
+    QCOMPARE(window->mode(), CompareWindow::Mode::Image);
+    QCOMPARE(window->stack()->currentIndex(), 1);
+    QVERIFY(window->statusLabel()->text().contains(QStringLiteral("the same")));
+
+    window->compare(imgA, imgB);
+    QCOMPARE(window->mode(), CompareWindow::Mode::Image);
+    QVERIFY(window->statusLabel()->text().contains(QStringLiteral("4 differing pixels")));
+
+    // Image + non-image falls back to byte compare instead of refusing.
+    window->compare(imgA, textFile);
+    QCOMPARE(window->mode(), CompareWindow::Mode::Byte);
+    QCOMPARE(window->stack()->currentIndex(), 0);
+    QVERIFY(!window->statusLabel()->text().contains(QStringLiteral("not a text file")));
+}
+
+void TestCompare::byteCompareToggleAndSwapAcrossModes()
+{
+    QTemporaryDir root;
+    ScriptedDialogs dialogs;
+    const QString left = makeFile(root.path(), "left.txt", "abcdef\n");
+    const QString right = makeFile(root.path(), "right.txt", "abXdef\n");
+
+    std::unique_ptr<CompareWindow> window(CompareWindow::open(left, right, dialogs));
+    QCOMPARE(window->mode(), CompareWindow::Mode::Text);
+
+    window->byteCompareBox()->setChecked(true);
+    QCOMPARE(window->mode(), CompareWindow::Mode::Byte);
+    QCOMPARE(window->differences(), 1);
+
+    QSignalSpy swapped(window.get(), &CompareWindow::swapped);
+    window->swapButton()->click();
+    QCOMPARE(swapped.count(), 1);
+    QCOMPARE(window->leftField()->text(), right);
+    QCOMPARE(window->rightField()->text(), left);
+    QCOMPARE(window->mode(), CompareWindow::Mode::Byte);
+    QCOMPARE(window->differences(), 1);
 }
 
 QTEST_MAIN(TestCompare)
