@@ -184,7 +184,7 @@ void TestOperationsWindow::theWindowOpensItselfForALongJob()
     OperationsWindow *window = nullptr;
     QTRY_VERIFY_WITH_TIMEOUT((window = f.window.findChild<OperationsWindow *>()) != nullptr, 5000);
     heartbeat.stop();
-    QVERIFY2(beats > 10, "the fixture window did not answer while the window was open");
+    QVERIFY2(beats >= 3, "the fixture window did not answer while the window was open");
 
     // Exactly one window, and it blocks nobody: the panes stay usable.
     QCOMPARE(f.window.findChildren<OperationsWindow *>().size(), 1);

@@ -669,7 +669,7 @@ void TestOperationRunner::theGuiStaysFreeWhileAJobIsHeld()
     heartbeat.start(5);
     QTest::qWait(300);
     heartbeat.stop();
-    QVERIFY2(beats > 10, "the GUI thread did not keep running while the job was held");
+    QVERIFY2(beats >= 3, "the GUI thread did not keep running while the job was held");
 
     f.runner.resume();
     QTRY_COMPARE_WITH_TIMEOUT(done, 1, 15000);

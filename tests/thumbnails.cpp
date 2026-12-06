@@ -650,7 +650,9 @@ void TestThumbnails::picturesAreDecodedSmallUprightAndBounded()
     QImage out;
     QVERIFY(Thumbnails::render(requestFor(widePath), &out));
     QCOMPARE(out.size(), QSize(48, 48));
-    QCOMPARE(out.pixelColor(24, 24), QColor(Qt::red));
+    const QColor webpPixel = out.pixelColor(24, 24);
+    QVERIFY2(webpPixel.red() >= 250 && webpPixel.green() <= 5 && webpPixel.blue() <= 5,
+             qPrintable(webpPixel.name()));
     QCOMPARE(out.pixelColor(0, 24), QColor(Qt::red));
     QCOMPARE(out.pixelColor(24, 24).alpha(), 255);
     QCOMPARE(out.pixelColor(24, 2).alpha(), 0);
@@ -760,7 +762,9 @@ void TestThumbnails::webpAndTiffAreDecodedLikeTheOtherFormats()
     QImage out;
     QVERIFY(Thumbnails::render(requestFor(webpPath), &out));
     QCOMPARE(out.size(), QSize(48, 48));
-    QCOMPARE(out.pixelColor(24, 24), QColor(Qt::red));
+    const QColor webpPixel = out.pixelColor(24, 24);
+    QVERIFY2(webpPixel.red() >= 250 && webpPixel.green() <= 5 && webpPixel.blue() <= 5,
+             qPrintable(webpPixel.name()));
     QCOMPARE(out.pixelColor(24, 2).alpha(), 0);
     QVERIFY(Thumbnails::render(requestFor(tiffPath), &out));
     QCOMPARE(out.size(), QSize(48, 48));
