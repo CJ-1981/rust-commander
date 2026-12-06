@@ -985,4 +985,700 @@ bool extract(const QString &archivePath, const QString &targetFolder,
     return true;
 }
 
+namespace {
+
+QString normalizeInnerPath(QString p)
+{
+    p.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    while (p.startsWith(QLatin1StringView("./")))
+        p.remove(0, 2);
+    while (p.startsWith(QLatin1Char('/')))
+        p.remove(0, 1);
+    while (p.endsWith(QLatin1Char('/')))
+        p.chop(1);
+    return p;
+}
+
+}  // namespace
+
+bool isBrowsableArchive(const QString &path)
+{
+    const QString lower = path.toLower();
+    return lower.endsWith(QLatin1StringView(".zip"))
+        || lower.endsWith(QLatin1StringView(".tar"))
+        || lower.endsWith(QLatin1StringView(".tar.gz"))
+        || lower.endsWith(QLatin1StringView(".tgz"))
+        || lower.endsWith(QLatin1StringView(".tar.bz2"))
+        || lower.endsWith(QLatin1StringView(".tar.xz"))
+        || lower.endsWith(QLatin1StringView(".7z"))
+        || lower.endsWith(QLatin1StringView(".rar"));
+}
+
+bool isWritableArchive(const QString &path)
+{
+    const QString lower = path.toLower();
+    return lower.endsWith(QLatin1StringView(".zip"))
+        || lower.endsWith(QLatin1StringView(".tar"))
+        || lower.endsWith(QLatin1StringView(".tar.gz"))
+        || lower.endsWith(QLatin1StringView(".tgz"))
+        || lower.endsWith(QLatin1StringView(".7z"));
+}
+
+QString ArchivePath::toString() const
+{
+    if (archiveFile.isEmpty())
+        return {};
+    if (innerPath.isEmpty())
+        return archiveFile + delimiter;
+    return archiveFile + delimiter + innerPath;
+}
+
+bool ArchivePath::isArchivePath(const QString &path)
+{
+    return path.contains(delimiter);
+}
+
+ArchivePath ArchivePath::parse(const QString &path)
+{
+    const qsizetype idx = path.indexOf(delimiter);
+    if (idx < 0)
+        return {};
+    ArchivePath result;
+    result.archiveFile = path.left(idx);
+    result.innerPath = normalizeInnerPath(path.mid(idx + delimiter.size()));
+    return result;
+}
+
+QString ArchivePath::join(const QString &archiveFile, const QString &innerPath)
+{
+    if (archiveFile.isEmpty())
+        return {};
+    const QString norm = normalizeInnerPath(innerPath);
+    if (norm.isEmpty())
+        return archiveFile + delimiter;
+    return archiveFile + delimiter + norm;
+}
+
+QString ArchivePath::parentOf(const QString &virtualPath)
+{
+    const ArchivePath parsed = parse(virtualPath);
+    if (!parsed.isValid())
+        return {};
+    if (parsed.innerPath.isEmpty())
+        return QFileInfo(parsed.archiveFile).path();
+    const qsizetype lastSlash = parsed.innerPath.lastIndexOf(QLatin1Char('/'));
+    if (lastSlash < 0)
+        return join(parsed.archiveFile);
+    return join(parsed.archiveFile, parsed.innerPath.left(lastSlash));
+}
+
+bool listEntries(const QString &archiveFile, const QString &innerPath,
+                 QList<ArchiveEntry> *out, QString *error)
+{
+    if (out)
+        out->clear();
+    if (error)
+        error->clear();
+
+    if (!QFileInfo::exists(archiveFile)) {
+        if (error)
+            *error = QStringLiteral("Archive does not exist: %1").arg(archiveFile);
+        return false;
+    }
+
+    struct archive *a = archive_read_new();
+    if (!a) {
+        if (error)
+            *error = QStringLiteral("Failed to allocate archive reader");
+        return false;
+    }
+    archive_read_support_filter_all(a);
+    archive_read_support_format_all(a);
+
+    const QByteArray encoded = QFile::encodeName(archiveFile);
+    if (archive_read_open_filename(a, encoded.constData(), 65536) != ARCHIVE_OK) {
+        if (error)
+            *error = archiveErrorString(a, QStringLiteral("Cannot open archive %1").arg(archiveFile));
+        archive_read_free(a);
+        return false;
+    }
+
+    const QString normTarget = normalizeInnerPath(innerPath);
+    const QString prefix = normTarget.isEmpty() ? QString() : normTarget + QLatin1Char('/');
+
+    QHash<QString, ArchiveEntry> byName;
+    struct archive_entry *entry = nullptr;
+    int r = ARCHIVE_OK;
+    bool failed = false;
+
+    while ((r = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
+        if (archive_entry_is_encrypted(entry)) {
+            if (error)
+                *error = QStringLiteral("Archive is password-protected");
+            failed = true;
+            break;
+        }
+
+        const char *rawPath = archive_entry_pathname_utf8(entry);
+        if (!rawPath)
+            rawPath = archive_entry_pathname(entry);
+        if (!rawPath) {
+            archive_read_data_skip(a);
+            continue;
+        }
+
+        const QString rawQ = QString::fromUtf8(rawPath);
+        const bool rawIsDir = (archive_entry_filetype(entry) == AE_IFDIR)
+            || rawQ.endsWith(QLatin1Char('/'));
+        const QString entryPath = normalizeInnerPath(rawQ);
+        if (entryPath.isEmpty() || entryPath == QLatin1StringView(".")) {
+            archive_read_data_skip(a);
+            continue;
+        }
+
+        QString rest;
+        if (prefix.isEmpty()) {
+            rest = entryPath;
+        } else {
+            if (!entryPath.startsWith(prefix)) {
+                archive_read_data_skip(a);
+                continue;
+            }
+            rest = entryPath.mid(prefix.size());
+        }
+
+        if (rest.isEmpty()) {
+            archive_read_data_skip(a);
+            continue;
+        }
+
+        const qsizetype slashIdx = rest.indexOf(QLatin1Char('/'));
+        if (slashIdx >= 0) {
+            const QString childName = rest.left(slashIdx);
+            if (!byName.contains(childName)) {
+                ArchiveEntry synth;
+                synth.name = childName;
+                synth.innerPath = prefix.isEmpty() ? childName : prefix + childName;
+                synth.isDir = true;
+                byName.insert(childName, synth);
+            }
+        } else {
+            ArchiveEntry item;
+            item.name = rest;
+            item.innerPath = entryPath;
+            item.isDir = rawIsDir;
+            item.isSymLink = (archive_entry_filetype(entry) == AE_IFLNK);
+            item.size = item.isDir ? 0 : static_cast<qint64>(archive_entry_size(entry));
+            if (archive_entry_mtime_is_set(entry))
+                item.modified = QDateTime::fromSecsSinceEpoch(archive_entry_mtime(entry));
+            byName.insert(rest, item);
+        }
+
+        archive_read_data_skip(a);
+    }
+
+    if (r != ARCHIVE_EOF && !failed) {
+        if (error)
+            *error = archiveErrorString(a, QStringLiteral("Error reading archive %1").arg(archiveFile));
+        failed = true;
+    }
+
+    archive_read_free(a);
+
+    if (failed)
+        return false;
+
+    if (out)
+        *out = byName.values();
+    return true;
+}
+
+bool extractEntries(const QString &archivePath, const QStringList &innerPaths,
+                    const QString &targetFolder, FileOps::OverwritePrompt *prompt,
+                    FileOps::Progress &progress, QString *error,
+                    FileOps::Totals *totals, const Limits &limits)
+{
+    if (error)
+        error->clear();
+    if (innerPaths.isEmpty())
+        return true;
+
+    QStringList normTargets;
+    normTargets.reserve(innerPaths.size());
+    for (const QString &p : innerPaths) {
+        const QString n = normalizeInnerPath(p);
+        if (!n.isEmpty())
+            normTargets.append(n);
+    }
+    if (normTargets.isEmpty())
+        return true;
+
+    auto matchTarget = [&](const QString &entryPath, QString *relOut) -> bool {
+        for (const QString &t : normTargets) {
+            if (entryPath == t || entryPath.startsWith(t + QLatin1Char('/'))) {
+                const qsizetype slash = t.lastIndexOf(QLatin1Char('/'));
+                const QString parentPrefix = slash >= 0 ? t.left(slash + 1) : QString();
+                *relOut = parentPrefix.isEmpty() ? entryPath : entryPath.mid(parentPrefix.size());
+                return true;
+            }
+        }
+        return false;
+    };
+
+    const QFileInfo archInfo(archivePath);
+    if (!archInfo.exists() || !archInfo.isFile()) {
+        if (error)
+            *error = QStringLiteral("Archive does not exist: %1").arg(archivePath);
+        return false;
+    }
+
+    struct archive *a = archive_read_new();
+    if (!a) {
+        if (error)
+            *error = QStringLiteral("Failed to allocate archive reader");
+        return false;
+    }
+    archive_read_support_filter_all(a);
+    archive_read_support_format_all(a);
+    if (archive_read_open_filename(a, QFile::encodeName(archivePath).constData(), 65536) != ARCHIVE_OK) {
+        if (error)
+            *error = archiveErrorString(a, QStringLiteral("Cannot open archive %1").arg(archivePath));
+        archive_read_free(a);
+        return false;
+    }
+
+    std::error_code ec;
+    fs::create_directories(toFsPath(targetFolder), ec);
+    if (ec) {
+        if (error)
+            *error = QStringLiteral("Cannot create target folder %1").arg(targetFolder);
+        archive_read_free(a);
+        return false;
+    }
+
+    const qint64 archiveSize = archInfo.size();
+    qint64 filesOut = 0;
+    qint64 foldersOut = 0;
+    qint64 bytesDone = 0;
+    qint64 entryCount = 0;
+    bool stopped = false;
+    bool failed = false;
+    bool skipAll = false;
+    bool overwriteAll = false;
+
+    struct archive_entry *entry = nullptr;
+    int r = ARCHIVE_OK;
+    while ((r = archive_read_next_header(a, &entry)) == ARCHIVE_OK) {
+        if (archive_entry_is_encrypted(entry)) {
+            if (error)
+                *error = QStringLiteral("Archive is password-protected");
+            failed = true;
+            break;
+        }
+        const int ftype = archive_entry_filetype(entry);
+        if (ftype == AE_IFLNK || archive_entry_hardlink(entry) != nullptr) {
+            if (error)
+                *error = QStringLiteral("Archive contains unsupported symlink or hardlink");
+            failed = true;
+            break;
+        }
+
+        const char *rawPath = archive_entry_pathname_utf8(entry);
+        if (!rawPath)
+            rawPath = archive_entry_pathname(entry);
+        if (!rawPath) {
+            archive_read_data_skip(a);
+            continue;
+        }
+        const QString rawQ = QString::fromUtf8(rawPath);
+        const QString entryPath = normalizeInnerPath(rawQ);
+        QString relPath;
+        if (!matchTarget(entryPath, &relPath) || relPath.isEmpty()) {
+            archive_read_data_skip(a);
+            continue;
+        }
+
+        // Basic path traversal check
+        if (relPath.startsWith(QLatin1Char('/')) || relPath.contains(QLatin1StringView(".."))) {
+            if (error)
+                *error = QStringLiteral("Unsafe path in archive: %1").arg(relPath);
+            failed = true;
+            break;
+        }
+
+        if (++entryCount > limits.maxEntries) {
+            if (error)
+                *error = QStringLiteral("Archive exceeds maximum entry count");
+            failed = true;
+            break;
+        }
+
+        const QString destQ = targetFolder + QLatin1Char('/') + relPath;
+        const fs::path destPath = toFsPath(destQ);
+        const bool isDir = (ftype == AE_IFDIR) || rawQ.endsWith(QLatin1Char('/'));
+
+        if (isDir) {
+            fs::create_directories(destPath, ec);
+            if (ec) {
+                if (error)
+                    *error = QStringLiteral("Failed to create directory %1").arg(destQ);
+                failed = true;
+                break;
+            }
+            foldersOut += 1;
+            archive_read_data_skip(a);
+            continue;
+        }
+
+        fs::create_directories(destPath.parent_path(), ec);
+        ec.clear();
+
+        if (QFileInfo::exists(destQ)) {
+            if (skipAll) {
+                archive_read_data_skip(a);
+                continue;
+            }
+            if (!overwriteAll && prompt) {
+                const FileOps::Answer ans = prompt->ask(destQ);
+                if (ans.choice == FileOps::Existing::Cancel) {
+                    stopped = true;
+                    break;
+                }
+                if (ans.choice == FileOps::Existing::Skip) {
+                    archive_read_data_skip(a);
+                    continue;
+                }
+                if (ans.choice == FileOps::Existing::SkipAll) {
+                    skipAll = true;
+                    archive_read_data_skip(a);
+                    continue;
+                }
+                if (ans.choice == FileOps::Existing::OverwriteAll) {
+                    overwriteAll = true;
+                }
+            }
+        }
+
+        QFile outFile(destQ);
+        if (!outFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            if (error)
+                *error = QStringLiteral("Cannot write %1").arg(destQ);
+            failed = true;
+            break;
+        }
+
+        const void *buff = nullptr;
+        size_t size = 0;
+        la_int64_t offset = 0;
+        int dr = ARCHIVE_OK;
+        while ((dr = archive_read_data_block(a, &buff, &size, &offset)) == ARCHIVE_OK) {
+            if (size > 0) {
+                if (outFile.write(static_cast<const char *>(buff), static_cast<qint64>(size)) != static_cast<qint64>(size)) {
+                    if (error)
+                        *error = QStringLiteral("Write error on %1").arg(destQ);
+                    failed = true;
+                    break;
+                }
+                bytesDone += static_cast<qint64>(size);
+                if (bytesDone > limits.maxBytes ||
+                    (archiveSize > 0 && static_cast<double>(bytesDone) > static_cast<double>(archiveSize) * limits.maxRatio)) {
+                    if (error)
+                        *error = QStringLiteral("Archive exceeds safety size/ratio limits");
+                    failed = true;
+                    break;
+                }
+            }
+            if (!progress.tick(filesOut, 0, bytesDone, 0, relPath)) {
+                stopped = true;
+                break;
+            }
+        }
+        outFile.close();
+        if (dr != ARCHIVE_EOF && !failed && !stopped) {
+            if (error)
+                *error = archiveErrorString(a, QStringLiteral("Error decompressing %1").arg(relPath));
+            failed = true;
+        }
+        if (failed || stopped) {
+            fs::remove(destPath, ec);
+            break;
+        }
+        filesOut += 1;
+        if (!progress.tick(filesOut, 0, bytesDone, 0, relPath)) {
+            stopped = true;
+            break;
+        }
+    }
+
+    if (r != ARCHIVE_EOF && !stopped && !failed) {
+        if (error)
+            *error = archiveErrorString(a, QStringLiteral("Error reading archive %1").arg(archivePath));
+        failed = true;
+    }
+
+    archive_read_free(a);
+    if (stopped || failed)
+        return false;
+
+    if (totals) {
+        totals->files = filesOut;
+        totals->folders = foldersOut;
+        totals->bytes = bytesDone;
+    }
+    return true;
+}
+
+bool insertEntries(const QString &archivePath, const QString &innerDestDir,
+                   const QStringList &sourcePaths,
+                   FileOps::Progress &progress, QString *error,
+                   FileOps::Totals *totals)
+{
+    if (error)
+        error->clear();
+    if (!isWritableArchive(archivePath)) {
+        if (error)
+            *error = QStringLiteral("Archive format is read-only: %1").arg(archivePath);
+        return false;
+    }
+    if (sourcePaths.isEmpty())
+        return true;
+
+    const QString normDest = normalizeInnerPath(innerDestDir);
+    const QString destPrefix = normDest.isEmpty() ? QString() : normDest + QLatin1Char('/');
+
+    struct NewItem {
+        QString fsPath;
+        QString innerPath;
+        bool isDir = false;
+        qint64 size = 0;
+    };
+    QList<NewItem> newItems;
+    QSet<QString> replacedPaths;
+
+    std::function<void(const QString &, const QString &)> collectSource =
+        [&](const QString &fsPath, const QString &inner) {
+            const QFileInfo info(fsPath);
+            if (!info.exists())
+                return;
+            NewItem item;
+            item.fsPath = fsPath;
+            item.innerPath = inner;
+            item.isDir = info.isDir();
+            item.size = info.isDir() ? 0 : info.size();
+            newItems.append(item);
+            replacedPaths.insert(inner);
+            if (info.isDir()) {
+                QDir d(fsPath);
+                for (const QFileInfo &child : d.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden)) {
+                    collectSource(child.absoluteFilePath(), inner + QLatin1Char('/') + child.fileName());
+                }
+            }
+        };
+
+    for (const QString &src : sourcePaths) {
+        const QFileInfo info(src);
+        if (!info.exists()) {
+            if (error)
+                *error = QStringLiteral("Source does not exist: %1").arg(src);
+            return false;
+        }
+        collectSource(src, destPrefix + info.fileName());
+    }
+
+    const QString tempPath = archivePath + QStringLiteral(".rcpart");
+    std::error_code ec;
+    fs::remove(toFsPath(tempPath), ec);
+    ec.clear();
+
+    struct archive *out = archive_write_new();
+    if (!out) {
+        if (error)
+            *error = QStringLiteral("Failed to allocate archive writer");
+        return false;
+    }
+    const QString lower = archivePath.toLower();
+    if (lower.endsWith(QLatin1StringView(".zip"))) {
+        archive_write_set_format_zip(out);
+    } else if (lower.endsWith(QLatin1StringView(".7z"))) {
+        archive_write_set_format_7zip(out);
+    } else if (lower.endsWith(QLatin1StringView(".tar.gz")) || lower.endsWith(QLatin1StringView(".tgz"))) {
+        archive_write_set_format_pax_restricted(out);
+        archive_write_add_filter_gzip(out);
+    } else {
+        archive_write_set_format_pax_restricted(out);
+    }
+
+    if (archive_write_open_filename(out, QFile::encodeName(tempPath).constData()) != ARCHIVE_OK) {
+        if (error)
+            *error = archiveErrorString(out, QStringLiteral("Cannot open temp archive %1").arg(tempPath));
+        archive_write_free(out);
+        fs::remove(toFsPath(tempPath), ec);
+        return false;
+    }
+
+    bool stopped = false;
+    bool failed = false;
+    qint64 filesOut = 0;
+    qint64 foldersOut = 0;
+    qint64 bytesDone = 0;
+
+    // 1. Copy existing entries that are not replaced
+    if (QFileInfo::exists(archivePath)) {
+        struct archive *in = archive_read_new();
+        archive_read_support_filter_all(in);
+        archive_read_support_format_all(in);
+        if (archive_read_open_filename(in, QFile::encodeName(archivePath).constData(), 65536) != ARCHIVE_OK) {
+            if (error)
+                *error = archiveErrorString(in, QStringLiteral("Cannot read existing archive %1").arg(archivePath));
+            archive_read_free(in);
+            archive_write_free(out);
+            fs::remove(toFsPath(tempPath), ec);
+            return false;
+        }
+        struct archive_entry *entry = nullptr;
+        int r = ARCHIVE_OK;
+        while ((r = archive_read_next_header(in, &entry)) == ARCHIVE_OK) {
+            const char *rawPath = archive_entry_pathname_utf8(entry);
+            if (!rawPath)
+                rawPath = archive_entry_pathname(entry);
+            const QString entryPath = rawPath ? normalizeInnerPath(QString::fromUtf8(rawPath)) : QString();
+            if (entryPath.isEmpty() || replacedPaths.contains(entryPath)) {
+                archive_read_data_skip(in);
+                continue;
+            }
+            if (archive_write_header(out, entry) != ARCHIVE_OK) {
+                if (error)
+                    *error = archiveErrorString(out, QStringLiteral("Failed writing header for %1").arg(entryPath));
+                failed = true;
+                break;
+            }
+            const void *buff = nullptr;
+            size_t size = 0;
+            la_int64_t offset = 0;
+            int dr = ARCHIVE_OK;
+            while ((dr = archive_read_data_block(in, &buff, &size, &offset)) == ARCHIVE_OK) {
+                if (size > 0 && archive_write_data(out, buff, size) < 0) {
+                    if (error)
+                        *error = archiveErrorString(out, QStringLiteral("Failed writing data for %1").arg(entryPath));
+                    failed = true;
+                    break;
+                }
+                if (!progress.tick(filesOut, newItems.size(), bytesDone, 0, entryPath)) {
+                    stopped = true;
+                    break;
+                }
+            }
+            if (failed || stopped)
+                break;
+        }
+        if (r != ARCHIVE_EOF && !failed && !stopped) {
+            if (error)
+                *error = archiveErrorString(in, QStringLiteral("Error reading %1").arg(archivePath));
+            failed = true;
+        }
+        archive_read_free(in);
+    }
+
+    // 2. Write new entries
+    if (!failed && !stopped) {
+        std::vector<char> buf(65536);
+        for (const NewItem &item : newItems) {
+            struct archive_entry *e = archive_entry_new();
+            const QByteArray innerUtf8 = item.innerPath.toUtf8();
+            archive_entry_set_pathname(e, innerUtf8.constData());
+            if (item.isDir) {
+                archive_entry_set_filetype(e, AE_IFDIR);
+                archive_entry_set_perm(e, 0755);
+                archive_entry_set_size(e, 0);
+                if (archive_write_header(out, e) != ARCHIVE_OK) {
+                    if (error)
+                        *error = archiveErrorString(out, QStringLiteral("Failed writing dir %1").arg(item.innerPath));
+                    failed = true;
+                }
+                archive_entry_free(e);
+                if (failed)
+                    break;
+                foldersOut += 1;
+            } else {
+                archive_entry_set_filetype(e, AE_IFREG);
+                archive_entry_set_perm(e, 0644);
+                archive_entry_set_size(e, static_cast<la_int64_t>(item.size));
+                if (archive_write_header(out, e) != ARCHIVE_OK) {
+                    if (error)
+                        *error = archiveErrorString(out, QStringLiteral("Failed writing file %1").arg(item.innerPath));
+                    archive_entry_free(e);
+                    failed = true;
+                    break;
+                }
+                archive_entry_free(e);
+
+                QFile f(item.fsPath);
+                if (!f.open(QIODevice::ReadOnly)) {
+                    if (error)
+                        *error = QStringLiteral("Cannot read %1").arg(item.fsPath);
+                    failed = true;
+                    break;
+                }
+                while (!f.atEnd()) {
+                    const qint64 n = f.read(buf.data(), static_cast<qint64>(buf.size()));
+                    if (n < 0) {
+                        if (error)
+                            *error = QStringLiteral("Read error on %1").arg(item.fsPath);
+                        failed = true;
+                        break;
+                    }
+                    if (n > 0 && archive_write_data(out, buf.data(), static_cast<size_t>(n)) < 0) {
+                        if (error)
+                            *error = archiveErrorString(out, QStringLiteral("Write error for %1").arg(item.innerPath));
+                        failed = true;
+                        break;
+                    }
+                    bytesDone += n;
+                    if (!progress.tick(filesOut, newItems.size(), bytesDone, 0, item.innerPath)) {
+                        stopped = true;
+                        break;
+                    }
+                }
+                if (failed || stopped)
+                    break;
+                filesOut += 1;
+            }
+            if (!progress.tick(filesOut + foldersOut, newItems.size(), bytesDone, 0, item.innerPath)) {
+                stopped = true;
+                break;
+            }
+        }
+    }
+
+    if (failed || stopped) {
+        archive_write_free(out);
+        fs::remove(toFsPath(tempPath), ec);
+        return false;
+    }
+
+    if (archive_write_close(out) != ARCHIVE_OK) {
+        if (error)
+            *error = archiveErrorString(out, QStringLiteral("Failed finalizing archive %1").arg(tempPath));
+        archive_write_free(out);
+        fs::remove(toFsPath(tempPath), ec);
+        return false;
+    }
+    archive_write_free(out);
+
+    fs::rename(toFsPath(tempPath), toFsPath(archivePath), ec);
+    if (ec) {
+        if (error)
+            *error = QStringLiteral("Failed to replace %1").arg(archivePath);
+        fs::remove(toFsPath(tempPath), ec);
+        return false;
+    }
+
+    if (totals) {
+        totals->files = filesOut;
+        totals->folders = foldersOut;
+        totals->bytes = bytesDone;
+    }
+    return true;
+}
+
 }  // namespace Archives

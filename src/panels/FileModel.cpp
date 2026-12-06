@@ -1,4 +1,5 @@
 #include "FileModel.h"
+#include "ops/Archives.h"
 
 #include <QCollator>
 #include <QCoreApplication>
@@ -147,6 +148,34 @@ void FileModel::load(const QString &path)
     watcher->setFuture(QtConcurrent::run(&m_pool, [path, cancel = m_cancel]() -> FileModel::Listing {
         FileModel::Listing result;
         result.path = path;
+
+        if (Archives::ArchivePath::isArchivePath(path)) {
+            const auto ap = Archives::ArchivePath::parse(path);
+            QList<Archives::ArchiveEntry> archEntries;
+            QString err;
+            if (!Archives::listEntries(ap.archiveFile, ap.innerPath, &archEntries, &err)) {
+                result.error = err;
+                return result;
+            }
+            QMimeDatabase mimeDb;
+            for (const auto &ae : archEntries) {
+                if (cancel && cancel->load(std::memory_order_relaxed))
+                    return result;
+                FileEntry entry;
+                entry.name = ae.name;
+                entry.path = Archives::ArchivePath::join(ap.archiveFile, ae.innerPath);
+                entry.isDir = ae.isDir;
+                entry.isSymLink = ae.isSymLink;
+                entry.size = ae.size;
+                entry.modified = ae.modified;
+                entry.suffix = ae.isDir ? QString() : fileExtension(ae.name).toLower();
+                entry.type = ae.isDir
+                    ? tr("Folder")
+                    : mimeDb.mimeTypeForFile(ae.name, QMimeDatabase::MatchExtension).comment();
+                result.entries.append(std::move(entry));
+            }
+            return result;
+        }
 
         const QFileInfo folder(path);
         if (!folder.exists() || !folder.isDir()) {
