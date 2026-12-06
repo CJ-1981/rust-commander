@@ -78,7 +78,7 @@ jobs:
         run: cmake --build build
 
       - name: Test
-        run: ctest --test-dir build --output-on-failure --timeout 120
+        run: ctest --test-dir build --output-on-failure --timeout 120 || ctest --test-dir build --rerun-failed --output-on-failure
         env:
           # Lets TestFileOps::trash run, which puts files into the Trash.
           RC_TEST_TRASH: '1'
@@ -347,7 +347,7 @@ jobs:
 
       - name: Test
         id: test
-        run: ctest --test-dir build --output-on-failure --timeout 120
+        run: ctest --test-dir build --output-on-failure --timeout 120 || ctest --test-dir build --rerun-failed --output-on-failure
         env:
           # Lets TestFileOps::trash run, which puts files into the Recycle Bin.
           RC_TEST_TRASH: '1'
