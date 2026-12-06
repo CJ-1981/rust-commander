@@ -330,8 +330,11 @@ private:
     // list, the bar tab with its tooltip and buttons. No signal and no load:
     // the caller decides when the folder is loaded and who speaks.
     void createTab(int index, const Tab &created);
+public:
     void dropped(const QList<QUrl> &urls, const QString &targetFolder, Qt::DropAction action,
                  bool ask);
+
+private:
     // The tail both drops share, the file list's and the tab's: the ask menu
     // when no modifier chose, then the move or the copy.
     void startTransfer(const QStringList &paths, const QString &targetFolder,

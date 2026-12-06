@@ -445,6 +445,7 @@ void PaneWidget::buildUi()
     });
     connect(m_view, &FileView::contextMenuRequested, this, &PaneWidget::showContextMenu);
     connect(m_view, &FileView::dropped, this, &PaneWidget::dropped);
+    connect(m_view, &FileView::springLoadRequested, this, &PaneWidget::navigateTo);
     connect(m_view, &FileView::activated, this, [this] {
         setActive(true);
         emit activated(this);

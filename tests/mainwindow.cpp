@@ -278,6 +278,9 @@ private slots:
     void savingAWorkspaceStoresBothPanesTabsUnderItsName();
     void savingAsksToOverwriteAnExistingNameAndRefusesAnEmptyOne();
     void theWorkspacesMenuOffersSaveTheEntriesAndARemoveSubmenu();
+
+    // ---- drag and drop onto favorites (SPEC-DND-001) ----
+    void favoritesMenuAcceptsFileDrop();
     void applyingAWorkspaceReplacesBothPanesInOneStep();
     void aWorkspaceWhoseFoldersVanishedStillOpensLikeARestart();
     void removingAWorkspaceRewritesTheListAndEmptiesTheMenu();
@@ -2706,6 +2709,66 @@ void TestMainWindow::ctrlShift1TurnsTheThumbnailsOfTheActivePane()
     QVERIFY(!f.left()->showsThumbnails());
     QVERIFY(!f.window->actions().thumbnails->isChecked());
     QVERIFY(!f.window->actions().tiles->isEnabled());
+}
+
+void TestMainWindow::favoritesMenuAcceptsFileDrop()
+{
+    Fixture f;
+    QTemporaryDir targetDir;
+    QVERIFY(targetDir.isValid());
+    const QString targetPath = targetDir.path();
+    Settings::setBookmarks({{QStringLiteral("TargetFav"), targetPath}});
+
+    QMenu *favMenu = f.window->favoritesMenu();
+    QVERIFY(favMenu != nullptr);
+    QVERIFY(favMenu->acceptDrops());
+
+    QMetaObject::invokeMethod(favMenu, "aboutToShow");
+    favMenu->popup(f.window->mapToGlobal(QPoint(10, 10)));
+    QVERIFY(QTest::qWaitForWindowExposed(favMenu));
+    QApplication::processEvents();
+
+    QAction *favAction = nullptr;
+    QAction *nonFavAction = nullptr;
+    for (QAction *act : favMenu->actions()) {
+        if (act->data().toString() == targetPath) {
+            favAction = act;
+        } else if (!act->isSeparator() && !act->menu()) {
+            nonFavAction = act;
+        }
+    }
+    QVERIFY(favAction != nullptr);
+    QVERIFY(nonFavAction != nullptr);
+
+    const QString srcFile = f.a + "/one.txt";
+    QVERIFY(QFile::exists(srcFile));
+    auto mime = std::make_unique<QMimeData>();
+    mime->setUrls({QUrl::fromLocalFile(srcFile)});
+
+    const QPoint nonFavPos = favMenu->actionGeometry(nonFavAction).center();
+    QDragMoveEvent nonFavMove(nonFavPos, Qt::CopyAction | Qt::MoveAction, mime.get(),
+                              Qt::LeftButton, Qt::ControlModifier);
+    QApplication::sendEvent(favMenu, &nonFavMove);
+    QVERIFY(!nonFavMove.isAccepted());
+
+    const QPoint favPos = favMenu->actionGeometry(favAction).center();
+    QVERIFY(!favMenu->actionGeometry(favAction).isEmpty());
+    QDragEnterEvent favEnter(favPos, Qt::CopyAction | Qt::MoveAction, mime.get(),
+                             Qt::LeftButton, Qt::ControlModifier);
+    QApplication::sendEvent(favMenu, &favEnter);
+    QDragMoveEvent favMove(favPos, Qt::CopyAction | Qt::MoveAction, mime.get(),
+                           Qt::LeftButton, Qt::ControlModifier);
+    QApplication::sendEvent(favMenu, &favMove);
+    QVERIFY(favMove.isAccepted());
+    QCOMPARE(favMenu->activeAction(), favAction);
+
+    QDropEvent drop(favPos, Qt::CopyAction | Qt::MoveAction, mime.get(),
+                    Qt::LeftButton, Qt::ControlModifier);
+    QApplication::sendEvent(favMenu, &drop);
+    QVERIFY(drop.isAccepted());
+
+    QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(targetPath + "/one.txt"), 2000);
+    favMenu->hide();
 }
 
 QTEST_MAIN(TestMainWindow)

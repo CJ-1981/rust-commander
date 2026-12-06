@@ -352,6 +352,20 @@ FileView::FileView(QWidget *parent)
     verticalHeader()->hide();
     horizontalHeader()->setHighlightSections(false);
 
+    m_springTimer.setSingleShot(true);
+    connect(&m_springTimer, &QTimer::timeout, this, [this] {
+        if (m_dropRow < 0) {
+            return;
+        }
+        const FileEntry *entry = entryOf(model()->index(m_dropRow, qMax(0, m_dropColumn)));
+        if (!entry || !entry->isDir) {
+            return;
+        }
+        const QString path = entry->path;
+        setDropRow(-1);
+        emit springLoadRequested(path);
+    });
+
     m_detailsDelegate = new FileDelegate(
             this,
             [this](int row) -> QColor {
@@ -1134,7 +1148,8 @@ void FileView::paintEvent(QPaintEvent *event)
 
     const bool dropOnRow = m_dropRow >= 0;
     const bool rubber = m_press == Press::Rubber && !m_rubber.isNull();
-    if (!dropOnRow && !rubber) {
+    const bool hasDragLabel = !m_dragActionLabel.isEmpty();
+    if (!dropOnRow && !rubber && !hasDragLabel) {
         return;
     }
 
@@ -1158,6 +1173,23 @@ void FileView::paintEvent(QPaintEvent *event)
     }
     if (rubber) {
         painter.drawRoundedRect(QRectF(m_rubber).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+    }
+    if (hasDragLabel) {
+        const QFontMetrics fm(font());
+        const int padX = 8;
+        const int padY = 4;
+        const QSize textSize = fm.size(Qt::TextSingleLine, m_dragActionLabel);
+        const QRectF pill(viewport()->width() - textSize.width() - padX * 2 - 8,
+                          viewport()->height() - textSize.height() - padY * 2 - 8,
+                          textSize.width() + padX * 2,
+                          textSize.height() + padY * 2);
+        QColor bg = palette().color(QPalette::Window);
+        bg.setAlpha(230);
+        painter.setBrush(bg);
+        painter.setPen(QPen(Theme::accent(), 1.0));
+        painter.drawRoundedRect(pill.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+        painter.setPen(palette().color(QPalette::WindowText));
+        painter.drawText(pill, Qt::AlignCenter, m_dragActionLabel);
     }
 }
 
@@ -1881,12 +1913,21 @@ void FileView::rubberTiles(QItemSelectionModel *selection)
                                  QItemSelectionModel::NoUpdate);
 }
 
+void FileView::setSpringLoadInterval(std::chrono::milliseconds ms)
+{
+    m_springInterval = ms;
+}
+
 void FileView::setDropRow(int row)
 {
     if (m_dropRow == row) {
         return;
     }
+    m_springTimer.stop();
     m_dropRow = row;
+    if (m_dropRow >= 0) {
+        m_springTimer.start(m_springInterval);
+    }
     viewport()->update();
 }
 
@@ -1993,8 +2034,26 @@ void FileView::updateDrag(QDragMoveEvent *event)
     const QMimeData &mime = *event->mimeData();
     updateDropRow(pos, mime);
     if (dropIsPossible(mime, dropTarget(pos))) {
+        bool ask = false;
+        const Qt::DropAction action = dropAction(mime, event->modifiers(), &ask);
+        QString label;
+        if (ask) {
+            label = tr("Copy / Move…");
+        } else if (action == Qt::MoveAction) {
+            label = tr("Move");
+        } else {
+            label = tr("Copy");
+        }
+        if (m_dragActionLabel != label) {
+            m_dragActionLabel = label;
+            viewport()->update();
+        }
         event->acceptProposedAction();
     } else {
+        if (!m_dragActionLabel.isEmpty()) {
+            m_dragActionLabel.clear();
+            viewport()->update();
+        }
         event->ignore();
     }
 }
@@ -2003,6 +2062,10 @@ void FileView::dragLeaveEvent(QDragLeaveEvent *event)
 {
     QTableView::dragLeaveEvent(event);
     setDropRow(-1);
+    if (!m_dragActionLabel.isEmpty()) {
+        m_dragActionLabel.clear();
+        viewport()->update();
+    }
 }
 
 void FileView::dropEvent(QDropEvent *event)
@@ -2011,6 +2074,10 @@ void FileView::dropEvent(QDropEvent *event)
     stopAutoScroll();
     setState(QAbstractItemView::NoState);
     setDropRow(-1);
+    if (!m_dragActionLabel.isEmpty()) {
+        m_dragActionLabel.clear();
+        viewport()->update();
+    }
 
     const QMimeData &mime = *event->mimeData();
     const QString target = dropTarget(event->position().toPoint());

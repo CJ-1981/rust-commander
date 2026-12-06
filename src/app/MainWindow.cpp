@@ -28,6 +28,10 @@
 
 #include <QActionGroup>
 #include <QApplication>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QCloseEvent>
 #include <QCoreApplication>
 #include <QDir>
@@ -136,6 +140,76 @@ QKeySequence key(const char *keys)
 }
 
 }  // namespace
+
+namespace {
+
+class FavoritesMenu : public QMenu {
+public:
+    using DropHandler = std::function<void(const QList<QUrl> &, const QString &, Qt::DropAction, bool)>;
+
+    FavoritesMenu(const QString &title, QWidget *parent, DropHandler onDrop)
+        : QMenu(title, parent)
+        , m_onDrop(std::move(onDrop))
+    {
+        setAcceptDrops(true);
+    }
+
+protected:
+    void dragEnterEvent(QDragEnterEvent *event) override { handleDrag(event); }
+    void dragMoveEvent(QDragMoveEvent *event) override { handleDrag(event); }
+
+    void dropEvent(QDropEvent *event) override
+    {
+        const QString target = targetForPoint(event->position().toPoint(), *event->mimeData());
+        if (target.isEmpty()) {
+            event->ignore();
+            return;
+        }
+        bool ask = false;
+        const Qt::DropAction action = FileView::dropAction(*event->mimeData(), event->modifiers(), &ask);
+        if (!ask && (action & event->possibleActions())) {
+            event->setDropAction(action);
+        }
+        event->accept();
+        if (m_onDrop) {
+            m_onDrop(event->mimeData()->urls(), target, action, ask);
+        }
+    }
+
+private:
+    QString targetForPoint(const QPoint &pos, const QMimeData &mime) const
+    {
+        if (!mime.hasUrls()) {
+            return {};
+        }
+        QAction *action = actionAt(pos);
+        if (!action) {
+            return {};
+        }
+        const QString path = action->data().toString();
+        if (path.isEmpty() || !FileView::dropIsPossible(mime, path)) {
+            return {};
+        }
+        return path;
+    }
+
+    void handleDrag(QDragMoveEvent *event)
+    {
+        const QPoint pos = event->position().toPoint();
+        const QString target = targetForPoint(pos, *event->mimeData());
+        if (target.isEmpty()) {
+            setActiveAction(nullptr);
+            event->ignore();
+            return;
+        }
+        setActiveAction(actionAt(pos));
+        event->acceptProposedAction();
+    }
+
+    DropHandler m_onDrop;
+};
+
+} // namespace
 
 MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     : QMainWindow(parent)
@@ -687,7 +761,15 @@ void MainWindow::createMenus()
     m_volumes = go->addMenu(tr("&Volumes"));
     Icons::setIcon(m_volumes->menuAction(), "hard-drive");
     connect(m_volumes, &QMenu::aboutToShow, this, &MainWindow::fillVolumes);
-    m_favorites = go->addMenu(tr("F&avorites"));
+    auto *favMenu = new FavoritesMenu(
+            tr("F&avorites"), go,
+            [this](const QList<QUrl> &urls, const QString &target, Qt::DropAction action, bool ask) {
+                if (m_active) {
+                    m_active->dropped(urls, target, action, ask);
+                }
+            });
+    go->addMenu(favMenu);
+    m_favorites = favMenu;
     connect(m_favorites, &QMenu::aboutToShow, this, &MainWindow::fillFavorites);
     m_workspaces = go->addMenu(tr("&Workspaces"));
     Icons::setIcon(m_workspaces->menuAction(), "folder-input");
@@ -1105,6 +1187,7 @@ void MainWindow::fillFavorites()
         const QString path = bookmark.path;
         QAction *open = m_favorites->addAction(bookmark.name);
         open->setToolTip(path);
+        open->setData(path);
         connect(open, &QAction::triggered, this, [this, path] { m_active->navigateTo(path); });
         QAction *gone = remove->addAction(bookmark.name);
         connect(gone, &QAction::triggered, this, [this, path] { removeFavorite(path); });

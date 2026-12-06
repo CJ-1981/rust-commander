@@ -495,6 +495,11 @@ private slots:
     void theHeaderMenuChoosesHidesAndOrders();
     void chosenColumnsGiveWayAndComeBack();
 
+    // ---- drag and drop enhancements (SPEC-DND-001) ----
+    void dragActionLabelReflectsModifiers();
+    void springLoadedFolderOpensAfterHover();
+    void springLoadCancelsOnLeaveOrSelfDrop();
+
 private:
     // The bodies of the sixteen behaviours, against either look of the view:
     // every slot above calls its check with Details, and
@@ -2374,6 +2379,101 @@ void TestFileView::chosenColumnsGiveWayAndComeBack()
     // And they all come back when the pane widens.
     f.view.resize(900, 470);
     QCOMPARE(shown(), QStringList({"Name", "Size", "Type", "Modified", "Created", "Extension"}));
+}
+
+void TestFileView::dragActionLabelReflectsModifiers()
+{
+    Fixture f;
+    QVERIFY(f.listed);
+    f.view.resize(640, 400);
+    f.view.show();
+
+    auto mime = std::make_unique<QMimeData>();
+    mime->setUrls({QUrl::fromLocalFile(f.dir + "/file00.txt")});
+    mime->setData(dragSourceFormat, QByteArray("1"));
+
+    const QPoint openSpace = f.view.viewport()->rect().bottomRight() - QPoint(5, 5);
+    QDragEnterEvent enter(openSpace, Qt::CopyAction | Qt::MoveAction, mime.get(),
+                          Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(f.view.viewport(), &enter);
+    QCOMPARE(f.view.dragActionLabel(), QStringLiteral("Copy / Move…"));
+
+    QDragMoveEvent moveCopy(openSpace, Qt::CopyAction | Qt::MoveAction, mime.get(),
+                            Qt::LeftButton, Qt::ControlModifier);
+    QApplication::sendEvent(f.view.viewport(), &moveCopy);
+    QCOMPARE(f.view.dragActionLabel(), QStringLiteral("Copy"));
+
+    QDragMoveEvent moveMove(openSpace, Qt::CopyAction | Qt::MoveAction, mime.get(),
+                            Qt::LeftButton, Qt::ShiftModifier);
+    QApplication::sendEvent(f.view.viewport(), &moveMove);
+    QCOMPARE(f.view.dragActionLabel(), QStringLiteral("Move"));
+
+    QDragLeaveEvent leave;
+    QApplication::sendEvent(f.view.viewport(), &leave);
+    QVERIFY(f.view.dragActionLabel().isEmpty());
+}
+
+void TestFileView::springLoadedFolderOpensAfterHover()
+{
+    using namespace std::chrono_literals;
+    Fixture f;
+    QVERIFY(f.listed);
+    f.view.resize(640, 400);
+    f.view.show();
+    f.view.setSpringLoadInterval(50ms);
+
+    QSignalSpy spy(&f.view, &FileView::springLoadRequested);
+    const int subRow = f.rowOf("folder-a");
+    QVERIFY(subRow >= 0);
+    const QPoint subPos = f.view.visualRect(f.view.model()->index(subRow, 0)).center();
+
+    auto mime = std::make_unique<QMimeData>();
+    mime->setUrls({QUrl::fromLocalFile(f.dir + "/file00.txt")});
+
+    QDragEnterEvent enter(subPos, Qt::CopyAction | Qt::MoveAction, mime.get(),
+                          Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(f.view.viewport(), &enter);
+    QCOMPARE(f.view.dropRow(), subRow);
+
+    QTRY_COMPARE_WITH_TIMEOUT(spy.count(), 1, 500);
+    QCOMPARE(spy.at(0).at(0).toString(), f.dir + "/folder-a");
+    QCOMPARE(f.view.dropRow(), -1);
+}
+
+void TestFileView::springLoadCancelsOnLeaveOrSelfDrop()
+{
+    using namespace std::chrono_literals;
+    Fixture f;
+    QVERIFY(f.listed);
+    f.view.resize(640, 400);
+    f.view.show();
+    f.view.setSpringLoadInterval(50ms);
+
+    QSignalSpy spy(&f.view, &FileView::springLoadRequested);
+    const int subRow = f.rowOf("folder-a");
+    QVERIFY(subRow >= 0);
+    const QPoint subPos = f.view.visualRect(f.view.model()->index(subRow, 0)).center();
+
+    // (a) Hover for 20 ms then leave
+    auto mime = std::make_unique<QMimeData>();
+    mime->setUrls({QUrl::fromLocalFile(f.dir + "/file00.txt")});
+    QDragEnterEvent enter(subPos, Qt::CopyAction | Qt::MoveAction, mime.get(),
+                          Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(f.view.viewport(), &enter);
+    QTest::qWait(20);
+    QDragLeaveEvent leave;
+    QApplication::sendEvent(f.view.viewport(), &leave);
+    QTest::qWait(80);
+    QCOMPARE(spy.count(), 0);
+
+    // (b) Dragging `folder-a` onto itself
+    auto selfMime = std::make_unique<QMimeData>();
+    selfMime->setUrls({QUrl::fromLocalFile(f.dir + "/folder-a")});
+    QDragEnterEvent selfEnter(subPos, Qt::CopyAction | Qt::MoveAction, selfMime.get(),
+                              Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(f.view.viewport(), &selfEnter);
+    QTest::qWait(80);
+    QCOMPARE(spy.count(), 0);
 }
 
 QTEST_MAIN(TestFileView)
