@@ -7,6 +7,7 @@
 #include <QVector>
 
 #include "Theme.h"
+#include "tools/RenameRules.h"
 
 class QMainWindow;
 
@@ -104,4 +105,8 @@ public:
     static void saveLayout(QMainWindow *window, const QByteArray &splitterState);
     // Restores the window; returns the saved divider state, or an empty array.
     static QByteArray restoreLayout(QMainWindow *window);
+
+    // The last-used rules of the multi-rename tool.
+    static RenameRules::Settings multiRename();
+    static void setMultiRename(const RenameRules::Settings &settings);
 };

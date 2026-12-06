@@ -1,6 +1,7 @@
 #include "MultiRenameWindow.h"
 
 #include "app/Dialogs.h"
+#include "app/Settings.h"
 #include "app/Theme.h"
 #include "ops/FileOps.h"
 #include "ops/UndoJournal.h"
@@ -24,6 +25,7 @@
 #include <QTableView>
 #include <QTimer>
 #include <QToolButton>
+#include <QUuid>
 #include <QVBoxLayout>
 
 #include <utility>
@@ -329,6 +331,7 @@ MultiRenameWindow::MultiRenameWindow(Dialogs &dialogs, UndoJournal *journal, QWi
     m_timer->setSingleShot(true);
     m_timer->setInterval(kFollowDelay);
     buildUi();
+    applySettings(Settings::multiRename());
     updateStatus();
     // The Undo button follows the journal's newest step live, while the
     // window stands open and a pane pushes a copy or a move: on only while
@@ -530,8 +533,9 @@ int MultiRenameWindow::number(QLineEdit *field, bool atLeastOne)
 
 void MultiRenameWindow::setFiles(const QStringList &files)
 {
-    // A new set of files, a fresh plan: the fields back to what they were.
-    resetSettings();
+    if (!m_files.isEmpty()) {
+        resetSettings();
+    }
     m_timer->stop();
     m_updatePending = false;
     m_files.clear();
@@ -610,18 +614,29 @@ void MultiRenameWindow::setUnderscoresToSpaces(bool on)
     updatePreview();
 }
 
+void MultiRenameWindow::setAllOrNothing(bool on)
+{
+    m_allOrNothing = on;
+}
+
+void MultiRenameWindow::applySettings(const RenameRules::Settings &settings)
+{
+    m_mask->setText(settings.mask);
+    m_find->setText(settings.find);
+    m_replace->setText(settings.replace);
+    m_regularExpression->setChecked(settings.regularExpression);
+    m_case->setCurrentIndex(qBound(0, int(settings.caseMode), int(RenameRules::Case::Title)));
+    m_counterStart->setText(QString::number(settings.counterStart));
+    m_counterWidth->setText(QString::number(settings.counterWidth));
+    m_underscores->setChecked(settings.underscoresToSpaces);
+}
+
 // The fields as they were when the window opened.
 void MultiRenameWindow::resetSettings()
 {
     const RenameRules::Settings defaults;
-    m_mask->setText(defaults.mask);
-    m_find->clear();
-    m_replace->clear();
-    m_regularExpression->setChecked(false);
-    m_case->setCurrentIndex(0);
-    m_counterStart->setText(QString::number(defaults.counterStart));
-    m_counterWidth->setText(QString::number(defaults.counterWidth));
-    m_underscores->setChecked(false);
+    applySettings(defaults);
+    Settings::setMultiRename(defaults);
     rebuild();
 }
 
@@ -688,6 +703,9 @@ void MultiRenameWindow::rebuild(const QHash<int, Outcome> &outcomes)
     m_timer->stop();
     m_updatePending = false;
     m_settings = settings();
+    if (outcomes.isEmpty()) {
+        Settings::setMultiRename(m_settings);
+    }
     // What is wrong with the rules goes for every file.
     const QString problem = RenameRules::problem(m_settings);
 
@@ -706,8 +724,8 @@ void MultiRenameWindow::rebuild(const QHash<int, Outcome> &outcomes)
     }
 
     m_rows.clear();
-    // The folder and new name a row wants, and the rows that want it.
-    QHash<QString, QList<int>> wanted;
+    // First pass: compute new names and collect names vacated by rows that will move.
+    QSet<QString> vacating;
     for (int row = 0; row < m_files.size(); ++row) {
         const File &file = m_files.at(row);
         Row entry;
@@ -726,26 +744,50 @@ void MultiRenameWindow::rebuild(const QHash<int, Outcome> &outcomes)
                 entry.message = result.error;
             } else if (result.name == file.name) {
                 entry.state = State::Unchanged;
-            } else if (!namesIn(file.folder).isFree(result.name, file.name)) {
-                entry.message = tr("Something with this name is already in the folder.");
             } else {
                 entry.state = State::Rename;
-                wanted[file.folder + QLatin1Char('\n') + nameKey(result.name)].append(row);
+                vacating.insert(file.folder + QLatin1Char('\n') + nameKey(file.name));
             }
         }
         m_rows.append(entry);
     }
 
-    // Two files that would end up with the same name: neither is renamed, so that neither goes lost.
-    for (const QList<int> &wanters : std::as_const(wanted)) {
-        if (wanters.size() < 2) {
-            continue;
+    // Resolve folder collisions and duplicate targets; a row that becomes a
+    // Problem stops vacating its original name, so iterate until stable.
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        QHash<QString, QList<int>> wanted;
+        for (int row = 0; row < m_files.size(); ++row) {
+            Row &entry = m_rows[row];
+            if (entry.state != State::Rename) {
+                continue;
+            }
+            const File &file = m_files.at(row);
+            const QString targetKey = file.folder + QLatin1Char('\n') + nameKey(entry.newName);
+            if (!namesIn(file.folder).isFree(entry.newName, file.name) && !vacating.contains(targetKey)) {
+                entry.state = State::Problem;
+                entry.message = tr("Something with this name is already in the folder.");
+                vacating.remove(file.folder + QLatin1Char('\n') + nameKey(file.name));
+                changed = true;
+            } else {
+                wanted[targetKey].append(row);
+            }
         }
-        for (const int row : wanters) {
-            // The other file that wants the name, whichever row this is.
-            const int other = row == wanters.first() ? wanters.at(1) : wanters.first();
-            m_rows[row].state = State::Problem;
-            m_rows[row].message = tr("The same new name as %1.").arg(m_files.at(other).name);
+        // Two files that would end up with the same name: neither is renamed, so that neither goes lost.
+        for (const QList<int> &wanters : std::as_const(wanted)) {
+            if (wanters.size() < 2) {
+                continue;
+            }
+            for (const int row : wanters) {
+                // The other file that wants the name, whichever row this is.
+                const int other = row == wanters.first() ? wanters.at(1) : wanters.first();
+                m_rows[row].state = State::Problem;
+                m_rows[row].message = tr("The same new name as %1.").arg(m_files.at(other).name);
+                const File &file = m_files.at(row);
+                vacating.remove(file.folder + QLatin1Char('\n') + nameKey(file.name));
+                changed = true;
+            }
         }
     }
 
@@ -843,33 +885,131 @@ int MultiRenameWindow::renameAll()
 {
     // What the table shows is the plan; this is the plan that is carried out.
     updatePreview();
-    QList<UndoJournal::Record> records;
-    QHash<int, Outcome> outcomes;
+
+    struct Pending {
+        int row = -1;
+        QString currentPath;
+        QString originalName;
+        QString targetName;
+        bool movedToTemp = false;
+        bool failed = false;
+        QString message;
+    };
+    QList<Pending> batch;
     for (int row = 0; row < m_rows.size(); ++row) {
         if (m_rows.at(row).state != State::Rename) {
             continue;
         }
-        File &file = m_files[row];
-        Outcome outcome;
-        outcome.state = State::Renamed;
-        outcome.before = file.name;
-        outcome.after = m_rows.at(row).newName;
-        if (!FileOps::rename(file.path, outcome.after, &outcome.message)) {
-            // The next file is not held up by this one.
+        const File &file = m_files.at(row);
+        batch.append({row, file.path, file.name, m_rows.at(row).newName, false, false, {}});
+    }
+
+    struct Applied {
+        int row = -1;
+        QString currentPath;
+        QString originalName;
+    };
+    QList<Applied> applied;
+    bool anyFailed = false;
+
+    QSet<QString> batchSources;
+    for (const Pending &item : batch) {
+        batchSources.insert(item.currentPath);
+    }
+
+    // Phase 1: move any source whose target path is currently occupied by another
+    // file in the same batch (swaps, cycles, forward chains) to a unique temporary name.
+    for (Pending &item : batch) {
+        const File &file = m_files.at(item.row);
+        const QString targetPath = file.folder + QLatin1Char('/') + item.targetName;
+        if (batchSources.contains(targetPath) && QFileInfo::exists(targetPath)) {
+            const QString tempName = QStringLiteral(".rename_tmp_%1_%2_%3")
+                                             .arg(QCoreApplication::applicationPid())
+                                             .arg(item.row)
+                                             .arg(QUuid::createUuid().toString(QUuid::Id128));
+            if (!FileOps::rename(item.currentPath, tempName, &item.message)) {
+                item.failed = true;
+                anyFailed = true;
+                if (m_allOrNothing) {
+                    break;
+                }
+            } else {
+                item.currentPath = file.folder + QLatin1Char('/') + tempName;
+                item.movedToTemp = true;
+                applied.append({item.row, item.currentPath, item.originalName});
+            }
+        }
+    }
+
+    // Phase 2: move non-temp items first (so they vacate their sources for chains),
+    // then move temp items to their final target names.
+    if (!(m_allOrNothing && anyFailed)) {
+        for (const bool wantTemp : {false, true}) {
+            for (Pending &item : batch) {
+                if (item.failed || item.movedToTemp != wantTemp) {
+                    continue;
+                }
+                const File &file = m_files.at(item.row);
+                if (!FileOps::rename(item.currentPath, item.targetName, &item.message)) {
+                    item.failed = true;
+                    anyFailed = true;
+                    if (m_allOrNothing) {
+                        break;
+                    }
+                } else {
+                    item.currentPath = file.folder + QLatin1Char('/') + item.targetName;
+                    applied.append({item.row, item.currentPath, item.originalName});
+                }
+            }
+            if (m_allOrNothing && anyFailed) {
+                break;
+            }
+        }
+    }
+
+    QList<UndoJournal::Record> records;
+    QHash<int, Outcome> outcomes;
+
+    if (m_allOrNothing && anyFailed) {
+        // Roll back in reverse order so temp names and final names are restored cleanly.
+        for (int i = applied.size() - 1; i >= 0; --i) {
+            const Applied &a = applied.at(i);
+            FileOps::rename(a.currentPath, a.originalName, nullptr);
+        }
+        for (const Pending &item : batch) {
+            Outcome outcome;
             outcome.state = State::Failed;
+            outcome.before = item.originalName;
+            outcome.after = item.targetName;
+            outcome.message = item.failed ? item.message : tr("Rolled back.");
+            outcomes.insert(item.row, outcome);
+        }
+        rebuild(outcomes);
+        return 0;
+    }
+
+    for (const Pending &item : batch) {
+        File &file = m_files[item.row];
+        Outcome outcome;
+        outcome.before = item.originalName;
+        outcome.after = item.targetName;
+        if (item.failed) {
+            outcome.state = State::Failed;
+            outcome.message = item.message;
             // Gone since the files were read? Then the row is to say so from now on.
             file.exists = QFileInfo::exists(file.path);
         } else {
+            outcome.state = State::Renamed;
             // The record carries the path written, the old name and the new
             // one: what the journal's undo gives back from.
             records.append(UndoJournal::Record::renamed(
-                    file.folder + QLatin1Char('/') + outcome.after, file.name, outcome.after));
+                    item.currentPath, item.originalName, item.targetName));
             m_rowOfPath.remove(file.path);
-            file.path = file.folder + QLatin1Char('/') + outcome.after;
-            file.name = outcome.after;
-            m_rowOfPath.insert(file.path, row);
+            file.path = item.currentPath;
+            file.name = item.targetName;
+            m_rowOfPath.insert(file.path, item.row);
         }
-        outcomes.insert(row, outcome);
+        outcomes.insert(item.row, outcome);
     }
     // A non-empty batch only: an empty one would be a step of nothing.
     if (!records.isEmpty() && m_journal) {

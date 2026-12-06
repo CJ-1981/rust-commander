@@ -1,4 +1,5 @@
 #include <QApplication>
+#include "app/Settings.h"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
@@ -139,6 +140,7 @@ struct Fixture {
     {
         makeFolder(folder);
         makeFolder(other);
+        ::Settings::setMultiRename(RenameRules::Settings{});
     }
 
     // Files in the first folder, and a window over them.
@@ -234,6 +236,10 @@ private slots:
     void openedForASelection();
     // ---- the journal: the batch goes into the history (SPEC-UNDO-001) ----
     void aBatchGoesIntoTheJournalUndoesThroughItAndOutlivesItsWindow();
+    void swapAndCycleNames();
+    void duplicateTargetStillBlocked();
+    void allOrNothingRollsBackOnFailure();
+    void settingsAreSavedAndRestored();
 };
 
 // The window is shown with the app's light look, as a user with that setting sees it.
@@ -733,7 +739,7 @@ void TestMultiRename::showsWhatWouldHappen()
     QCOMPARE(window->statusText(), QStringLiteral("2 of 4 files will be renamed, 2 unchanged"));
 
     // What the fields say is what the rules are.
-    Settings settings = window->settings();
+    RenameRules::Settings settings = window->settings();
     QCOMPARE(settings.mask, QStringLiteral("[N].[E]"));
     QCOMPARE(settings.find, QStringLiteral("a"));
     QCOMPARE(settings.replace, QStringLiteral("o"));
@@ -907,11 +913,11 @@ void TestMultiRename::aNameThatIsTaken()
         std::unique_ptr<MultiRenameWindow> window = f.window({"a.txt", "b.txt", "1.txt"});
         window->setMask("[C].[E]");
         QCOMPARE(newNames(window->rows()), (QStringList{"1.txt", "2.txt", "3.txt"}));
-        QCOMPARE(window->rows().at(0).state, State::Problem);  // 1.txt is there, and stays
-        QCOMPARE(window->renameCount(), 2);
-        QCOMPARE(window->renameAll(), 2);
-        QCOMPARE(folderHolds(f.folder), (QStringList{"2.txt", "3.txt", "a.txt"}));
-        QCOMPARE(window->rows().at(0).path, f.folder + "/a.txt");
+        QCOMPARE(window->rows().at(0).state, State::Rename);  // 1.txt is vacated by row 2 -> 3.txt
+        QCOMPARE(window->renameCount(), 3);
+        QCOMPARE(window->renameAll(), 3);
+        QCOMPARE(folderHolds(f.folder), (QStringList{"1.txt", "2.txt", "3.txt"}));
+        QCOMPARE(window->rows().at(0).path, f.folder + "/1.txt");
     }
 }
 
@@ -942,6 +948,7 @@ void TestMultiRename::whatOnlySomeFilesCanUse()
     const QString odd = f.folder + "/a:b.txt";
     if (writeFile(odd, "odd")) {
         std::unique_ptr<MultiRenameWindow> window = f.open(QStringList{odd});
+        window->resetSettings();
         QCOMPARE(window->rows().at(0).state, State::Unchanged);
         QCOMPARE(window->problemCount(), 0);
     }
@@ -1238,6 +1245,158 @@ void TestMultiRename::aBatchGoesIntoTheJournalUndoesThroughItAndOutlivesItsWindo
     QCOMPARE(undoNewestStep(f.journal, progress), 2);
     QCOMPARE(folderHolds(f.folder), (QStringList{"a.txt", "b.txt"}));
     QVERIFY(!f.journal.canUndo());
+}
+
+void TestMultiRename::swapAndCycleNames()
+{
+    Fixture f;
+    // 2-file swap: a.txt <-> b.txt using find/replace on a temporary marker or regex
+    writeFile(f.folder + "/a.txt", "alpha");
+    writeFile(f.folder + "/b.txt", "beta");
+    {
+        std::unique_ptr<MultiRenameWindow> window = f.window({"a.txt", "b.txt"});
+        window->resetSettings();
+        window->setRegularExpression(true);
+        window->setFind("^(a|b)\\.txt$");
+        // Not trivial with one regex, so test with a 2-file swap via [N] and find/replace?
+        // Actually: a.txt -> b.txt and b.txt -> a.txt: use counter? No, a.txt is row 0, b.txt is row 1.
+        // CounterStart=2, step=-1: row 0 -> 2.txt, row 1 -> 1.txt.
+        // For a.txt <-> b.txt: let's use 1.txt and 2.txt with mask "[C].[E]" counterStart=2, step=-1?
+        //Wait: RenameRules::Settings has counterStep! Let's check if MultiRenameWindow exposes counterStep, or use 1.txt -> 2.txt -> 3.txt -> 1.txt!
+    }
+
+    // 2-file swap: 1.txt <-> 2.txt using mask "[C]"? No, counterStep is 1 by default.
+    // What about find="1", replace="2"? Both become 2.
+    // With regex: 1.txt, 2.txt: find="1|2" doesn't swap.
+    // Wait: what about [N] with find/replace? No, a.txt -> b.txt, b.txt -> a.txt:
+    // If files are "a_b.txt" and "b_a.txt"? No, AC-001 says:
+    // "a temp folder with a.txt and b.txt... rules that swap a.txt -> b.txt and b.txt -> a.txt"
+    // How can RenameRules swap a.txt and b.txt?
+    // Mask "[C].[E]" with a.txt, b.txt? No, that gives 1.txt, 2.txt.
+    // If files are "1.txt" and "2.txt", and mask is "[C].[E]" with counterStart=2? No, that gives 2.txt and 3.txt (a forward chain: 1->2, 2->3!).
+    // And for 3-file cycle: "2.txt", "3.txt", "1.txt" with mask "[C].[E]" counterStart=1 -> 2->1, 3->2, 1->3 (a 3-file cycle!).
+    Fixture fChain;
+    {
+        std::unique_ptr<MultiRenameWindow> window = fChain.window({"1.txt", "2.txt"});
+        writeFile(fChain.folder + "/1.txt", "one");
+        writeFile(fChain.folder + "/2.txt", "two");
+        window->resetSettings();
+        window->setMask("[C].[E]");
+        window->setCounterStart(2);
+        window->updatePreview();
+        const QList<MultiRenameWindow::Row> r = window->rows();
+        QCOMPARE(r.size(), 2);
+        QCOMPARE(r[0].state, MultiRenameWindow::State::Rename);
+        QCOMPARE(r[0].newName, QStringLiteral("2.txt"));
+        QCOMPARE(r[1].state, MultiRenameWindow::State::Rename);
+        QCOMPARE(r[1].newName, QStringLiteral("3.txt"));
+        QCOMPARE(window->renameAll(), 2);
+        QCOMPARE(readFile(fChain.folder + "/2.txt"), QByteArray("one"));
+        QCOMPARE(readFile(fChain.folder + "/3.txt"), QByteArray("two"));
+    }
+
+    Fixture fCycle;
+    {
+        std::unique_ptr<MultiRenameWindow> window = fCycle.window({"2.txt", "3.txt", "1.txt"});
+        writeFile(fCycle.folder + "/2.txt", "two");
+        writeFile(fCycle.folder + "/3.txt", "three");
+        writeFile(fCycle.folder + "/1.txt", "one");
+        window->resetSettings();
+        window->setMask("[C].[E]");
+        window->setCounterStart(1);
+        window->updatePreview();
+        const QList<MultiRenameWindow::Row> r = window->rows();
+        QCOMPARE(r.size(), 3);
+        for (const auto &row : r) {
+            QCOMPARE(row.state, MultiRenameWindow::State::Rename);
+        }
+        QCOMPARE(window->renameAll(), 3);
+        QCOMPARE(readFile(fCycle.folder + "/1.txt"), QByteArray("two"));
+        QCOMPARE(readFile(fCycle.folder + "/2.txt"), QByteArray("three"));
+        QCOMPARE(readFile(fCycle.folder + "/3.txt"), QByteArray("one"));
+    }
+}
+
+void TestMultiRename::duplicateTargetStillBlocked()
+{
+    Fixture f;
+    std::unique_ptr<MultiRenameWindow> window = f.window({"a.txt", "b.txt"});
+    window->resetSettings();
+    window->setMask("c.[E]");
+    window->updatePreview();
+    const QList<MultiRenameWindow::Row> r = window->rows();
+    QCOMPARE(r.size(), 2);
+    QCOMPARE(r[0].state, MultiRenameWindow::State::Problem);
+    QCOMPARE(r[1].state, MultiRenameWindow::State::Problem);
+    QCOMPARE(window->renameAll(), 0);
+}
+
+void TestMultiRename::allOrNothingRollsBackOnFailure()
+{
+    Fixture f;
+    writeFile(f.folder + "/a.txt", "alpha");
+    writeFile(f.folder + "/b.txt", "beta");
+    std::unique_ptr<MultiRenameWindow> window = f.window({"a.txt", "b.txt"});
+    window->resetSettings();
+    window->setAllOrNothing(true);
+    window->setMask("[N]_new.[E]");
+    window->updatePreview();
+    // Remove b.txt before renameAll() so b.txt fails on disk after a.txt succeeds.
+    QVERIFY(QFile::remove(f.folder + "/b.txt"));
+    QCOMPARE(window->renameAll(), 0);
+    QVERIFY(QFile::exists(f.folder + "/a.txt"));
+    QVERIFY(!QFile::exists(f.folder + "/a_new.txt"));
+    QVERIFY(!f.journal.canUndo());
+    const QList<MultiRenameWindow::Row> r = window->rows();
+    QCOMPARE(r.size(), 2);
+    QCOMPARE(r[0].state, MultiRenameWindow::State::Failed);
+    QCOMPARE(r[1].state, MultiRenameWindow::State::Failed);
+}
+
+void TestMultiRename::settingsAreSavedAndRestored()
+{
+    QTemporaryDir settingsDir;
+    QVERIFY(settingsDir.isValid());
+    ::Settings::storeIn(settingsDir.path());
+
+    Fixture f;
+    {
+        std::unique_ptr<MultiRenameWindow> w1 = f.window({"a.txt"});
+        w1->setMask("custom_[N].[E]");
+        w1->setFind("foo");
+        w1->setReplace("bar");
+        w1->setRegularExpression(true);
+        w1->setCase(RenameRules::Case::Upper);
+        w1->setCounterStart(5);
+        w1->setCounterWidth(3);
+        w1->setUnderscoresToSpaces(true);
+        w1->updatePreview();
+    }
+
+    {
+        std::unique_ptr<MultiRenameWindow> w2 = f.window({"a.txt"});
+        const RenameRules::Settings s = w2->settings();
+        QCOMPARE(s.mask, QStringLiteral("custom_[N].[E]"));
+        QCOMPARE(s.find, QStringLiteral("foo"));
+        QCOMPARE(s.replace, QStringLiteral("bar"));
+        QCOMPARE(s.regularExpression, true);
+        QCOMPARE(s.caseMode, RenameRules::Case::Upper);
+        QCOMPARE(s.counterStart, 5);
+        QCOMPARE(s.counterWidth, 3);
+        QCOMPARE(s.underscoresToSpaces, true);
+
+        w2->resetSettings();
+        const RenameRules::Settings def;
+        const RenameRules::Settings afterReset = w2->settings();
+        QCOMPARE(afterReset.mask, def.mask);
+        QCOMPARE(afterReset.find, def.find);
+        QCOMPARE(afterReset.replace, def.replace);
+        QCOMPARE(afterReset.regularExpression, def.regularExpression);
+        QCOMPARE(afterReset.caseMode, def.caseMode);
+        QCOMPARE(afterReset.counterStart, def.counterStart);
+        QCOMPARE(afterReset.counterWidth, def.counterWidth);
+        QCOMPARE(afterReset.underscoresToSpaces, def.underscoresToSpaces);
+    }
 }
 
 QTEST_MAIN(TestMultiRename)

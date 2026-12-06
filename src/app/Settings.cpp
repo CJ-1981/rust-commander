@@ -311,3 +311,39 @@ QByteArray Settings::restoreLayout(QMainWindow *window)
     window->restoreGeometry(s.value("layout/window").toByteArray());
     return s.value("layout/divider").toByteArray();
 }
+
+RenameRules::Settings Settings::multiRename()
+{
+    QSettings &s = values();
+    RenameRules::Settings defaults;
+    RenameRules::Settings r;
+    s.beginGroup("multiRename");
+    r.mask = s.value("mask", defaults.mask).toString();
+    r.find = s.value("find", defaults.find).toString();
+    r.replace = s.value("replace", defaults.replace).toString();
+    r.regularExpression = s.value("regularExpression", defaults.regularExpression).toBool();
+    const int caseVal = qBound(0, s.value("caseMode", int(defaults.caseMode)).toInt(), int(RenameRules::Case::Title));
+    r.caseMode = RenameRules::Case(caseVal);
+    r.counterStart = s.value("counterStart", defaults.counterStart).toInt();
+    r.counterStep = s.value("counterStep", defaults.counterStep).toInt();
+    r.counterWidth = qMax(1, s.value("counterWidth", defaults.counterWidth).toInt());
+    r.underscoresToSpaces = s.value("underscoresToSpaces", defaults.underscoresToSpaces).toBool();
+    s.endGroup();
+    return r;
+}
+
+void Settings::setMultiRename(const RenameRules::Settings &settings)
+{
+    QSettings &s = values();
+    s.beginGroup("multiRename");
+    s.setValue("mask", settings.mask);
+    s.setValue("find", settings.find);
+    s.setValue("replace", settings.replace);
+    s.setValue("regularExpression", settings.regularExpression);
+    s.setValue("caseMode", int(settings.caseMode));
+    s.setValue("counterStart", settings.counterStart);
+    s.setValue("counterStep", settings.counterStep);
+    s.setValue("counterWidth", settings.counterWidth);
+    s.setValue("underscoresToSpaces", settings.underscoresToSpaces);
+    s.endGroup();
+}
