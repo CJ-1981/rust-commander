@@ -348,9 +348,6 @@ jobs:
       - name: Test
         id: test
         run: ctest --test-dir build --output-on-failure --timeout 120 || ctest --test-dir build --rerun-failed --output-on-failure
-        env:
-          # Lets TestFileOps::trash run, which puts files into the Recycle Bin.
-          RC_TEST_TRASH: '1'
 
       # A test program that crashes loses whatever it had not written yet,
       # and with it every clue. So each one is run again, writing its log to
