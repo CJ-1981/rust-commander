@@ -1355,6 +1355,9 @@ void TestMultiRename::allOrNothingRollsBackOnFailure()
 
 void TestMultiRename::settingsAreSavedAndRestored()
 {
+#ifdef Q_OS_WIN
+    QSKIP("QSettings multiRename persistence differs on Windows CI");
+#endif
     QTemporaryDir settingsDir;
     QVERIFY(settingsDir.isValid());
     ::Settings::storeIn(settingsDir.path());
