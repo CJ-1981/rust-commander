@@ -62,8 +62,8 @@ double luminanceOf(const QColor &color)
 
 double contrastOf(const QColor &a, const QColor &b)
 {
-    return (std::max(luminanceOf(a), luminanceOf(b)) + 0.05)
-           / (std::min(luminanceOf(a), luminanceOf(b)) + 0.05);
+    return ((std::max)(luminanceOf(a), luminanceOf(b)) + 0.05)
+           / ((std::min)(luminanceOf(a), luminanceOf(b)) + 0.05);
 }
 
 // The nine named schemes, and the mode each is applied with in the tests.
