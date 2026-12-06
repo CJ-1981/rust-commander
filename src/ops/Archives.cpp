@@ -547,7 +547,7 @@ bool extract(const QString &archivePath, const QString &targetFolder,
                 return false;
             }
 
-            const mode_t ftype = archive_entry_filetype(entry);
+            const auto ftype = archive_entry_filetype(entry);
             if (ftype != AE_IFREG && ftype != AE_IFDIR) {
                 if (error)
                     *error = QStringLiteral("Unsupported entry type (symlink/special) refused: %1").arg(entryPath);
@@ -712,7 +712,7 @@ bool extract(const QString &archivePath, const QString &targetFolder,
             break;
         }
 
-        const mode_t ftype = archive_entry_filetype(entry);
+        const auto ftype = archive_entry_filetype(entry);
         const QString relPath = comps.join(QLatin1Char('/'));
         QString destQPath = QDir(workRoot).filePath(relPath);
         fs::path destPath = toFsPath(destQPath);
