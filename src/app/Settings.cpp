@@ -374,4 +374,5 @@ void Settings::setMultiRename(const RenameRules::Settings &settings)
     s.setValue("counterWidth", settings.counterWidth);
     s.setValue("underscoresToSpaces", settings.underscoresToSpaces);
     s.endGroup();
+    s.sync();
 }

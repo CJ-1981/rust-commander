@@ -1713,7 +1713,7 @@ void TestFileOps::theRecorderSeesEveryItemAndTheNameActuallyWritten()
     QCOMPARE(first.a, source + "/one/a.txt");
     QCOMPARE(QDir::fromNativeSeparators(first.b), target + "/a.txt");
     QCOMPARE(second.a, source + "/two/report.pdf");
-    QCOMPARE(second.b, target + "/report 2.pdf");
+    QCOMPARE(QDir::fromNativeSeparators(second.b), target + "/report 2.pdf");
     QCOMPARE(readFile(target + "/a.txt"), QString("first"));
     QCOMPARE(readFile(target + "/report.pdf"), QString("original"));
     QCOMPARE(readFile(target + "/report 2.pdf"), QString("second"));
