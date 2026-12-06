@@ -189,3 +189,40 @@ void FlatModel::onWalkFinished()
         emit listingFinished(m_path);
     }
 }
+
+void FlatModel::beginExternalListing()
+{
+    stop();
+    m_capped = false;
+    m_summary.reset();
+    m_loading = true;
+    m_error.clear();
+    if (!m_entries.isEmpty()) {
+        beginResetModel();
+        m_entries.clear();
+        endResetModel();
+    }
+}
+
+void FlatModel::appendExternalEntries(const QList<FileEntry> &entries)
+{
+    if (entries.isEmpty()) {
+        return;
+    }
+    const int first = m_entries.size();
+    const int last = first + entries.size() - 1;
+    beginInsertRows(QModelIndex(), first, last);
+    m_entries.append(entries);
+    endInsertRows();
+}
+
+void FlatModel::finishExternalListing(bool capped, bool stopped)
+{
+    m_loading = false;
+    m_capped = capped;
+    FileSearch::Summary s;
+    s.capped = capped;
+    s.stopped = stopped;
+    m_summary = s;
+    emit listingFinished(m_path);
+}

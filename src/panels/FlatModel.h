@@ -34,6 +34,11 @@ public:
     bool wasStopped() const { return m_summary && m_summary->stopped; }
     void stop();
 
+    // External non-folder listing (e.g. SpotlightSearch / Recents).
+    void beginExternalListing();
+    void appendExternalEntries(const QList<FileEntry> &entries);
+    void finishExternalListing(bool capped, bool stopped);
+
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
     QVariant headerData(int section, Qt::Orientation orientation,
                         int role = Qt::DisplayRole) const override;

@@ -137,6 +137,13 @@ add_library(app_core STATIC
     src/tools/RenameRules.cpp
     src/tools/RenameRules.h
 )
+
+if(APPLE)
+    target_sources(app_core PRIVATE
+        src/tools/SpotlightSearch.cpp
+        src/tools/SpotlightSearch.h
+    )
+endif()
 target_link_libraries(app_core PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::Network archive_static zlibstatic)
 target_include_directories(app_core PUBLIC src third_party/libarchive/libarchive)
 target_compile_definitions(app_core PUBLIC APP_VERSION="${PROJECT_VERSION}")
@@ -200,6 +207,9 @@ if(BUILD_TESTING)
     set(APP_TESTS filemodel flatmodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer previewpane
                   multirename duplicates checksum clipboard filesearch compare dialogs commandline archives
                   operationswindow thumbnails imageviewer undojournal)
+    if(APPLE)
+        list(APPEND APP_TESTS spotlightsearch)
+    endif()
     foreach(test IN LISTS APP_TESTS)
         add_executable(test_${test} tests/${test}.cpp)
         target_link_libraries(test_${test} PRIVATE app_core Qt6::Test)

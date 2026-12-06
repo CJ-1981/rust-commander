@@ -21,6 +21,7 @@
 #include "tools/ChecksumWindow.h"
 #include "tools/CompareWindow.h"
 #include "tools/SearchWindow.h"
+#include <QInputDialog>
 #include "tools/DuplicatesWindow.h"
 #include "tools/MultiRenameWindow.h"
 #include "tools/PropertiesWindow.h"
@@ -524,6 +525,20 @@ void MainWindow::createActions()
     make(&a.bigFiles, "arrow-down-wide-narrow", tr("Find big files"), {},
          [this, pane] { pane()->setShowsBigFiles(m_actions.bigFiles->isChecked()); });
     a.bigFiles->setCheckable(true);
+#ifdef Q_OS_MACOS
+    make(&a.spotlightSearch, "search", tr("Spotlight &Search..."), {}, [this, pane] {
+        bool ok = false;
+        const QString query = QInputDialog::getText(
+                this, tr("Spotlight Search"), tr("Search Mac by name:"),
+                QLineEdit::Normal, QString(), &ok);
+        if (ok && !query.trimmed().isEmpty()) {
+            pane()->showSpotlightSearch(query.trimmed());
+        }
+    });
+    make(&a.recents, "clock", tr("&Recents"), {}, [this, pane] {
+        pane()->showRecents();
+    });
+#endif
     make(&a.selectGroup, "list-checks", tr("Select group"), {key("Ctrl++"), key("Ctrl+=")},
          [this] { selectGroup(true); });
     make(&a.unselectGroup, "list-checks", tr("Unselect group"), {key("Ctrl+-")},
@@ -812,6 +827,10 @@ void MainWindow::createMenus()
     go->addSeparator();
     go->addAction(a.flat);
     go->addAction(a.bigFiles);
+#ifdef Q_OS_MACOS
+    go->addAction(a.spotlightSearch);
+    go->addAction(a.recents);
+#endif
     go->addSeparator();
     m_volumes = go->addMenu(tr("&Volumes"));
     Icons::setIcon(m_volumes->menuAction(), "hard-drive");
