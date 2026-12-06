@@ -1,6 +1,7 @@
 #include "OperationRunner.h"
 
 #include "app/Dialogs.h"
+#include "ops/Archives.h"
 #include "ops/OperationsWindow.h"
 
 #include <QCoreApplication>
@@ -228,6 +229,29 @@ void OperationRunner::move(const QStringList &sources, const QString &targetFold
                                          FileOps::MoveOptions(), recorder);
                 },
                 std::move(done), UndoJournal::Step::Kind::Move});
+}
+
+void OperationRunner::compress(const QStringList &sources, const QString &archivePath, Done done)
+{
+    enqueue(Job{tr("Compressing"),
+                [sources, archivePath](FileOps::Progress &progress, FileOps::OverwritePrompt &,
+                                       QString *error, FileOps::Recorder *) {
+                    return Archives::compress(sources, archivePath, progress, error);
+                },
+                std::move(done)});
+}
+
+void OperationRunner::extract(const QString &archivePath, const QString &targetFolder,
+                              bool freshFolder, Done done)
+{
+    enqueue(Job{tr("Extracting"),
+                [archivePath, targetFolder, freshFolder](FileOps::Progress &progress,
+                                                          FileOps::OverwritePrompt &prompt,
+                                                          QString *error, FileOps::Recorder *) {
+                    return Archives::extract(archivePath, targetFolder, freshFolder, &prompt,
+                                             progress, error);
+                },
+                std::move(done)});
 }
 
 void OperationRunner::remove(const QStringList &paths, Done done)

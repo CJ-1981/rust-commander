@@ -72,6 +72,11 @@ public:
         QAction *duplicates = nullptr;
         QAction *checksum = nullptr;
         QAction *compare = nullptr;
+        QAction *compressZip = nullptr;
+        QAction *compressTar = nullptr;
+        QAction *extractHere = nullptr;
+        QAction *extractOwnFolder = nullptr;
+        QAction *extractOtherPane = nullptr;
         QAction *about = nullptr;
         QAction *commandLine = nullptr;
         QAction *hotlist = nullptr;

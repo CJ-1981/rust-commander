@@ -1,5 +1,7 @@
 #include "MainWindow.h"
 
+#include "ops/Archives.h"
+
 #include "AboutDialog.h"
 #include "CommandLine.h"
 #include "Dialogs.h"
@@ -492,6 +494,19 @@ void MainWindow::createActions()
         const QStringList files = pane()->selectedPaths();
         CompareWindow::open(files.value(0), files.value(1), *m_dialogs, this);
     });
+    make(&a.compressZip, "file-archive", tr("Compress to .zip"), {},
+         [pane] { pane()->compressSelected(Archives::Format::Zip); });
+    make(&a.compressTar, "file-archive", tr("Compress to .tar"), {},
+         [pane] { pane()->compressSelected(Archives::Format::Tar); });
+    make(&a.extractHere, "folder-open", tr("Extract here"), {},
+         [pane] { pane()->extractSelected(Archives::ExtractMode::Here); });
+    make(&a.extractOwnFolder, "folder-plus", tr("Extract to its own folder"), {},
+         [pane] { pane()->extractSelected(Archives::ExtractMode::OwnFolder); });
+    make(&a.extractOtherPane, "folder-input", tr("Extract to the other pane"), {},
+         [this, pane] {
+             PaneWidget *other = (pane() == m_left) ? m_right : m_left;
+             pane()->extractSelected(Archives::ExtractMode::OtherPane, other->directory());
+         });
 
     a.commandLine = make(nullptr, "terminal", tr("Command line"), {key("Ctrl+K")},
                          [this] {
@@ -692,7 +707,9 @@ void MainWindow::createActions()
 
     // What the panes' context menus offer, besides their own.
     const QList<QAction *> menuActions = {a.view,    a.edit,     a.rename,  a.copy,    a.move,
-                                          a.trash,  a.erase,    a.newFolder, a.newFile, a.cut,
+                                          a.trash,  a.erase,    a.compressZip, a.compressTar,
+                                          a.extractHere, a.extractOwnFolder, a.extractOtherPane,
+                                          a.newFolder, a.newFile, a.cut,
                                           a.copyToClipboard, a.paste, m_copyTextMenu->menuAction(),
                                           a.selectAll, a.properties};
     m_left->setMenuActions(menuActions);
@@ -745,6 +762,12 @@ void MainWindow::createMenus()
     file->addAction(a.move);
     file->addAction(a.trash);
     file->addAction(a.erase);
+    file->addSeparator();
+    file->addAction(a.compressZip);
+    file->addAction(a.compressTar);
+    file->addAction(a.extractHere);
+    file->addAction(a.extractOwnFolder);
+    file->addAction(a.extractOtherPane);
     file->addSeparator();
     file->addAction(a.terminal);
     file->addSeparator();
@@ -1046,9 +1069,21 @@ void MainWindow::refreshActions()
     // Copy path needs no row: the folder shown is always there to give.
     for (QAction *action : {m_actions.copy, m_actions.move, m_actions.trash, m_actions.erase,
                             m_actions.cut, m_actions.copyToClipboard, m_actions.copyPathAndName,
-                            m_actions.copyName}) {
+                            m_actions.copyName, m_actions.compressZip, m_actions.compressTar}) {
         action->setEnabled(work);
     }
+    QStringList effective = pane->selectedPaths();
+    if (effective.isEmpty() && !pane->cursorPath().isEmpty()) {
+        effective = {pane->cursorPath()};
+    }
+    const bool oneArchive = effective.size() == 1 && Archives::isArchive(effective.first());
+    const bool allArchives = !effective.isEmpty()
+        && std::all_of(effective.cbegin(), effective.cend(), Archives::isArchive);
+    PaneWidget *other = (pane == m_left) ? m_right : m_left;
+    const bool otherDiffers = other && (other->directory() != pane->directory());
+    m_actions.extractHere->setEnabled(oneArchive);
+    m_actions.extractOtherPane->setEnabled(oneArchive && otherDiffers);
+    m_actions.extractOwnFolder->setEnabled(allArchives);
     // What the clipboard holds, not what this pane shows.
     m_actions.paste->setEnabled(pane->canPaste());
     // What the history holds, and the step its top names.

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ops/Archives.h"
+
 #include <QHash>
 #include <QList>
 #include <QString>
@@ -247,6 +249,8 @@ public:
     bool canPaste() const;
     void copyTo(const QString &targetFolder, const QStringList &paths = QStringList());
     void moveTo(const QString &targetFolder, const QStringList &paths = QStringList());
+    void compressSelected(Archives::Format format);
+    void extractSelected(Archives::ExtractMode mode, const QString &targetFolder = {});
     // To the other pane, which decides where that is.
     void copyToOtherPane();
     void moveToOtherPane();

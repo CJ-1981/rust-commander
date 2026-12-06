@@ -1730,6 +1730,46 @@ void PaneWidget::moveTo(const QString &targetFolder, const QStringList &paths)
     m_runner.move(what, targetFolder);
 }
 
+void PaneWidget::compressSelected(Archives::Format format)
+{
+    QStringList paths = selectedPaths();
+    if (paths.isEmpty() && hasCursor()) {
+        paths = {cursorPath()};
+    }
+    if (paths.isEmpty()) {
+        return;
+    }
+    const QString folder = directory();
+    const QString archivePath = Archives::archiveNameFor(paths, folder, format);
+    m_runner.compress(paths, archivePath, [this, folder, archivePath](const QString &error) {
+        if (error.isEmpty() && QFileInfo::exists(archivePath) && directory() == folder) {
+            m_selectNext = archivePath;
+        }
+    });
+}
+
+void PaneWidget::extractSelected(Archives::ExtractMode mode, const QString &targetFolder)
+{
+    QStringList paths = selectedPaths();
+    if (paths.isEmpty() && hasCursor()) {
+        paths = {cursorPath()};
+    }
+    if (paths.isEmpty()) {
+        return;
+    }
+    const bool freshFolder = (mode == Archives::ExtractMode::OwnFolder);
+    const QString dest = (mode == Archives::ExtractMode::OtherPane) ? targetFolder : directory();
+    if (dest.isEmpty()) {
+        return;
+    }
+    for (const QString &archivePath : paths) {
+        if (!Archives::isArchive(archivePath)) {
+            continue;
+        }
+        m_runner.extract(archivePath, dest, freshFolder);
+    }
+}
+
 void PaneWidget::copyToOtherPane()
 {
     QStringList paths = selectedPaths();
