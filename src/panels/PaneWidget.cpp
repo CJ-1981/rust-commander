@@ -1231,9 +1231,35 @@ void PaneWidget::fillTabMenu(QMenu *menu, int index)
 
 void PaneWidget::navigateTo(const QString &path)
 {
+    if (Archives::ArchivePath::isArchivePath(path)) {
+        const auto ap = Archives::ArchivePath::parse(path);
+        const QFileInfo archInfo(ap.archiveFile);
+        if (!archInfo.isFile() || !Archives::isBrowsableArchive(ap.archiveFile)) {
+            m_dialogs.tell(tr("Can't open that"),
+                           tr("%1 isn't a supported archive, or it no longer exists.").arg(ap.archiveFile));
+            return;
+        }
+        const QString target = ap.toString();
+        if (m_tabList.isEmpty()) {
+            addTab(target);
+            return;
+        }
+        showFolder(target);
+        return;
+    }
+
     QFileInfo info(path);
     QString target = QDir::cleanPath(info.absoluteFilePath());
     if (info.isFile()) {
+        if (Archives::isBrowsableArchive(target)) {
+            target = Archives::ArchivePath::join(target);
+            if (m_tabList.isEmpty()) {
+                addTab(target);
+                return;
+            }
+            showFolder(target);
+            return;
+        }
         m_selectNext = target;
         target = QDir::cleanPath(info.absolutePath());
     } else if (!info.isDir()) {
@@ -1300,7 +1326,7 @@ void PaneWidget::loadTab()
     if (!watched.isEmpty()) {
         m_watcher->removePaths(watched);
     }
-    if (!folder.isEmpty()) {
+    if (!folder.isEmpty() && !Archives::ArchivePath::isArchivePath(folder)) {
         m_watcher->addPath(folder);
     }
     const bool elsewhere = folder != m_model->path();
@@ -1350,6 +1376,16 @@ void PaneWidget::goUp()
 {
     const QString folder = directory();
     if (folder.isEmpty()) {
+        return;
+    }
+    if (Archives::ArchivePath::isArchivePath(folder)) {
+        const auto ap = Archives::ArchivePath::parse(folder);
+        const QString parent = Archives::ArchivePath::parentOf(folder);
+        if (parent.isEmpty()) {
+            return;
+        }
+        m_selectNext = ap.innerPath.isEmpty() ? ap.archiveFile : folder;
+        showFolder(parent);
         return;
     }
     QDir dir(folder);
@@ -1478,8 +1514,20 @@ void PaneWidget::openCursor()
     if (path.isEmpty()) {
         return;
     }
+    if (Archives::ArchivePath::isArchivePath(path)) {
+        const int row = m_model->rowOf(path);
+        const FileEntry *entry = row >= 0 ? m_model->entry(row) : nullptr;
+        if (entry && entry->isDir) {
+            navigateTo(path);
+        }
+        return;
+    }
     if (isPackage(path)) {
         Shell::open(path);
+        return;
+    }
+    if (QFileInfo(path).isFile() && Archives::isBrowsableArchive(path)) {
+        navigateTo(Archives::ArchivePath::join(path));
         return;
     }
     if (QFileInfo(path).isDir()) {

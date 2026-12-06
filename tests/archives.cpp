@@ -627,6 +627,209 @@ private slots:
         QCOMPARE(readFileBytes(dest.path() + QStringLiteral("/first.txt")), QByteArray("one"));
         QVERIFY(!QFileInfo::exists(dest.path() + QStringLiteral("/second.txt")));
     }
+
+    void archivePathParsesJoinsAndParents()
+    {
+        QVERIFY(!Archives::ArchivePath::isArchivePath(QStringLiteral("/tmp/normal/dir")));
+        QVERIFY(Archives::ArchivePath::isArchivePath(QStringLiteral("/tmp/a.zip::/")));
+        QVERIFY(Archives::ArchivePath::isArchivePath(QStringLiteral("/tmp/a.zip::/sub/dir")));
+
+        const auto root = Archives::ArchivePath::parse(QStringLiteral("/tmp/a.zip::/"));
+        QVERIFY(root.isValid());
+        QCOMPARE(root.archiveFile, QStringLiteral("/tmp/a.zip"));
+        QCOMPARE(root.innerPath, QString());
+        QCOMPARE(root.toString(), QStringLiteral("/tmp/a.zip::/"));
+
+        const auto sub = Archives::ArchivePath::parse(QStringLiteral("/tmp/a.zip::/sub/dir/"));
+        QVERIFY(sub.isValid());
+        QCOMPARE(sub.archiveFile, QStringLiteral("/tmp/a.zip"));
+        QCOMPARE(sub.innerPath, QStringLiteral("sub/dir"));
+        QCOMPARE(sub.toString(), QStringLiteral("/tmp/a.zip::/sub/dir"));
+
+        QCOMPARE(Archives::ArchivePath::join(QStringLiteral("/tmp/a.zip"), QStringLiteral("/sub/")),
+                 QStringLiteral("/tmp/a.zip::/sub"));
+        QCOMPARE(Archives::ArchivePath::parentOf(QStringLiteral("/tmp/a.zip::/sub/dir")),
+                 QStringLiteral("/tmp/a.zip::/sub"));
+        QCOMPARE(Archives::ArchivePath::parentOf(QStringLiteral("/tmp/a.zip::/sub")),
+                 QStringLiteral("/tmp/a.zip::/"));
+        QCOMPARE(Archives::ArchivePath::parentOf(QStringLiteral("/tmp/a.zip::/")),
+                 QStringLiteral("/tmp"));
+
+        QVERIFY(Archives::isBrowsableArchive(QStringLiteral("a.zip")));
+        QVERIFY(Archives::isBrowsableArchive(QStringLiteral("a.7z")));
+        QVERIFY(Archives::isBrowsableArchive(QStringLiteral("a.rar")));
+        QVERIFY(Archives::isBrowsableArchive(QStringLiteral("a.tar.bz2")));
+        QVERIFY(Archives::isBrowsableArchive(QStringLiteral("a.tar.xz")));
+        QVERIFY(!Archives::isBrowsableArchive(QStringLiteral("a.txt")));
+
+        QVERIFY(Archives::isWritableArchive(QStringLiteral("a.zip")));
+        QVERIFY(Archives::isWritableArchive(QStringLiteral("a.tar")));
+        QVERIFY(Archives::isWritableArchive(QStringLiteral("a.7z")));
+        QVERIFY(!Archives::isWritableArchive(QStringLiteral("a.rar")));
+    }
+
+    void listEntriesSynthesizesParentDirsAndListsSubdirs()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        // Create a zip with nested file without explicit directory entries
+        const QString zipPath = dir.path() + QStringLiteral("/nested.zip");
+        struct archive *a = archive_write_new();
+        QVERIFY(a != nullptr);
+        QCOMPARE(archive_write_set_format_zip(a), ARCHIVE_OK);
+        QCOMPARE(archive_write_open_filename(a, QFile::encodeName(zipPath).constData()), ARCHIVE_OK);
+
+        auto addFile = [&](const char *name, const char *data) {
+            struct archive_entry *e = archive_entry_new();
+            archive_entry_set_pathname(e, name);
+            archive_entry_set_size(e, static_cast<la_int64_t>(std::strlen(data)));
+            archive_entry_set_filetype(e, AE_IFREG);
+            archive_entry_set_perm(e, 0644);
+            QCOMPARE(archive_write_header(a, e), ARCHIVE_OK);
+            archive_write_data(a, data, std::strlen(data));
+            archive_entry_free(e);
+        };
+        addFile("top.txt", "hello");
+        addFile("sub/deep/leaf.txt", "world");
+        archive_write_close(a);
+        archive_write_free(a);
+
+        QList<Archives::ArchiveEntry> rootEntries;
+        QString err;
+        QVERIFY(Archives::listEntries(zipPath, {}, &rootEntries, &err));
+        QCOMPARE(rootEntries.size(), 2);
+
+        QHash<QString, Archives::ArchiveEntry> byName;
+        for (const auto &e : rootEntries)
+            byName.insert(e.name, e);
+        QVERIFY(byName.contains(QStringLiteral("top.txt")));
+        QVERIFY(!byName.value(QStringLiteral("top.txt")).isDir);
+        QCOMPARE(byName.value(QStringLiteral("top.txt")).size, 5);
+        QVERIFY(byName.contains(QStringLiteral("sub")));
+        QVERIFY(byName.value(QStringLiteral("sub")).isDir);
+
+        QList<Archives::ArchiveEntry> subEntries;
+        QVERIFY(Archives::listEntries(zipPath, QStringLiteral("sub"), &subEntries, &err));
+        QCOMPARE(subEntries.size(), 1);
+        QCOMPARE(subEntries.first().name, QStringLiteral("deep"));
+        QVERIFY(subEntries.first().isDir);
+
+        QList<Archives::ArchiveEntry> deepEntries;
+        QVERIFY(Archives::listEntries(zipPath, QStringLiteral("sub/deep"), &deepEntries, &err));
+        QCOMPARE(deepEntries.size(), 1);
+        QCOMPARE(deepEntries.first().name, QStringLiteral("leaf.txt"));
+        QCOMPARE(deepEntries.first().size, 5);
+    }
+
+    void listEntriesReportsMissingAndCorruptArchives()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        QList<Archives::ArchiveEntry> entries;
+        QString err;
+        QVERIFY(!Archives::listEntries(dir.path() + QStringLiteral("/missing.zip"), {}, &entries, &err));
+        QVERIFY(!err.isEmpty());
+
+        const QString corrupt = dir.path() + QStringLiteral("/bad.zip");
+        writeFileBytes(corrupt, "not a zip archive at all");
+        QVERIFY(!Archives::listEntries(corrupt, {}, &entries, &err));
+        QVERIFY(!err.isEmpty());
+    }
+
+    void extractEntriesExtractsSelectedFilesAndSubfolders()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString srcDir = dir.path() + QStringLiteral("/src");
+        QDir().mkpath(srcDir + QStringLiteral("/sub"));
+        writeFileBytes(srcDir + QStringLiteral("/a.txt"), "alpha");
+        writeFileBytes(srcDir + QStringLiteral("/b.txt"), "beta");
+        writeFileBytes(srcDir + QStringLiteral("/sub/c.txt"), "gamma");
+
+        const QString zipPath = dir.path() + QStringLiteral("/pack.zip");
+        RecordingProgress prog;
+        QString err;
+        QVERIFY(Archives::compress({srcDir + QStringLiteral("/a.txt"),
+                                    srcDir + QStringLiteral("/b.txt"),
+                                    srcDir + QStringLiteral("/sub")},
+                                   zipPath, prog, &err));
+
+        QTemporaryDir dest;
+        QVERIFY(dest.isValid());
+        QVERIFY(Archives::extractEntries(zipPath, {QStringLiteral("a.txt"), QStringLiteral("sub")},
+                                         dest.path(), nullptr, prog, &err));
+        QCOMPARE(readFileBytes(dest.path() + QStringLiteral("/a.txt")), QByteArray("alpha"));
+        QCOMPARE(readFileBytes(dest.path() + QStringLiteral("/sub/c.txt")), QByteArray("gamma"));
+        QVERIFY(!QFileInfo::exists(dest.path() + QStringLiteral("/b.txt")));
+    }
+
+    void insertEntriesRebuildsAtomicallyAndPreservesExisting()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString oldFile = dir.path() + QStringLiteral("/old.txt");
+        writeFileBytes(oldFile, "old-content");
+        const QString zipPath = dir.path() + QStringLiteral("/repo.zip");
+        RecordingProgress prog;
+        QString err;
+        QVERIFY(Archives::compress({oldFile}, zipPath, prog, &err));
+
+        const QString newFile = dir.path() + QStringLiteral("/new.txt");
+        writeFileBytes(newFile, "new-content");
+        QVERIFY(Archives::insertEntries(zipPath, QStringLiteral("added"), {newFile}, prog, &err));
+
+        QList<Archives::ArchiveEntry> rootEntries;
+        QVERIFY(Archives::listEntries(zipPath, {}, &rootEntries, &err));
+        QCOMPARE(rootEntries.size(), 2);
+
+        QList<Archives::ArchiveEntry> addedEntries;
+        QVERIFY(Archives::listEntries(zipPath, QStringLiteral("added"), &addedEntries, &err));
+        QCOMPARE(addedEntries.size(), 1);
+        QCOMPARE(addedEntries.first().name, QStringLiteral("new.txt"));
+        QVERIFY(!QFileInfo::exists(zipPath + QStringLiteral(".rcpart")));
+    }
+
+    void insertEntriesRefusesReadOnlyFormat()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString rarPath = dir.path() + QStringLiteral("/read.rar");
+        writeFileBytes(rarPath, "dummy-rar");
+        const QString srcFile = dir.path() + QStringLiteral("/f.txt");
+        writeFileBytes(srcFile, "hello");
+
+        RecordingProgress prog;
+        QString err;
+        QVERIFY(!Archives::insertEntries(rarPath, {}, {srcFile}, prog, &err));
+        QVERIFY(err.contains(QStringLiteral("read-only"), Qt::CaseInsensitive));
+        QCOMPARE(readFileBytes(rarPath), QByteArray("dummy-rar"));
+    }
+
+    void insertEntriesStoppedLeavesOriginalIntactAndCleansTemp()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString oldFile = dir.path() + QStringLiteral("/old.txt");
+        writeFileBytes(oldFile, "original");
+        const QString zipPath = dir.path() + QStringLiteral("/safe.zip");
+        RecordingProgress prep;
+        QString err;
+        QVERIFY(Archives::compress({oldFile}, zipPath, prep, &err));
+
+        const QString newFile = dir.path() + QStringLiteral("/new.txt");
+        writeFileBytes(newFile, "should-not-commit");
+        RecordingProgress stopProg;
+        stopProg.stopAfter = 0;
+        QVERIFY(!Archives::insertEntries(zipPath, {}, {newFile}, stopProg, &err));
+        QVERIFY(!QFileInfo::exists(zipPath + QStringLiteral(".rcpart")));
+
+        QList<Archives::ArchiveEntry> entries;
+        QVERIFY(Archives::listEntries(zipPath, {}, &entries, &err));
+        QCOMPARE(entries.size(), 1);
+        QCOMPARE(entries.first().name, QStringLiteral("old.txt"));
+    }
 };
 
 QTEST_MAIN(TestArchives)
