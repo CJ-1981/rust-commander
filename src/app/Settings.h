@@ -94,6 +94,10 @@ public:
     static QVector<TabFlags> tabFlags(int pane);
     static void setTabFlags(int pane, const QVector<TabFlags> &flags);
 
+    // The smallest size Find big files asks for; default 100 MiB.
+    static qint64 bigFilesMinBytes();
+    static void setBigFilesMinBytes(qint64 bytes);
+
     static QVector<Bookmark> bookmarks();
     static void setBookmarks(const QVector<Bookmark> &bookmarks);
 

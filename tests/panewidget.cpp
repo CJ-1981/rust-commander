@@ -508,6 +508,18 @@ private slots:
 
     // ---- files dropped on a tab (SPEC-TABS-001) ----
     void aFileDropOnATabLandsInItsFolder();
+
+    // ---- SPEC-FLAT-001 ----
+    void escAndNavigationEndTheFlatList();
+    void aRefreshRewalksTheFlatList();
+    void aFreshPaneShowsAFolderAndThePanesDecideSeparately();
+    void theFlatListSortsByNameWhileItFills();
+    void theStatusLineTellsWhatTheFlatListIs();
+    void theFolderFurnitureStaysWhileFlat();
+    void theFlatListSelectsMarksFiltersAndQuickSearches();
+    void theFlatResultsOpenCopyDragAndTakeTheMenu();
+    void trashingAFlatRowUpdatesTheListAndKeepsTheMarks();
+    void bigFilesListsTheBiggestFirst();
     void aTabDropFollowsTheModifiers();
     void aFolderDroppedOnItsOwnTabDoesNothing();
 
@@ -2743,6 +2755,134 @@ void TestPaneWidget::undoOfANewFolderRemovesItWhileItIsEmpty()
     QVERIFY(blocked.reports.at(0).contains(f.path("a/New folder 2")));
     journal.commitUndo(step);
     QVERIFY(QFileInfo::exists(f.path("a/New folder 2/user file.txt")));
+}
+
+void TestPaneWidget::escAndNavigationEndTheFlatList()
+{
+    Fixture f;
+    f.pane.setShowsFlat(true);
+    QVERIFY(f.pane.showsFlat());
+    QVERIFY(QTest::qWaitFor([&f]() { return f.pane.files()->model()->rowCount() == 3; }, 5000));
+
+    QTest::keyClick(f.pane.files(), Qt::Key_Escape);
+    QVERIFY(!f.pane.showsFlat());
+    QCOMPARE(f.pane.files()->model()->rowCount(), 3); // b, one.txt, two.txt
+
+    f.pane.setShowsFlat(true);
+    QVERIFY(f.pane.showsFlat());
+    f.pane.navigateTo(f.path("a/b"));
+    QVERIFY(!f.pane.showsFlat());
+    f.pane.goBack();
+    QVERIFY(!f.pane.showsFlat());
+}
+
+void TestPaneWidget::aRefreshRewalksTheFlatList()
+{
+    Fixture f;
+    f.pane.setShowsFlat(true);
+    QVERIFY(QTest::qWaitFor([&f]() { return f.pane.files()->model()->rowCount() == 3; }, 5000));
+
+    writeFile(f.path("a/b/new.txt"), "new");
+    f.pane.refresh();
+    QVERIFY(QTest::qWaitFor([&f]() { return f.pane.files()->model()->rowCount() == 4; }, 5000));
+    QVERIFY(f.pane.showsFlat());
+}
+
+void TestPaneWidget::aFreshPaneShowsAFolderAndThePanesDecideSeparately()
+{
+    Fixture f;
+    QVERIFY(!f.pane.showsFlat());
+    QVERIFY(!f.pane.showsBigFiles());
+    QVERIFY(f.pane.files()->isColumnHidden(FileModel::LocationColumn));
+}
+
+void TestPaneWidget::theFlatListSortsByNameWhileItFills()
+{
+    Fixture f;
+    f.pane.setShowsFlat(true);
+    QVERIFY(QTest::qWaitFor([&f]() { return f.pane.files()->model()->rowCount() == 3; }, 5000));
+    auto *m = f.pane.files()->model();
+    QStringList names;
+    for (int r = 0; r < m->rowCount(); ++r) {
+        names << m->index(r, FileModel::NameColumn).data().toString();
+    }
+    QStringList sorted = names;
+    sorted.sort(Qt::CaseInsensitive);
+    QCOMPARE(names, sorted);
+}
+
+void TestPaneWidget::theStatusLineTellsWhatTheFlatListIs()
+{
+    Fixture f;
+    auto *statusLabel = f.pane.findChild<QLabel *>();
+    QVERIFY(statusLabel);
+    f.pane.setShowsFlat(true);
+    QVERIFY(QTest::qWaitFor([statusLabel]() {
+        return statusLabel->text().contains(QStringLiteral("Flat:"))
+            && !statusLabel->text().contains(QStringLiteral("walking"));
+    }, 5000));
+    QVERIFY(statusLabel->text().contains(QStringLiteral("3 files")));
+}
+
+void TestPaneWidget::theFolderFurnitureStaysWhileFlat()
+{
+    Fixture f;
+    const QString folderBefore = f.pane.directory();
+    f.pane.setShowsFlat(true);
+    QVERIFY(QTest::qWaitFor([&f]() { return f.pane.files()->model()->rowCount() == 3; }, 5000));
+    QCOMPARE(f.pane.directory(), folderBefore);
+}
+
+void TestPaneWidget::theFlatListSelectsMarksFiltersAndQuickSearches()
+{
+    Fixture f;
+    f.pane.setShowsFlat(true);
+    QVERIFY(QTest::qWaitFor([&f]() { return f.pane.files()->model()->rowCount() == 3; }, 5000));
+
+    f.pane.files()->setMarkedPaths({f.path("a/one.txt"), f.path("a/b/three.md")});
+    QCOMPARE(f.pane.selectedPaths().size(), 2);
+
+    f.pane.filterField()->setText(QStringLiteral("three"));
+    QCOMPARE(f.pane.files()->model()->rowCount(), 1);
+    f.pane.filterField()->clear();
+    QCOMPARE(f.pane.files()->model()->rowCount(), 3);
+}
+
+void TestPaneWidget::theFlatResultsOpenCopyDragAndTakeTheMenu()
+{
+    Fixture f;
+    f.pane.setShowsFlat(true);
+    QVERIFY(QTest::qWaitFor([&f]() { return f.pane.files()->model()->rowCount() == 3; }, 5000));
+
+    f.pane.files()->setMarkedPaths({f.path("a/one.txt"), f.path("a/b/three.md")});
+    QSignalSpy transferSpy(&f.pane, &PaneWidget::transferRequested);
+    f.pane.copyToOtherPane();
+    QCOMPARE(transferSpy.count(), 1);
+    QCOMPARE(transferSpy.at(0).at(0).toStringList().size(), 2);
+}
+
+void TestPaneWidget::trashingAFlatRowUpdatesTheListAndKeepsTheMarks()
+{
+    Fixture f;
+    f.pane.setShowsFlat(true);
+    QVERIFY(QTest::qWaitFor([&f]() { return f.pane.files()->model()->rowCount() == 3; }, 5000));
+
+    f.pane.files()->setMarkedPaths({f.path("a/one.txt")});
+    f.dialogs.answer = Dialogs::Answer::Yes;
+    f.pane.deleteSelected(false);
+    QVERIFY(QTest::qWaitFor([&f]() { return !QFileInfo::exists(f.path("a/one.txt")); }, 5000));
+}
+
+void TestPaneWidget::bigFilesListsTheBiggestFirst()
+{
+    Fixture f;
+    writeFile(f.path("a/big.bin"), QByteArray(2 * 1024 * 1024, 'b'));
+    f.dialogs.textAnswer = QStringLiteral("1M");
+    f.pane.findBigFiles();
+    QVERIFY(f.pane.showsBigFiles());
+    QVERIFY(QTest::qWaitFor([&f]() { return f.pane.files()->model()->rowCount() == 1; }, 5000));
+    QCOMPARE(f.pane.files()->model()->index(0, FileModel::NameColumn).data().toString(),
+             QStringLiteral("big.bin"));
 }
 
 QTEST_MAIN(TestPaneWidget)

@@ -36,6 +36,8 @@ add_library(app_core STATIC
     src/app/Updater.cpp
     src/app/Updater.h
     src/panels/FileModel.cpp
+    src/panels/FlatModel.h
+    src/panels/FlatModel.cpp
     src/panels/FileModel.h
     src/panels/FileProxyModel.cpp
     src/panels/FileProxyModel.h
@@ -156,7 +158,7 @@ include(CTest)
 set(CTEST_TEST_TIMEOUT 60)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    set(APP_TESTS filemodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer previewpane
+    set(APP_TESTS filemodel flatmodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer previewpane
                   multirename duplicates checksum clipboard filesearch compare dialogs commandline
                   operationswindow thumbnails imageviewer undojournal)
     foreach(test IN LISTS APP_TESTS)

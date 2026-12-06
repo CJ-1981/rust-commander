@@ -420,7 +420,8 @@ void walk(const Query &query, const Matcher &matcher, const TextSearch &text, co
             if (!matcher.wants(hidden)) {
                 continue;
             }
-            if (isDir && !isLink && query.recursive && place.depth < kMaxDepth) {
+            if (isDir && !isLink && query.recursive && place.depth < kMaxDepth
+                && !(query.skipBundles && QFileInfo(path).isBundle())) {
                 queue.push_back(Place{entry.path(), place.depth + 1});
             }
             // With text to find, there is nothing to look for in a folder.

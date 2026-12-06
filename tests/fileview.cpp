@@ -493,6 +493,10 @@ private slots:
     void theExtensionColumnAnswersToTheName();
     void hiddenExtensionsKeepQuickSearchWorking();
     void theHeaderMenuChoosesHidesAndOrders();
+
+    // ---- SPEC-FLAT-001 (M0) ----
+    void aFiveColumnSourceMarksAndOutlinesWholeRows();
+    void aFolderListNeverShowsTheLocationColumn();
     void chosenColumnsGiveWayAndComeBack();
 
     // ---- drag and drop enhancements (SPEC-DND-001) ----
@@ -2474,6 +2478,55 @@ void TestFileView::springLoadCancelsOnLeaveOrSelfDrop()
     QApplication::sendEvent(f.view.viewport(), &selfEnter);
     QTest::qWait(80);
     QCOMPARE(spy.count(), 0);
+}
+
+void TestFileView::aFiveColumnSourceMarksAndOutlinesWholeRows()
+{
+    class FiveColModel : public QAbstractTableModel {
+    public:
+        int rowCount(const QModelIndex & = {}) const override { return 3; }
+        int columnCount(const QModelIndex & = {}) const override { return 5; }
+        QVariant data(const QModelIndex &idx, int role) const override {
+            if (!idx.isValid() || role != Qt::DisplayRole)
+                return {};
+            return QStringLiteral("r%1c%2").arg(idx.row()).arg(idx.column());
+        }
+    };
+
+    FiveColModel stub;
+    FileView view;
+    view.setModel(&stub);
+    view.resize(700, 300);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    view.setCurrentIndex(stub.index(0, 0));
+    QTest::keyClick(&view, Qt::Key_Space);
+    const QModelIndexList selected = view.selectionModel()->selectedIndexes();
+    bool hasCol4 = false;
+    for (const QModelIndex &idx : selected) {
+        if (idx.row() == 0 && idx.column() == 4)
+            hasCol4 = true;
+    }
+    QVERIFY(hasCol4);
+}
+
+void TestFileView::aFolderListNeverShowsTheLocationColumn()
+{
+    Fixture f;
+    f.view.resize(1200, 400);
+    QVERIFY(f.view.isColumnHidden(FileModel::LocationColumn));
+
+    f.view.resize(400, 400);
+    QVERIFY(f.view.isColumnHidden(FileModel::LocationColumn));
+    f.view.resize(1200, 400);
+    QVERIFY(f.view.isColumnHidden(FileModel::LocationColumn));
+
+    f.view.setShowsLocationColumn(true);
+    QVERIFY(!f.view.isColumnHidden(FileModel::LocationColumn));
+    f.view.resize(400, 400);
+    QVERIFY(f.view.isColumnHidden(FileModel::LocationColumn));
+    f.view.setShowsLocationColumn(false);
 }
 
 QTEST_MAIN(TestFileView)

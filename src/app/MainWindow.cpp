@@ -503,6 +503,12 @@ void MainWindow::createActions()
     make(&a.up, "arrow-up", tr("Up"), {key("Alt+Up")}, [pane] { pane()->goUp(); });
     make(&a.home, "house", tr("Home"), {key("Alt+Home")}, [pane] { pane()->goHome(); });
     make(&a.typePath, "corner-down-left", tr("Type a path"), {key("Ctrl+G")}, [pane] { pane()->typePath(); });
+    make(&a.flat, "list-tree", tr("Flat view"), {key("Ctrl+B")},
+         [this, pane] { pane()->setShowsFlat(m_actions.flat->isChecked()); });
+    a.flat->setCheckable(true);
+    make(&a.bigFiles, "arrow-down-wide-narrow", tr("Find big files"), {},
+         [this, pane] { pane()->setShowsBigFiles(m_actions.bigFiles->isChecked()); });
+    a.bigFiles->setCheckable(true);
     make(&a.selectGroup, "list-checks", tr("Select group"), {key("Ctrl++"), key("Ctrl+=")},
          [this] { selectGroup(true); });
     make(&a.unselectGroup, "list-checks", tr("Unselect group"), {key("Ctrl+-")},
@@ -694,7 +700,7 @@ void MainWindow::createActions()
     const QList<QAction *> menuActions = {a.view,    a.edit,     a.rename,  a.copy,    a.move,
                                           a.trash,  a.erase,    a.newFolder, a.newFile, a.cut,
                                           a.copyToClipboard, a.paste, m_copyTextMenu->menuAction(),
-                                          a.selectAll, a.properties};
+                                          a.selectAll, a.properties, a.flat, a.bigFiles};
     m_left->setMenuActions(menuActions);
     m_right->setMenuActions(menuActions);
 
@@ -780,6 +786,9 @@ void MainWindow::createMenus()
     go->addAction(a.up);
     go->addAction(a.home);
     go->addAction(a.typePath);
+    go->addSeparator();
+    go->addAction(a.flat);
+    go->addAction(a.bigFiles);
     go->addSeparator();
     m_volumes = go->addMenu(tr("&Volumes"));
     Icons::setIcon(m_volumes->menuAction(), "hard-drive");
@@ -1068,6 +1077,8 @@ void MainWindow::refreshActions()
     // swap between without the previews.
     m_actions.tiles->setEnabled(pane->showsThumbnails());
     m_actions.tiles->setChecked(pane->showsTiles());
+    m_actions.flat->setChecked(pane->showsFlat());
+    m_actions.bigFiles->setChecked(pane->showsBigFiles());
     m_actions.folderTree->setChecked(pane->showsFolderTree());
     // An open eye over files that are shown, a closed one over files that are not.
     Icons::setIcon(m_actions.hidden, m_actions.hidden->isChecked() ? "eye" : "eye-off");

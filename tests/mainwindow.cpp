@@ -205,6 +205,8 @@ class TestMainWindow : public QObject {
     Q_OBJECT
 
 private slots:
+    void theGoMenuAndTheContextMenuOfferFlatAndBigFiles();
+    void bigFilesAsksForTheSizeAndRemembersIt();
     void initTestCase();
     void init();
     void quickPreviewTogglesAndFollowsCursor();
@@ -2805,6 +2807,42 @@ void TestMainWindow::quickPreviewStateIsStored()
     QVERIFY(Settings::quickPreview());
     QVERIFY(next.actions().quickPreview->isChecked());
     QVERIFY(!next.previewPane()->isHidden());
+}
+
+void TestMainWindow::theGoMenuAndTheContextMenuOfferFlatAndBigFiles()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const auto &acts = f.window->actions();
+    QVERIFY(acts.flat);
+    QVERIFY(acts.bigFiles);
+    QCOMPARE(acts.flat->shortcut(), QKeySequence(QStringLiteral("Ctrl+B")));
+
+    acts.flat->trigger();
+    QVERIFY(f.window->activePane()->showsFlat());
+    QVERIFY(acts.flat->isChecked());
+
+    f.dialogs.text = QStringLiteral("1M");
+    acts.bigFiles->trigger();
+    QVERIFY(!f.window->activePane()->showsFlat());
+    QVERIFY(f.window->activePane()->showsBigFiles());
+    QVERIFY(!acts.flat->isChecked());
+    QVERIFY(acts.bigFiles->isChecked());
+}
+
+void TestMainWindow::bigFilesAsksForTheSizeAndRemembersIt()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    f.dialogs.text = QStringLiteral("2M");
+    f.window->actions().bigFiles->trigger();
+    QCOMPARE(f.dialogs.offered, humanSize(100LL * 1024 * 1024));
+    QCOMPARE(Settings::bigFilesMinBytes(), 2LL * 1024 * 1024);
+
+    f.dialogs.text = QStringLiteral("nonsense");
+    f.window->activePane()->findBigFiles();
+    QVERIFY(!f.dialogs.told.isEmpty());
 }
 
 QTEST_MAIN(TestMainWindow)

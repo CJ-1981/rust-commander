@@ -1,6 +1,7 @@
 #include "PaneWidget.h"
 
 #include "FileModel.h"
+#include "FlatModel.h"
 #include "FileProxyModel.h"
 #include "FileView.h"
 #include "PathBar.h"
@@ -218,6 +219,7 @@ PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *paren
     , m_dialogs(dialogs)
     , m_runner(runner)
     , m_model(new FileModel(this))
+    , m_flat(new FlatModel(this))
     , m_proxy(new FileProxyModel(this))
     , m_mark(new QWidget)
     , m_watcher(new QFileSystemWatcher(this))
@@ -263,6 +265,25 @@ PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *paren
         updateStatus();
     });
     connect(m_model, &FileModel::listingFailed, this, &PaneWidget::updateStatus);
+    connect(m_flat, &FileModel::listingFinished, this, [this](const QString &) {
+        if (m_flatKind == FlatKind::None) {
+            return;
+        }
+        if (!m_flatCursor.isEmpty()) {
+            m_view->setCurrentPath(m_flatCursor);
+        }
+        if (!m_flatMarks.isEmpty()) {
+            m_view->setMarkedPaths(m_flatMarks);
+        }
+        m_flatCursor.clear();
+        m_flatMarks.clear();
+        updateStatus();
+    });
+    connect(m_flat, &FileModel::listingFailed, this, [this](const QString &, const QString &) {
+        if (m_flatKind != FlatKind::None) {
+            updateStatus();
+        }
+    });
     // Marking a folder computes its size, whether or not the column is shown.
     connect(m_view, &FileView::sizeRequested, m_model, &FileModel::requestSizeFor);
     connect(m_proxy, &QAbstractItemModel::rowsInserted, this, &PaneWidget::updateStatus);
@@ -439,6 +460,10 @@ void PaneWidget::buildUi()
     connect(m_view, &FileView::upRequested, this, &PaneWidget::goUp);
     // Esc in the list ends a cut; a copy is left for the next paste.
     connect(m_view, &FileView::escapePressed, this, [this] {
+        if (m_flatKind != FlatKind::None) {
+            endFlat();
+            return;
+        }
         if (m_clipboard && m_clipboard->isCut()) {
             m_clipboard->clear();
         }
@@ -1261,6 +1286,9 @@ void PaneWidget::showFolder(const QString &folder)
 
 void PaneWidget::loadTab()
 {
+    if (m_flatKind != FlatKind::None) {
+        endFlat();
+    }
     const QString folder = directory();
     m_path->setPath(folder);
     const int index = m_tabs->currentIndex();
@@ -1352,12 +1380,21 @@ void PaneWidget::refresh()
     m_lastCursorPath = m_view->currentPath();
     m_lastCursorRow = m_view->currentIndex().row();
     m_reloading = true;
+    if (m_flatKind != FlatKind::None) {
+        m_flatCursor = m_view->currentPath();
+        m_flatMarks = m_view->selectedPaths();
+        m_flat->reload();
+        return;
+    }
     rememberSelection();
     m_model->reload();
 }
 
 void PaneWidget::rememberSelection(bool keepMarks)
 {
+    if (m_flatKind != FlatKind::None) {
+        return;
+    }
     const QString folder = m_model->path();
     if (folder.isEmpty()) {
         return;
@@ -1758,6 +1795,7 @@ void PaneWidget::clipboardChanged()
     const QStringList cut = m_clipboard && m_clipboard->isCut() ? m_clipboard->paths()
                                                                : QStringList();
     m_model->setCutPaths(cut);
+    m_flat->setCutPaths(cut);
     // The view's thumbnails are dimmed by the same list.
     m_view->setCutPaths(cut);
     updateActions();
@@ -2014,7 +2052,20 @@ void PaneWidget::updateStatus()
     const int files = rows - folders;
 
     QStringList parts;
-    if (rows == 0) {
+    if (m_flatKind != FlatKind::None) {
+        const QString countText = counted(rows, tr("file"), tr("files"));
+        if (m_flat->isLoading()) {
+            parts << tr("Flat: %1 so far \u2014 walking").arg(countText);
+        } else if (m_flat->isCapped()) {
+            parts << tr("Flat: %1 (stopped at %2 limit)").arg(countText).arg(FlatModel::kMaxResults);
+        } else if (m_flat->wasStopped()) {
+            parts << tr("Flat: %1 (stopped)").arg(countText);
+        } else if (m_flatKind == FlatKind::BigFiles) {
+            parts << tr("Big files: %1 over %2").arg(countText, humanSize(m_flat->minSize()));
+        } else {
+            parts << tr("Flat: %1 under %2").arg(countText, directory());
+        }
+    } else if (rows == 0) {
         parts << (m_model->isLoading() ? tr("Loading\u2026") : tr("Nothing here"));
     } else {
         if (folders > 0) {
@@ -2025,7 +2076,8 @@ void PaneWidget::updateStatus()
         }
     }
     if (!m_proxy->filterText().isEmpty()) {
-        parts << tr("%1 of %2 shown").arg(rows).arg(m_model->rowCount());
+        const int total = m_flatKind != FlatKind::None ? m_flat->rowCount() : m_model->rowCount();
+        parts << tr("%1 of %2 shown").arg(rows).arg(total);
     }
 
     const QStringList selected = m_view->selectedPaths();
@@ -2063,4 +2115,124 @@ void PaneWidget::updateStatus()
     }
     m_status->setText(parts.join(QStringLiteral("   \u00b7   ")));
     emit stateChanged();
+}
+
+namespace {
+std::optional<qint64> parseSizeInBytes(const QString &raw)
+{
+    const QString text = raw.trimmed();
+    if (text.isEmpty()) {
+        return std::nullopt;
+    }
+    int end = text.size();
+    qint64 mult = 1;
+    const QChar last = text.back().toLower();
+    if (last == QLatin1Char('b') && text.size() >= 2) {
+        const QChar unit = text.at(text.size() - 2).toLower();
+        if (unit == QLatin1Char('k')) {
+            mult = 1024LL;
+            end -= 2;
+        } else if (unit == QLatin1Char('m')) {
+            mult = 1024LL * 1024;
+            end -= 2;
+        } else if (unit == QLatin1Char('g')) {
+            mult = 1024LL * 1024 * 1024;
+            end -= 2;
+        } else if (unit.isDigit()) {
+            end -= 1;
+        } else {
+            return std::nullopt;
+        }
+    } else if (last == QLatin1Char('k')) {
+        mult = 1024LL;
+        end -= 1;
+    } else if (last == QLatin1Char('m')) {
+        mult = 1024LL * 1024;
+        end -= 1;
+    } else if (last == QLatin1Char('g')) {
+        mult = 1024LL * 1024 * 1024;
+        end -= 1;
+    }
+    bool ok = false;
+    const qint64 n = text.left(end).trimmed().toLongLong(&ok);
+    if (!ok || n < 0) {
+        return std::nullopt;
+    }
+    return n * mult;
+}
+}  // namespace
+
+void PaneWidget::setShowsFlat(bool on)
+{
+    if (on) {
+        enterFlat(FlatKind::AllFiles, -1);
+    } else if (m_flatKind == FlatKind::AllFiles) {
+        endFlat();
+    }
+}
+
+void PaneWidget::setShowsBigFiles(bool on)
+{
+    if (on) {
+        findBigFiles();
+    } else if (m_flatKind == FlatKind::BigFiles) {
+        endFlat();
+    }
+}
+
+void PaneWidget::findBigFiles()
+{
+    const QString offered = humanSize(Settings::bigFilesMinBytes());
+    const std::optional<QString> answer = m_dialogs.askText(
+        tr("Find big files"),
+        tr("Smallest file size (e.g. 100M, 2G, 500k, or bytes):"), offered);
+    if (!answer || answer->isEmpty()) {
+        return;
+    }
+    const std::optional<qint64> bytes = parseSizeInBytes(*answer);
+    if (!bytes) {
+        m_dialogs.tell(tr("Find big files"),
+                       tr("Could not understand \"%1\" as a size.").arg(*answer));
+        return;
+    }
+    Settings::setBigFilesMinBytes(*bytes);
+    enterFlat(FlatKind::BigFiles, *bytes);
+}
+
+void PaneWidget::enterFlat(FlatKind kind, qint64 minBytes)
+{
+    if (kind == FlatKind::None) {
+        endFlat();
+        return;
+    }
+    m_flatKind = kind;
+    m_flatCursor.clear();
+    m_flatMarks.clear();
+    m_flat->setMinSize(minBytes);
+    m_proxy->setSourceModel(m_flat);
+    m_view->setShowsLocationColumn(true);
+    if (kind == FlatKind::BigFiles) {
+        m_view->sortByColumn(FileModel::SizeColumn, Qt::DescendingOrder);
+    } else {
+        m_view->sortByColumn(FileModel::NameColumn, Qt::AscendingOrder);
+    }
+    m_flat->setPath(directory());
+    updateStatus();
+}
+
+void PaneWidget::endFlat()
+{
+    if (m_flatKind == FlatKind::None) {
+        return;
+    }
+    m_flatKind = FlatKind::None;
+    m_flatCursor.clear();
+    m_flatMarks.clear();
+    m_flat->stop();
+    m_view->setShowsLocationColumn(false);
+    m_view->sortByColumn(FileModel::NameColumn, Qt::AscendingOrder);
+    m_proxy->setSourceModel(m_model);
+    restoreSelection(directory());
+    syncTree(directory());
+    updateStatus();
 }

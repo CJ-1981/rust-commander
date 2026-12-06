@@ -17,6 +17,7 @@ struct FileEntry {
     QString path;      // absolute
     QString type;      // what the Type column shows, e.g. "PNG image"
     QString suffix;    // lower-case, files only
+    QString location;  // folder relative to a flat list's root; empty in a folder's listing
     qint64 size = 0;   // files only; a folder's size is computed on request
     QDateTime modified;
     QDateTime created; // when the item came into being, as the storage tells it
@@ -63,6 +64,7 @@ public:
         ModifiedColumn,
         CreatedColumn,
         ExtensionColumn,
+        LocationColumn,
         ColumnCount,
     };
     enum Role {
@@ -117,6 +119,21 @@ signals:
     void listingFinished(const QString &path);
     void listingFailed(const QString &path, const QString &error);
 
+protected:
+    virtual void load(const QString &path);
+
+    // Set while the model is destroyed, so that the worker threads stop
+    // measuring instead of holding up the destructor.
+    std::shared_ptr<std::atomic<bool>> m_cancel = std::make_shared<std::atomic<bool>>(false);
+    // Identifies the newest listing request; results of older ones are dropped.
+    quint64 m_generation = 0;
+
+    QString m_path;
+    QString m_listedPath;
+    QList<FileEntry> m_entries;
+    QString m_error;
+    bool m_loading = false;
+
 private:
     struct Listing {
         QString path;
@@ -129,7 +146,6 @@ private:
         qint64 items = 0;
     };
 
-    void load(const QString &path);
     void setFolderSize(const QString &path, qint64 bytes, qint64 items);
     QIcon iconFor(const FileEntry &entry) const;
     // The icon of the entry, drawn dimmed.
@@ -140,17 +156,6 @@ private:
     // Apart from the listings': measuring folder sizes can take minutes on a
     // slow disk, and a listing must not wait its turn behind that.
     QThreadPool m_sizePool;
-    // Set while the model is destroyed, so that the worker threads stop
-    // measuring instead of holding up the destructor.
-    std::shared_ptr<std::atomic<bool>> m_cancel = std::make_shared<std::atomic<bool>>(false);
-    // Identifies the newest listing request; results of older ones are dropped.
-    quint64 m_generation = 0;
-
-    QString m_path;
-    QString m_listedPath;
-    QList<FileEntry> m_entries;
-    QString m_error;
-    bool m_loading = false;
 
     QHash<QString, QPair<qint64, qint64>> m_folderSizes;  // path -> (bytes, items)
     bool m_sizesStale = false;  // the listing is reread after a change; the sizes are not to be trusted

@@ -189,6 +189,24 @@ QStringList Settings::columns(int pane)
     return chosen;
 }
 
+qint64 Settings::bigFilesMinBytes()
+{
+    constexpr qint64 kDefaultBigFilesBytes = 100LL * 1024 * 1024;
+    const QVariant v = values().value(QStringLiteral("files/bigFilesMinBytes"));
+    if (!v.isValid()) {
+        return kDefaultBigFilesBytes;
+    }
+    bool ok = false;
+    const qint64 n = v.toLongLong(&ok);
+    return ok && n >= 0 ? n : kDefaultBigFilesBytes;
+}
+
+void Settings::setBigFilesMinBytes(qint64 bytes)
+{
+    values().setValue(QStringLiteral("files/bigFilesMinBytes"), qMax<qint64>(0, bytes));
+    values().sync();
+}
+
 void Settings::setColumns(int pane, const QStringList &ids)
 {
     values().setValue(QString("panes/%1/columns").arg(pane), ids);

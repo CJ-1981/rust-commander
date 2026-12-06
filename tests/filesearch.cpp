@@ -82,6 +82,7 @@ private slots:
     void linksAreNotFollowedAndErrorsAreCounted();
     void theWindowSearchesAndLists();
     void theWindowStopsASearchAndKeepsWhatItFound();
+    void theWalkSkipsWhatBundlesHold();
 };
 
 void TestFileSearch::namesMatchByWordAndWildcard()
@@ -439,6 +440,37 @@ void TestFileSearch::theWindowStopsASearchAndKeepsWhatItFound()
     QVERIFY(!w.search->statusText().isEmpty());
     // Whatever was found is still listed.
     QCOMPARE(w.search->resultPaths(), w.search->resultPaths());
+}
+
+void TestFileSearch::theWalkSkipsWhatBundlesHold()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString root = temp.path();
+    writeFile(root + "/top.txt", "top");
+    makeFolder(root + "/Player.app/Contents/MacOS");
+    writeFile(root + "/Player.app/Contents/MacOS/player", "bin");
+
+    FileSearch::Query q;
+    q.folders = {root};
+    q.what = FileSearch::Query::What::Files;
+    q.recursive = true;
+    q.skipBundles = true;
+
+    QStringList paths;
+    std::atomic<bool> stop{false};
+    const FileSearch::Summary sum = FileSearch::search(
+        q, [&paths](const FileSearch::Match *m, const FileSearch::Progress &) {
+            if (m) paths.append(m->path);
+        }, stop);
+    QVERIFY(!sum.capped);
+    QVERIFY(!sum.stopped);
+#ifdef Q_OS_MAC
+    QCOMPARE(paths.size(), 1);
+    QCOMPARE(paths.at(0), QFileInfo(root + "/top.txt").absoluteFilePath());
+#else
+    QCOMPARE(paths.size(), 2);
+#endif
 }
 
 QTEST_MAIN(TestFileSearch)
