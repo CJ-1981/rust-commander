@@ -24,6 +24,7 @@
 #include "tools/PropertiesWindow.h"
 #include "ops/Thumbnails.h"
 #include "viewer/ImageViewerWindow.h"
+#include "viewer/PreviewPane.h"
 #include "viewer/ViewerWindow.h"
 
 #include <QActionGroup>
@@ -230,6 +231,8 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     m_clipboard = new FileClipboard(this);
     m_left = addPane();
     m_right = addPane();
+    m_preview = new PreviewPane(m_splitter);
+    m_splitter->addWidget(m_preview);
 
     auto *central = new QWidget;
     auto *layout = new QVBoxLayout(central);
@@ -240,6 +243,9 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     createMenus();
     createCommandLine();
     createKeyRow();
+    const bool showPreview = Settings::quickPreview();
+    m_preview->setVisible(showPreview);
+    m_actions.quickPreview->setChecked(showPreview);
     layout->addWidget(m_keyRow);
     setCentralWidget(central);
     statusBar()->hide();
@@ -335,6 +341,11 @@ PaneWidget *MainWindow::addPane()
     pane->setUndoJournal(m_undoJournal);
     connect(pane, &PaneWidget::activated, this, &MainWindow::setActivePane);
     connect(pane, &PaneWidget::stateChanged, this, &MainWindow::refreshActions);
+    connect(pane, &PaneWidget::stateChanged, this, [this, pane] {
+        if (m_preview && m_preview->isVisible() && pane == m_active) {
+            updatePreview();
+        }
+    });
     connect(pane, &PaneWidget::transferRequested, this,
             [this, pane](const QStringList &paths, bool move) { transfer(pane, paths, move); });
     connect(pane, &PaneWidget::viewRequested, this,
@@ -541,6 +552,18 @@ void MainWindow::createActions()
     a.folderTree = make(nullptr, "folder-tree", tr("Folder tree"), {key("Ctrl+Shift+T")},
                         [pane] { pane()->toggleFolderTree(); });
     a.folderTree->setCheckable(true);
+    a.quickPreview = make(&a.quickPreview, "eye", tr("Quick preview"), {key("Ctrl+Q")},
+                          [this] {
+                              const bool show = m_actions.quickPreview->isChecked();
+                              Settings::setQuickPreview(show);
+                              if (m_preview) {
+                                  m_preview->setVisible(show);
+                                  if (show) {
+                                      updatePreview();
+                                  }
+                              }
+                          });
+    a.quickPreview->setCheckable(true);
 
     make(&a.newTab, "plus", tr("New tab"), {key("Ctrl+T")}, [pane] { pane()->addTab(); });
 #ifdef Q_OS_MACOS
@@ -559,7 +582,7 @@ void MainWindow::createActions()
          [pane] { pane()->reopenClosedTab(); });
     make(&a.swapPanes, "arrow-left-right", tr("Swap panes"), {key("Ctrl+U")}, [this] {
         // The first pane goes to the end, which makes it the right one.
-        m_splitter->addWidget(m_splitter->widget(0));
+        m_splitter->insertWidget(1, m_splitter->widget(0));
     });
     // Ctrl+D is Total Commander's hotlist: the list of folders, from where
     // the active pane jumps to one. Adding a folder is in the list itself.
@@ -784,6 +807,7 @@ void MainWindow::createMenus()
     view->addAction(a.hidden);
     view->addAction(a.folderSizes);
     view->addAction(a.folderTree);
+    view->addAction(a.quickPreview);
     view->addAction(a.thumbnails);
     view->addAction(a.tiles);
     view->addSeparator();
@@ -974,6 +998,15 @@ void MainWindow::setActivePane(PaneWidget *pane)
         pane->setFocusToFiles();
     }
     refreshActions();
+    if (m_preview && m_preview->isVisible()) {
+        updatePreview();
+    }
+}
+
+void MainWindow::updatePreview()
+{
+    if (!m_preview) return;
+    m_preview->setPath(m_active ? m_active->cursorPath() : QString());
 }
 
 void MainWindow::switchPane(bool backwards)

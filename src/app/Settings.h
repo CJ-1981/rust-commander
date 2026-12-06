@@ -109,4 +109,7 @@ public:
     // The last-used rules of the multi-rename tool.
     static RenameRules::Settings multiRename();
     static void setMultiRename(const RenameRules::Settings &settings);
+
+    static bool quickPreview();
+    static void setQuickPreview(bool show);
 };

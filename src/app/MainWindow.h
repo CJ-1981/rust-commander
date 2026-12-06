@@ -14,6 +14,7 @@ class Dialogs;
 class FileClipboard;
 class OperationRunner;
 class PaneWidget;
+class PreviewPane;
 class UndoJournal;
 
 // The application window: two file panes side by side, and menus and
@@ -78,6 +79,7 @@ public:
         QAction *unselectGroup = nullptr;
         QAction *properties = nullptr;
         QAction *operations = nullptr;  // shows the operations window (the Window menu)
+        QAction *quickPreview = nullptr;
     };
 
     QAction *biggerText() const { return m_biggerText; }
@@ -102,6 +104,7 @@ public:
     QMenu *workspacesMenu() const { return m_workspaces; }
     QActionGroup *themeActions() const { return m_theme; }
     QSplitter *splitter() const { return m_splitter; }
+    PreviewPane *previewPane() const { return m_preview; }
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -127,6 +130,7 @@ private:
     void selectGroup(bool select);
     // Steps the text size, and remembers it.
     void zoomText(double factor);
+    void updatePreview();
     void showViewer(const QString &path, bool edit);
     // The pictures that walk with `path` in the image viewer: the active
     // pane's rows in their order when it lists `path`, else the pictures of
@@ -144,6 +148,7 @@ private:
     PaneWidget *m_left = nullptr;
     PaneWidget *m_right = nullptr;
     PaneWidget *m_active = nullptr;
+    PreviewPane *m_preview = nullptr;
     Dialogs *m_dialogs = nullptr;
     bool m_ownsDialogs = false;
     OperationRunner *m_runner = nullptr;

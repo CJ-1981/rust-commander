@@ -113,6 +113,16 @@ void Settings::setFolderTree(bool show)
     values().setValue("files/folderTree", show);
 }
 
+bool Settings::quickPreview()
+{
+    return values().value("files/quickPreview", false).toBool();
+}
+
+void Settings::setQuickPreview(bool show)
+{
+    values().setValue("files/quickPreview", show);
+}
+
 QString Settings::scheme()
 {
     return values().value("appearance/scheme", "default").toString();
