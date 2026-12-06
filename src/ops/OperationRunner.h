@@ -49,6 +49,9 @@ public:
 
     void copy(const QStringList &sources, const QString &targetFolder, Done done = {});
     void move(const QStringList &sources, const QString &targetFolder, Done done = {});
+    void compress(const QStringList &sources, const QString &archivePath, Done done = {});
+    void extract(const QString &archivePath, const QString &targetFolder, bool freshFolder,
+                 Done done = {});
     void remove(const QStringList &paths, Done done = {});
     void trash(const QStringList &paths, Done done = {});
     // Runs a job the window composes itself — an undo, a redo: the same

@@ -7,7 +7,7 @@ if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CMAKE_OSX_DEPLOYMENT_TARGET 13.0)
 endif()
 
-project(rust-commander VERSION 0.3.2 LANGUAGES CXX)
+project(rust-commander VERSION 0.3.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,6 +16,43 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Concurrent Svg Network)
 qt_standard_project_setup()
+
+# Vendored zlib and libarchive (static, minimal codecs/backends).
+set(ZLIB_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SKIP_INSTALL_ALL ON CACHE BOOL "" FORCE)
+add_subdirectory(third_party/zlib EXCLUDE_FROM_ALL)
+
+set(ZLIB_FOUND TRUE CACHE BOOL "" FORCE)
+set(ZLIB_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/zlib" "${CMAKE_CURRENT_BINARY_DIR}/third_party/zlib" CACHE PATH "" FORCE)
+set(ZLIB_LIBRARY zlibstatic CACHE STRING "" FORCE)
+
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(ENABLE_ZLIB ON CACHE BOOL "" FORCE)
+set(ENABLE_BZip2 OFF CACHE BOOL "" FORCE)
+set(ENABLE_LZMA OFF CACHE BOOL "" FORCE)
+set(ENABLE_ZSTD OFF CACHE BOOL "" FORCE)
+set(ENABLE_LZ4 OFF CACHE BOOL "" FORCE)
+set(ENABLE_LZO OFF CACHE BOOL "" FORCE)
+set(ENABLE_LIBB2 OFF CACHE BOOL "" FORCE)
+set(ENABLE_OPENSSL OFF CACHE BOOL "" FORCE)
+set(ENABLE_NETTLE OFF CACHE BOOL "" FORCE)
+set(ENABLE_MBEDTLS OFF CACHE BOOL "" FORCE)
+set(ENABLE_CNG OFF CACHE BOOL "" FORCE)
+set(ENABLE_ICONV OFF CACHE BOOL "" FORCE)
+set(ENABLE_LIBXML2 OFF CACHE BOOL "" FORCE)
+set(ENABLE_EXPAT OFF CACHE BOOL "" FORCE)
+set(ENABLE_PCREPOSIX OFF CACHE BOOL "" FORCE)
+set(ENABLE_PCRE2POSIX OFF CACHE BOOL "" FORCE)
+set(ENABLE_ACL OFF CACHE BOOL "" FORCE)
+set(ENABLE_XATTR OFF CACHE BOOL "" FORCE)
+set(ENABLE_TAR OFF CACHE BOOL "" FORCE)
+set(ENABLE_CPIO OFF CACHE BOOL "" FORCE)
+set(ENABLE_CAT OFF CACHE BOOL "" FORCE)
+set(ENABLE_UNZIP OFF CACHE BOOL "" FORCE)
+set(ENABLE_TEST OFF CACHE BOOL "" FORCE)
+set(ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+set(ENABLE_WERROR OFF CACHE BOOL "" FORCE)
+add_subdirectory(third_party/libarchive EXCLUDE_FROM_ALL)
 
 # Everything except main() goes into a library, so the tests can use it too.
 add_library(app_core STATIC
@@ -53,6 +90,8 @@ add_library(app_core STATIC
     src/panels/PathBar.h
     src/panels/TabBar.cpp
     src/panels/TabBar.h
+    src/ops/Archives.cpp
+    src/ops/Archives.h
     src/ops/Clipboard.cpp
     src/ops/Clipboard.h
     src/ops/FileOps.cpp
@@ -98,8 +137,8 @@ add_library(app_core STATIC
     src/tools/RenameRules.cpp
     src/tools/RenameRules.h
 )
-target_link_libraries(app_core PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::Network)
-target_include_directories(app_core PUBLIC src)
+target_link_libraries(app_core PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::Network archive_static zlibstatic)
+target_include_directories(app_core PUBLIC src third_party/libarchive/libarchive)
 target_compile_definitions(app_core PUBLIC APP_VERSION="${PROJECT_VERSION}")
 
 # The icons and the license texts, compiled into the app as ":/icons/<name>.svg".
@@ -159,7 +198,7 @@ set(CTEST_TEST_TIMEOUT 60)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     set(APP_TESTS filemodel flatmodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer previewpane
-                  multirename duplicates checksum clipboard filesearch compare dialogs commandline
+                  multirename duplicates checksum clipboard filesearch compare dialogs commandline archives
                   operationswindow thumbnails imageviewer undojournal)
     foreach(test IN LISTS APP_TESTS)
         add_executable(test_${test} tests/${test}.cpp)

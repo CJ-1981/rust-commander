@@ -17,6 +17,7 @@
 #include "app/Dialogs.h"
 #include "helpers.h"
 #include "ops/OperationRunner.h"
+#include "ops/Archives.h"
 #include "ops/OperationsWindow.h"
 #include "ops/UndoJournal.h"
 
@@ -181,6 +182,10 @@ private slots:
 
     // ---- SPEC-UNDO-001: the step a composed job pushes ----
     void aStepStopsWhereAComposedJobStops();
+
+    // ---- SPEC-ARCH-001: compress and extract jobs ----
+    void aCompressJobRunsThroughTheQueueAndCanBeStopped();
+    void anExtractJobStopsAndLeavesNothingBehind();
 };
 
 // The user presses F6 (or the Move button) twice before the pane shows that
@@ -868,6 +873,67 @@ void TestOperationRunner::aStepStopsWhereAComposedJobStops()
                  f.target() + QString("/f%1.txt").arg(i, 3, 10, QLatin1Char('0')));
         QVERIFY(QFileInfo::exists(pushed.at(i).b));
     }
+}
+
+void TestOperationRunner::aCompressJobRunsThroughTheQueueAndCanBeStopped()
+{
+    Fixture f;
+    // Create a 4 MiB file so compress takes multiple chunks and can be cancelled.
+    const QString bigFile = f.source() + QStringLiteral("/big.bin");
+    {
+        QFile file(bigFile);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QByteArray chunk(1024 * 1024, 'x');
+        for (int i = 0; i < 4; ++i)
+            file.write(chunk);
+    }
+
+    const QString zipPath = f.source() + QStringLiteral("/big.zip");
+    int done = 0;
+    QString error;
+    f.runner.compress({bigFile}, zipPath, [&](const QString &why) {
+        ++done;
+        error = why;
+    });
+    f.runner.cancel();
+    QTRY_COMPARE_WITH_TIMEOUT(done, 1, 15000);
+    QCOMPARE(error, QString());
+    QVERIFY(!QFileInfo::exists(zipPath));
+    QVERIFY(!QFileInfo::exists(zipPath + QStringLiteral(".rcpart")));
+}
+
+void TestOperationRunner::anExtractJobStopsAndLeavesNothingBehind()
+{
+    Fixture f;
+    QStringList files;
+    for (int i = 0; i < 20; ++i) {
+        const QString p = f.source() + QStringLiteral("/f%1.bin").arg(i);
+        QFile file(p);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QByteArray data(64 * 1024, '\0');
+        for (int j = 0; j < data.size(); ++j)
+            data[j] = static_cast<char>((j * 31 + i * 17) & 0xFF);
+        file.write(data);
+        files << p;
+    }
+
+    const QString zipPath = f.source() + QStringLiteral("/pack.zip");
+    int prepDone = 0;
+    f.runner.compress(files, zipPath, [&](const QString &) { ++prepDone; });
+    QTRY_COMPARE_WITH_TIMEOUT(prepDone, 1, 15000);
+    QVERIFY(QFileInfo::exists(zipPath));
+
+    int done = 0;
+    QString error;
+    f.runner.extract(zipPath, f.target(), true, [&](const QString &why) {
+        ++done;
+        error = why;
+    });
+    f.runner.cancel();
+    QTRY_COMPARE_WITH_TIMEOUT(done, 1, 15000);
+    QCOMPARE(error, QString());
+    QVERIFY(!QFileInfo::exists(f.target() + QStringLiteral("/pack")));
+    QVERIFY(!QFileInfo::exists(f.target() + QStringLiteral("/pack.rcpart")));
 }
 
 QTEST_MAIN(TestOperationRunner)

@@ -33,6 +33,7 @@
 #include "panels/SelectGroupDialog.h"
 #include "tools/PropertiesWindow.h"
 #include "app/MainWindow.h"
+#include "ops/Archives.h"
 #include "app/Settings.h"
 #include "app/Theme.h"
 #include "ops/Clipboard.h"
@@ -296,6 +297,13 @@ private slots:
     void copyPathPutsTheFolderShownInTheActivePaneOnTheClipboard();
     void withNothingToWorkOnTheTextCopiesAreDisabledButCopyPathIsNot();
     void theEditMenuAndTheContextMenuOfferTheThreeWithoutKeysOrButtons();
+
+    // ---- archives (SPEC-ARCH-001) ----
+    void compressActionsActOnTheSelectionAndSelectTheArchive();
+    void theExtractActionsFollowTheSuffixOfTheRow();
+    void extractHereUnpacksIntoThePaneShown();
+    void extractEachSelectedArchiveIntoItsOwnFolder();
+    void extractToTheOtherPaneUnpacksThere();
     void aCopyOnTheFileClipboardIsDroppedByTheTextAndACutStays();
 
     // ---- the pane's column choice is remembered (SPEC-COLS-001) ----
@@ -2843,6 +2851,130 @@ void TestMainWindow::bigFilesAsksForTheSizeAndRemembersIt()
     f.dialogs.text = QStringLiteral("nonsense");
     f.window->activePane()->findBigFiles();
     QVERIFY(!f.dialogs.told.isEmpty());
+}
+
+namespace {
+QAction *findActionByText(MainWindow &w, const QString &text)
+{
+    for (QAction *a : w.findChildren<QAction *>()) {
+        if (a->text() == text)
+            return a;
+    }
+    return nullptr;
+}
+struct DummyProgress : FileOps::Progress {
+    bool tick(qint64, qint64, const QString &) override { return true; }
+};
+}  // namespace
+
+void TestMainWindow::compressActionsActOnTheSelectionAndSelectTheArchive()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.click(f.left(), QStringLiteral("one.txt"));
+    QAction *compressZip = findActionByText(*f.window, QStringLiteral("Compress to .zip"));
+    QVERIFY(compressZip);
+    QVERIFY(compressZip->isEnabled());
+    compressZip->trigger();
+
+    const QString expectedZip = f.a + QStringLiteral("/one.zip");
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(expectedZip), 10000);
+    QVERIFY(!QFileInfo::exists(expectedZip + QStringLiteral(".rcpart")));
+    QTRY_COMPARE_WITH_TIMEOUT(f.left()->cursorPath(), expectedZip, 5000);
+}
+
+void TestMainWindow::theExtractActionsFollowTheSuffixOfTheRow()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    DummyProgress prog;
+    QString err;
+    const QString zipPath = f.a + QStringLiteral("/one.zip");
+    QVERIFY(Archives::compress({f.a + QStringLiteral("/one.txt")}, zipPath, prog, &err));
+    f.left()->refresh();
+    QVERIFY(f.settle());
+
+    QAction *exHere = findActionByText(*f.window, QStringLiteral("Extract here"));
+    QAction *exOwn = findActionByText(*f.window, QStringLiteral("Extract to its own folder"));
+    QAction *exOther = findActionByText(*f.window, QStringLiteral("Extract to the other pane"));
+    QVERIFY(exHere && exOwn && exOther);
+
+    f.click(f.left(), QStringLiteral("one.txt"));
+    QCoreApplication::processEvents();
+    QVERIFY(!exHere->isEnabled());
+    QVERIFY(!exOwn->isEnabled());
+    QVERIFY(!exOther->isEnabled());
+
+    f.click(f.left(), QStringLiteral("one.zip"));
+    QCoreApplication::processEvents();
+    QVERIFY(exHere->isEnabled());
+    QVERIFY(exOwn->isEnabled());
+    QVERIFY(exOther->isEnabled());
+}
+
+void TestMainWindow::extractHereUnpacksIntoThePaneShown()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    DummyProgress prog;
+    QString err;
+    const QString noteZip = f.a + QStringLiteral("/note.zip");
+    QVERIFY(Archives::compress({f.b + QStringLiteral("/note.txt")}, noteZip, prog, &err));
+    f.left()->refresh();
+    QVERIFY(f.settle());
+
+    f.click(f.left(), QStringLiteral("note.zip"));
+    QAction *exHere = findActionByText(*f.window, QStringLiteral("Extract here"));
+    QVERIFY(exHere && exHere->isEnabled());
+    exHere->trigger();
+
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(f.a + QStringLiteral("/note.txt")), 10000);
+}
+
+void TestMainWindow::extractEachSelectedArchiveIntoItsOwnFolder()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    DummyProgress prog;
+    QString err;
+    const QString zip1 = f.a + QStringLiteral("/first.zip");
+    const QString zip2 = f.a + QStringLiteral("/second.zip");
+    QVERIFY(Archives::compress({f.a + QStringLiteral("/one.txt")}, zip1, prog, &err));
+    QVERIFY(Archives::compress({f.b + QStringLiteral("/note.txt")}, zip2, prog, &err));
+    f.left()->refresh();
+    QVERIFY(f.settle());
+
+    f.click(f.left(), QStringLiteral("first.zip"));
+    QTest::keyClick(f.left()->files(), Qt::Key_Space);
+    f.click(f.left(), QStringLiteral("second.zip"));
+    QTest::keyClick(f.left()->files(), Qt::Key_Space);
+    QCoreApplication::processEvents();
+
+    QAction *exOwn = findActionByText(*f.window, QStringLiteral("Extract to its own folder"));
+    QVERIFY(exOwn && exOwn->isEnabled());
+    exOwn->trigger();
+
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(f.a + QStringLiteral("/first/one.txt")), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(f.a + QStringLiteral("/second/note.txt")), 10000);
+}
+
+void TestMainWindow::extractToTheOtherPaneUnpacksThere()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    DummyProgress prog;
+    QString err;
+    const QString zipPath = f.a + QStringLiteral("/pack.zip");
+    QVERIFY(Archives::compress({f.a + QStringLiteral("/one.txt")}, zipPath, prog, &err));
+    f.left()->refresh();
+    QVERIFY(f.settle());
+
+    f.click(f.left(), QStringLiteral("pack.zip"));
+    QAction *exOther = findActionByText(*f.window, QStringLiteral("Extract to the other pane"));
+    QVERIFY(exOther && exOther->isEnabled());
+    exOther->trigger();
+
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(f.b + QStringLiteral("/one.txt")), 10000);
 }
 
 QTEST_MAIN(TestMainWindow)

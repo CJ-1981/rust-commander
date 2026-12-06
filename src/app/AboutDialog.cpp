@@ -41,6 +41,8 @@ QList<Component> components()
         {tr("%1: GNU General Public License, version 3").arg(qt), "qt-gpl-3.0.txt"},
         {tr("Lucide icons: ISC license, and the MIT license for the icons from Feather"),
          "lucide.txt"},
+        {tr("libarchive: 2-clause BSD license"), "libarchive.txt"},
+        {tr("zlib: zlib license"), "zlib.txt"},
     };
 }
 

@@ -40,6 +40,7 @@
         <file>icons/plus.svg</file>
         <file>icons/refresh-cw.svg</file>
         <file>icons/scissors.svg</file>
+        <file>icons/file-archive.svg</file>
         <file>icons/search.svg</file>
         <file>icons/square-pen.svg</file>
         <file>icons/sun-moon.svg</file>
@@ -53,7 +54,9 @@
         <!-- The license texts shown in the About box. The Lucide text is the
              same as icons/LICENSE.lucide; the LGPLv3 refers to the GPLv3. -->
         <file>licenses/lucide.txt</file>
+        <file>licenses/libarchive.txt</file>
         <file>licenses/qt-gpl-3.0.txt</file>
         <file>licenses/qt-lgpl-3.0.txt</file>
+        <file>licenses/zlib.txt</file>
     </qresource>
 </RCC>
