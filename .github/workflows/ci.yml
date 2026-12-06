@@ -206,6 +206,7 @@ jobs:
           # WebP and TIFF come with qtimageformats, the SVG plugin with
           # qtsvg; without all three, WebP and TIFF pictures would fall back
           # to the type icon in the shipped build.
+          app="build/bin/rust-commander.app"
           plugins=$(ls "$app/Contents/PlugIns/imageformats/")
           echo "$plugins"
           missing=""

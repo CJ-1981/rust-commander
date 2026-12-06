@@ -54,6 +54,9 @@ set(ENABLE_TEST OFF CACHE BOOL "" FORCE)
 set(ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
 set(ENABLE_WERROR OFF CACHE BOOL "" FORCE)
 add_subdirectory(third_party/libarchive EXCLUDE_FROM_ALL)
+if(MSVC)
+    target_compile_definitions(archive_static PRIVATE HAVE_WCSCPY=1 HAVE_WCSLEN=1)
+endif()
 
 # Everything except main() goes into a library, so the tests can use it too.
 add_library(app_core STATIC
