@@ -35,10 +35,8 @@ work sits in the main checkout.
 | SPEC-SORT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `SORT-001`. Plan committed (`6e03442`), self-reviewed only. Tier M, not the S of its brief; depends on THUMB-001 and COLS-001. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
 | SPEC-PANELS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PANELS-001`. Plan committed (`fdff40e`), self-reviewed only. Depends on THUMB-001, TABS-001 and COLS-001, and runs last of the four. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
 | SPEC-EDIT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `EDIT-001`. Plan committed (`12c50f7`), self-reviewed only. No dependency on a running SPEC. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
-| SPEC-ARCH-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `ARCH-001`. Plan committed (`2157a53`), self-reviewed only. Tier L, not the M of its brief; vendoring libarchive and zlib is the owner's decision. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
 | SPEC-DIRCMP-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `DIRCMP-001`. Plan committed (`a77263e`), self-reviewed only It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
 | SPEC-CLIPHIST-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `CLIPHIST-001`. Plan committed (`2f03902`), self-reviewed only A draft at the top of Tier M, not audit-ready. It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
-| SPEC-FLAT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `FLAT-001`. Plan committed (`4b99bec`), self-reviewed only Tier L, not the M of its brief. It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
 | SPEC-PALETTE-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PALETTE-001`. Plan committed (`2e3bac5`), self-reviewed only: it waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
 
 ## State when this was written
@@ -462,4 +460,9 @@ column.
   (`WT-thumb-images`, merged into `main` at `cf3ac7b` on 2026-12-05).
 - `UNDO-001` is planned, run, synced and merged as `SPEC-UNDO-001`
   (`WT-undo-history`, merged into `main` at `2c67140` on 2026-12-05).
+- `SPEC-RENAME-001` (batch rename swap/cycle, all-or-nothing rollback, saved settings), `SPEC-COMPARE-001` (hide unchanged lines, image compare, byte compare), `SPEC-DND-001` (drag onto favorites, drag action label, spring-loaded folders), and `SPEC-PREVIEW-001` (Quick Preview pane) are planned, run, and merged into `main` on 2026-12-06.
+- `FLAT-001` is planned, run, and merged into `main` as `SPEC-FLAT-001` on 2026-12-06.
+- `ARCH-001` is planned, run, and merged into `main` as `SPEC-ARCH-001` (`e048658`) on 2026-12-06.
+- `ARCH-002` is planned, run, and merged into `main` as `SPEC-ARCH-002` on 2026-12-06.
+- `SEARCH-001` is planned, run, and merged into `main` as `SPEC-SEARCH-001` on 2026-12-06.
 
