@@ -52,6 +52,10 @@ public:
         QAction *typePath = nullptr;
         QAction *flat = nullptr;
         QAction *bigFiles = nullptr;
+#ifdef Q_OS_MACOS
+        QAction *spotlightSearch = nullptr;
+        QAction *recents = nullptr;
+#endif
         QAction *refresh = nullptr;
         QAction *filter = nullptr;
         QAction *selectAll = nullptr;

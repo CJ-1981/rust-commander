@@ -2,6 +2,9 @@
 
 #include "FileModel.h"
 #include "FlatModel.h"
+#ifdef Q_OS_MACOS
+#include "tools/SpotlightSearch.h"
+#endif
 #include "FileProxyModel.h"
 #include "FileView.h"
 #include "PathBar.h"
@@ -2317,6 +2320,11 @@ void PaneWidget::endFlat()
     m_flatCursor.clear();
     m_flatMarks.clear();
     m_flat->stop();
+#ifdef Q_OS_MACOS
+    if (m_spotlight) {
+        m_spotlight->stop();
+    }
+#endif
     m_view->setShowsLocationColumn(false);
     m_view->sortByColumn(FileModel::NameColumn, Qt::AscendingOrder);
     m_proxy->setSourceModel(m_model);
@@ -2324,3 +2332,74 @@ void PaneWidget::endFlat()
     syncTree(directory());
     updateStatus();
 }
+
+#ifdef Q_OS_MACOS
+void PaneWidget::showSpotlightSearch(const QString &query)
+{
+    if (query.trimmed().isEmpty()) {
+        return;
+    }
+    if (!m_spotlight) {
+        m_spotlight = new SpotlightSearch(this);
+        connect(m_spotlight, &SpotlightSearch::entriesFound,
+                m_flat, &FlatModel::appendExternalEntries);
+        connect(m_spotlight, &SpotlightSearch::finished,
+                this, [this](int, bool capped, bool stopped) {
+            if (m_flatKind == FlatKind::Spotlight || m_flatKind == FlatKind::Recents) {
+                m_flat->finishExternalListing(capped, stopped);
+                updateStatus();
+            }
+        });
+        connect(m_spotlight, &SpotlightSearch::failed,
+                this, [this](const QString &) {
+            if (m_flatKind == FlatKind::Spotlight || m_flatKind == FlatKind::Recents) {
+                m_flat->finishExternalListing(false, false);
+                updateStatus();
+            }
+        });
+    }
+    m_spotlight->stop();
+    m_flatKind = FlatKind::Spotlight;
+    m_flatCursor.clear();
+    m_flatMarks.clear();
+    m_proxy->setSourceModel(m_flat);
+    m_view->setShowsLocationColumn(true);
+    m_view->sortByColumn(FileModel::NameColumn, Qt::AscendingOrder);
+    m_flat->beginExternalListing();
+    updateStatus();
+    m_spotlight->searchByName(query);
+}
+
+void PaneWidget::showRecents()
+{
+    if (!m_spotlight) {
+        m_spotlight = new SpotlightSearch(this);
+        connect(m_spotlight, &SpotlightSearch::entriesFound,
+                m_flat, &FlatModel::appendExternalEntries);
+        connect(m_spotlight, &SpotlightSearch::finished,
+                this, [this](int, bool capped, bool stopped) {
+            if (m_flatKind == FlatKind::Spotlight || m_flatKind == FlatKind::Recents) {
+                m_flat->finishExternalListing(capped, stopped);
+                updateStatus();
+            }
+        });
+        connect(m_spotlight, &SpotlightSearch::failed,
+                this, [this](const QString &) {
+            if (m_flatKind == FlatKind::Spotlight || m_flatKind == FlatKind::Recents) {
+                m_flat->finishExternalListing(false, false);
+                updateStatus();
+            }
+        });
+    }
+    m_spotlight->stop();
+    m_flatKind = FlatKind::Recents;
+    m_flatCursor.clear();
+    m_flatMarks.clear();
+    m_proxy->setSourceModel(m_flat);
+    m_view->setShowsLocationColumn(true);
+    m_view->sortByColumn(FileModel::ModifiedColumn, Qt::DescendingOrder);
+    m_flat->beginExternalListing();
+    updateStatus();
+    m_spotlight->searchRecents();
+}
+#endif

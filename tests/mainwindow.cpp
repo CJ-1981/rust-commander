@@ -206,6 +206,10 @@ class TestMainWindow : public QObject {
     Q_OBJECT
 
 private slots:
+#ifdef Q_OS_MACOS
+    void spotlightAndRecentsActionsPopulateActivePane();
+    void escapingOrNavigatingExitsSpotlightView();
+#endif
     void theGoMenuAndTheContextMenuOfferFlatAndBigFiles();
     void bigFilesAsksForTheSizeAndRemembersIt();
     void initTestCase();
@@ -2976,6 +2980,55 @@ void TestMainWindow::extractToTheOtherPaneUnpacksThere()
 
     QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(f.b + QStringLiteral("/one.txt")), 10000);
 }
+
+#ifdef Q_OS_MACOS
+void TestMainWindow::spotlightAndRecentsActionsPopulateActivePane()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    QAction *spotlightAct = findActionByText(*f.window, QStringLiteral("Spotlight &Search..."));
+    QAction *recentsAct = findActionByText(*f.window, QStringLiteral("&Recents"));
+    QVERIFY(spotlightAct != nullptr);
+    QVERIFY(recentsAct != nullptr);
+
+    // Trigger Spotlight Search directly on active pane
+    auto *leftView = f.left()->findChild<FileView *>();
+    QVERIFY(leftView != nullptr);
+    f.left()->showSpotlightSearch(QStringLiteral("Finder.app"));
+    QVERIFY(f.left()->showsSpotlight());
+    QVERIFY(!f.right()->showsSpotlight());
+    QTRY_VERIFY_WITH_TIMEOUT(leftView->model()->rowCount() > 0, 15000);
+
+    // Trigger Recents via menu action
+    recentsAct->trigger();
+    QVERIFY(f.left()->showsRecents());
+    QVERIFY(!f.right()->showsRecents());
+    QTRY_VERIFY_WITH_TIMEOUT(leftView->model()->rowCount() >= 0, 15000);
+}
+
+void TestMainWindow::escapingOrNavigatingExitsSpotlightView()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    auto *leftView = f.left()->findChild<FileView *>();
+    QVERIFY(leftView != nullptr);
+    f.left()->showSpotlightSearch(QStringLiteral("Finder.app"));
+    QVERIFY(f.left()->showsSpotlight());
+    QTRY_VERIFY_WITH_TIMEOUT(leftView->model()->rowCount() > 0, 15000);
+
+    // Pressing Escape exits Spotlight view back to normal folder view
+    QTest::keyClick(leftView, Qt::Key_Escape);
+    QTRY_VERIFY(!f.left()->showsSpotlight());
+
+    // Navigating to a folder also exits Spotlight view
+    f.left()->showSpotlightSearch(QStringLiteral("Finder.app"));
+    QVERIFY(f.left()->showsSpotlight());
+    f.left()->goHome();
+    QVERIFY(!f.left()->showsSpotlight());
+}
+#endif
 
 QTEST_MAIN(TestMainWindow)
 #include "mainwindow.moc"

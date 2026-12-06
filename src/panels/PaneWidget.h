@@ -18,6 +18,9 @@ class QDragEnterEvent;
 class QDropEvent;
 class FileModel;
 class FlatModel;
+#ifdef Q_OS_MACOS
+class SpotlightSearch;
+#endif
 class FileProxyModel;
 class ThumbnailProvider;
 class QFileSystemModel;
@@ -210,6 +213,12 @@ public:
     void setShowsFlat(bool on);
     void findBigFiles();
     void setShowsBigFiles(bool on);
+#ifdef Q_OS_MACOS
+    bool showsSpotlight() const { return m_flatKind == FlatKind::Spotlight; }
+    bool showsRecents() const { return m_flatKind == FlatKind::Recents; }
+    void showSpotlightSearch(const QString &query);
+    void showRecents();
+#endif
 
     // Doing things, on the selection and the cursor of this pane
     void openCursor();
@@ -365,9 +374,12 @@ private:
 
     Dialogs &m_dialogs;
     OperationRunner &m_runner;
-    enum class FlatKind { None, AllFiles, BigFiles };
+    enum class FlatKind { None, AllFiles, BigFiles, Spotlight, Recents };
     void enterFlat(FlatKind kind, qint64 minBytes = -1);
     void endFlat();
+#ifdef Q_OS_MACOS
+    SpotlightSearch *m_spotlight = nullptr;
+#endif
 
     FileModel *m_model;
     FlatModel *m_flat;
