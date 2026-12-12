@@ -28,28 +28,33 @@ confirms the terminal table before any edit (plan.md §C, §L M0).
   installed plus Command Prompt (Windows); the choice is remembered;
   `Shell` starts it, falling back to the platform default when the
   chosen one is gone.
-- **REQ-SETTINGS-005** — The shortcut page lists every menu command
-  that carries a shortcut — the palette's gather, no hand list — each
-  row with the stripped name and the keys as the function-key row
-  spells them, in menu order; keyless commands are not listed.
+- **REQ-SETTINGS-005** — The shortcut page lists every command a menu
+  reaches that carries a shortcut — the palette's gather, no hand
+  list — each row with the stripped name and the keys as the
+  function-key row spells them, in menu order; keyless commands are
+  not listed, and neither is a keyed command that is in no menu.
 - **REQ-SETTINGS-006** — Picking a command and pressing a combination
   gives it to the command's action; the change stands at once in the
   menus, tool tips and key row; the command runs from the new key, not
   the old; nothing else about it changes. The capture replaces the
   whole key list.
-- **REQ-SETTINGS-007** — A combination another command carries is
-  refused, named, and both commands stay as they were.
+- **REQ-SETTINGS-007** — A combination another command of the window
+  carries, in a menu or not, is refused, named, and both commands stay
+  as they were; every shortcut and every key of a multi-key command
+  counts, whatever the shortcut contexts.
 - **REQ-SETTINGS-008** — Fixed keys are refused as new keys: Tab and
   Shift+Tab, the file list's own keys, modifier-less letters and
-  digits, macOS's system keys (`Ctrl+H`, `Ctrl+Tab`, `Ctrl+Shift+Tab`,
-  `Ctrl+Space`); Cut/Copy/Paste keep their file-list-only context
+  digits, the system keys (`Ctrl+H`, `Ctrl+Tab`, `Ctrl+Shift+Tab`,
+  `Ctrl+Space` on macOS; `Alt+F4` and `F10` on Windows); Cut/Copy/Paste keep their file-list-only context
   whatever key they carry.
 - **REQ-SETTINGS-009** — Reset one gives a command back every born key
-  of this platform; Reset all does it for all and empties the
+  of this platform, kept aside before any remembered key is applied; Reset all does it for all and empties the
   overrides.
 - **REQ-SETTINGS-010** — Changed keys are remembered between starts,
-  stored per command id and applied when the window is built; a store
-  without overrides leaves every command exactly as born.
+  stored per command id and applied when the window is built, after
+  each command's own keys were kept aside as its defaults; a store
+  without overrides, or with an id the window no longer knows, leaves
+  every command exactly as born.
 
 ## Acceptance criteria
 
@@ -63,15 +68,15 @@ its slot and milestone.
 | AC-003 | REQ-SETTINGS-003 | mainwindow · `aDialogRowDoesWhatTheMenuCommandDoes` |
 | AC-004 | REQ-SETTINGS-004 | shell · `theKnownTerminalsAreOfferedAndTheChoiceIsStored`, `theStoredChoiceIsUsedAndAnAbsentOneFallsBack` |
 | AC-005 | REQ-SETTINGS-005 | mainwindow · `theShortcutPageListsEveryMenuCommandWithoutAHandList` |
-| AC-006 | REQ-SETTINGS-006 | mainwindow · `aChangedKeyRunsTheCommandFromTheNewKeyAndShowsEverywhere` |
+| AC-006 | REQ-SETTINGS-006 | mainwindow · `aChangedKeyRunsTheCommandFromTheNewKeyAndShowsEverywhere`, `noToolTipOrPlaceholderKeepsAnOldKey` |
 | AC-007 | REQ-SETTINGS-007 | mainwindow · `aKeyAnotherCommandCarriesIsRefusedAndNamed` |
 | AC-008 | REQ-SETTINGS-008 | mainwindow · `theFixedKeysAreRefusedAndTheClipboardTrioKeepsItsContext` |
 | AC-009 | REQ-SETTINGS-009 | mainwindow · `oneDefaultComesBackAndResetAllBringsEveryOneBack` |
-| AC-010 | REQ-SETTINGS-010 | mainwindow · `aChangedKeySurvivesARestartAndAnOldStoreChangesNothing` |
+| AC-010 | REQ-SETTINGS-010 | mainwindow · `aChangedKeySurvivesARestartAndAnOldStoreChangesNothing`, `aWindowBuiltOverAStoreStillKnowsTheBornKeysAndResetsToThem` |
 
 Expected totals (the deltas are the claim; absolutes re-measured at
-M0): `test_mainwindow` +9 slots -> `Totals: 61 passed, 0 failed, 0
-skipped` (measured before on 2026-12-05: 52); `test_shell` +2 slots ->
+M0): `test_mainwindow` +11 slots -> `Totals: 94 passed, 0 failed, 0
+skipped` (measured before on 2026-12-12: 83); `test_shell` +2 slots ->
 7 (measured: 5); `test_commandline` 9 and `test_dialogs` 10 unchanged.
 
 ## Files to modify

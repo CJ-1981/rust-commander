@@ -218,12 +218,15 @@ criteria over eleven tests; none run yet):
   folder shown, falling back to the platform's default — Terminal, or
   Command Prompt — when the stored one is no longer on disk.
 - **REQ-SETTINGS-005** — While the shortcut page is shown, the dialog
-  shall list every command of the window that carries a shortcut,
-  gathered by walking the menus themselves with no list kept by hand —
-  the palette's gather — each row carrying the command's name without
-  its mnemonic ampersand and its key or keys written the way the
-  function-key row writes them, in the menus' own order; the commands
-  of the palette that have no key shall not be listed.
+  shall list every command that a menu of the window reaches and that
+  carries a shortcut, gathered by walking the menus themselves with no
+  list kept by hand — the palette's gather — each row carrying the
+  command's name without its mnemonic ampersand and its key or keys
+  written the way the function-key row writes them, in the menus' own
+  order; the commands of the palette that have no key shall not be
+  listed, and neither shall a command that carries a key but is in no
+  menu — its key stays protected by REQ-SETTINGS-007.
+
 - **REQ-SETTINGS-006** — When the user picks a command on the shortcut
   page and presses a key combination, the dialog shall give that
   combination to the command's action as its shortcut; the change shall
@@ -234,24 +237,32 @@ criteria over eleven tests; none run yet):
   replaces the command's whole key list; `plan.md` §E records it for
   the owner with the alternative.)
 - **REQ-SETTINGS-007** — When the combination pressed for one command
-  is already carried by another command of the window, the dialog shall
-  refuse it, shall say which command holds it, and shall leave both
-  commands as they were.
+  is already carried by another command of the window, in a menu or
+  not, the dialog shall refuse it, shall say which command holds it,
+  and shall leave both commands as they were. Every shortcut of the
+  window counts, whoever made it, and every key of a command that has
+  several; two commands of this window shall not share a key whatever
+  their shortcut contexts, because the file list lies inside each.
+
 - **REQ-SETTINGS-008** — The dialog shall refuse, as a new key for any
   command, the keys that are not the window's to give: Tab and
   Shift+Tab, the keys the file list itself consumes, the keys the
-  system keeps on macOS, and a keyless combination — a letter or digit
+  system keeps (on macOS those the README names, on Windows `Alt+F4`
+  and `F10`), and a keyless combination — a letter or digit
   without a modifier — that the quick search would swallow; the fixed
   list is the one `plan.md` §G fixes from the README. The Cut, Copy and
   Paste commands shall keep their file-list-only shortcut context
   whatever key they carry, so those keys stay a text field's own.
 - **REQ-SETTINGS-009** — When the user asks one command to put its
   default back, the dialog shall give that command back every key it is
-  born with on this platform; and Reset all shall do the same for every
+  born with on this platform — the keys the code gives it, kept aside
+  before any remembered key is applied, never the key the action holds
+  at that moment; and Reset all shall do the same for every
   command at once, leaving the store without overrides.
 - **REQ-SETTINGS-010** — The dialog shall remember every changed key
   between starts, stored per command and applied to the actions when
-  the window is built; and where the store holds no changed key for a
+  the window is built, after each command's own keys have been kept
+  aside as its defaults; and where the store holds no changed key for a
   command — a store from before this SPEC, or after Reset all — that
   command shall carry exactly the keys the code gives it, so an old
   store changes nothing.

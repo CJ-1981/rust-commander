@@ -184,6 +184,24 @@
 - plan_complete_at: 2026-12-05T00:00:00Z
 - plan_status: audit-ready
 
+## Plan audit
+
+- plan-audit iteration 1 (2026-12-05): **FAIL**, score 0.84 against
+  0.80 (`.moai/reports/plan-audit/SPEC-SETTINGS-001-review-1.md`):
+  2 BLOCKING (the conflict check could not see the menuless command
+  line; Reset would have restored the stored key), 1 MAJOR (three
+  tool tips and a placeholder embedding a key were missed), 6 MINOR.
+- Findings applied in place: `plan.md` on 2026-12-12 by the revising
+  agent, then brought into the other five files on 2026-12-12 by the
+  orchestrator, solo. `plan.md` §E fixes the order (born keys kept
+  aside before the remembered ones are applied), §F the conflict check
+  over every shortcut of the window, §G the Windows system keys.
+- Citations: `plan.md` is pinned to `main` at `333f556`. The line
+  numbers in `research.md` are those of `b5fdc0b` and are re-read at
+  M0.
+- plan-audit iteration 2: **not run**. No verdict is claimed for the
+  revision.
+
 ## §E.2 Run-phase Evidence
 
 _<pending run-phase>_

@@ -15,33 +15,15 @@ QT_QPA_PLATFORM=offscreen ./build/bin/test_mainwindow
 QT_QPA_PLATFORM=offscreen ./build/bin/test_shell
 ```
 
-Before-counts, measured 2026-12-05 (offscreen, binaries built 15:29
-from `src` at `e900de2`): `test_mainwindow` `Totals: 52 passed, 0
-failed, 0 skipped` (50 test slots plus QtTest's `initTestCase()` and
-`cleanupTestCase()`); `test_shell` `Totals: 5 passed, 0 failed, 0
-skipped` (3 slots). The run re-measures before the first edit —
-`SPEC-PALETTE-001` adds its own nine slots to `test_mainwindow` and
-`SPEC-THUMB-001` its program before this run starts (`plan.md` §0) —
-and every total below is judged as **before + the delta**:
-`test_mainwindow` +9 -> `Totals: 61 passed, 0 failed, 0 skipped` on
-today's baseline; `test_shell` +2 -> 7. The neighbours are unchanged by
-this SPEC: `test_commandline` 9, `test_dialogs` 10, as measured today.
-
-Scope check for this SPEC (equals `plan.md` §P; nothing outside it —
-`PaneWidget.cpp`'s three tooltip-follow lines are the one pane
-exception):
-
-`git diff --name-only -- src tests resources CMakeLists.txt`
-
-Keys in the scenarios are spelled through the actions themselves (the
-`tabsHaveTheirKeys` shape, `tests/mainwindow.cpp:418`) or through
-`pressSequence` (`:51-55`), so the owner's choice of the dialog's key
-or of any default does not touch them (`plan.md` §D).
-
-The developer's real settings are never read: both programs point the
-store at a temporary folder in `initTestCase` and clear it in `init()`
-(`tests/mainwindow.cpp:241-251`; `tests/shell.cpp` gains the same two —
-`plan.md` §N H-7).
+Before-counts, measured 2026-12-05 (offscreen) and re-measured by the
+plan on 2026-12-12 (`main` at `333f556`): `test_mainwindow` `Totals:
+83 passed, 0 failed, 0 skipped` (81 test slots plus QtTest's
+`initTestCase()` and `cleanupTestCase()`); `test_shell` `Totals: 5
+passed, 0 failed, 0 skipped` (3 slots). The run re-measures before the
+first edit, and every total below is judged as **before + the delta**:
+`test_mainwindow` +11 slots -> `Totals: 94 passed, 0 failed, 0
+skipped`; `test_shell` +2 -> 7. The neighbours are unchanged by this
+SPEC.
 
 ## §D AC Matrix
 
@@ -51,12 +33,12 @@ store at a temporary folder in `initTestCase` and clear it in `init()`
 | AC-002 | `typingFindsARowOnAnotherPageAndSaysWhenNothingMatches`: the dialog opened | "term" is typed; then "font"; then gibberish ("zzzz"); then the field is cleared | after "term": the terminal row is shown and the terminal page is the one shown; after "font": the text-size row is shown (a search word, not the label); after the gibberish: a nothing-matches note and no rows; after the clearing: every row of every page is back | REQ-SETTINGS-002 |
 | AC-003 | `aDialogRowDoesWhatTheMenuCommandDoes`: the dialog opened on the fixture window, the row list noted | the theme-mode row is set to Dark; the scheme row is set to Monokai; the text-size row is stepped up; the hidden-files row is toggled; the folder-tree row is toggled; the updater row is toggled | `Settings::themeMode()` is `Dark` and the mode row's tick moved as the menu's Dark action's does (`theThemeChoiceIsRemembered`'s assertions, `tests/mainwindow.cpp:632-635`); `Settings::scheme()` is `"monokai"` and the window's palette moved (the `aNamedSchemePaintsAndIsRemembered` shape, `tests/mainwindow.cpp:501-519`); `Settings::textScale()` moved by the same factor `zoomText` steps; `a.hidden->isChecked()` flipped and the active pane's `showsHidden()` answers the other way; `Settings::folderTree()` flipped; `Settings::updatesAtStart()` flipped; the seven mirrored rows exist in the dialog's row list | REQ-SETTINGS-003 |
 | AC-004 | shell · `theKnownTerminalsAreOfferedAndTheChoiceIsStored`: no choice stored. `theStoredChoiceIsUsedAndAnAbsentOneFallsBack`: a stored id | `Shell::terminalChoices()` is read; an id is stored through `Settings::setTerminalApp` and read back; then a known id is stored and `Shell::terminalCommand` is asked; then an id that matches nothing on disk is stored and it is asked again | the list is non-empty and names Terminal first (macOS) / contains Command Prompt (Windows); the stored id round-trips; with the known id: the command names that terminal (`open -b <id>` shape on macOS; the `wt.exe` branch's shape on Windows); with the absent id: the command is the platform default (`open -a Terminal` / `cmd.exe`); with nothing stored: today's command, unchanged | REQ-SETTINGS-004 |
-| AC-005 | `theShortcutPageListsEveryMenuCommandWithoutAHandList`: the dialog opened on its shortcut page | the page's rows are compared against the window's gathered commands filtered to keyed ones — the test walks the menus itself, as the palette's own proof does | the two lists match: every row's text is an action's stripped text and its key label is exactly that action's `shortcuts().first().toString()`; the two Copy rows are both present with different key labels; `a.commandLine` (in no menu) is absent; no row shows a stray `&`; the rows stand in the menus' own order | REQ-SETTINGS-005 |
+| AC-005 | `theShortcutPageListsEveryMenuCommandWithoutAHandList`: the dialog opened on its shortcut page | the page's rows are compared against the window's gathered commands filtered to keyed ones — the test walks the menus itself, as the palette's own proof does | the two lists match: every row's text is an action's stripped text and its key label is exactly that action's `shortcuts().first().toString()`; the two Copy rows are both present with different key labels; `a.commandLine` (`Ctrl+K`, in no menu) is absent — the page lists what a menu reaches; no row shows a stray `&`; the rows stand in the menus' own order | REQ-SETTINGS-005 |
 | AC-006 | `aChangedKeyRunsTheCommandFromTheNewKeyAndShowsEverywhere`: the dialog on its shortcut page, Rename's row picked | `Ctrl+J` is captured on the strip; then `rename->shortcut()` is triggered through `QTest::keySequence` on the window; then Shift+F6 is pressed | the action's shortcut is `Ctrl+J`; the scripted dialogs were asked for a name (the command ran, the `nameTab` shape, `tests/mainwindow.cpp:157-164`); after Shift+F6 nothing was asked (the old key is free); the function-key row's Rename button label carries `Ctrl+J`; Rename's tooltip ends `(Ctrl+J)`; the pane tool bar's Rename button tooltip carries `Ctrl+J` too; the action's text, icon and enabled state are what they were | REQ-SETTINGS-006 |
-| AC-007 | `aKeyAnotherCommandCarriesIsRefusedAndNamed`: the dialog on its shortcut page, Filter's row picked | `Ctrl+U` (Swap panes') is captured; then Filter's own `Ctrl+F` is captured again | the change is refused and the script's `told` names Swap panes; Filter still carries `Ctrl+F`; Swap panes still carries `Ctrl+U`; the re-capture of Filter's own key commits as a no-op | REQ-SETTINGS-007 |
-| AC-008 | `theFixedKeysAreRefusedAndTheClipboardTrioKeepsItsContext`: the dialog on its shortcut page, any row picked; the command line focused in the second half | Tab is captured; a bare letter (`g`) is captured; on macOS `Ctrl+H` is captured (the slot is `#ifdef`-split like the defaults); then Paste is changed to `Ctrl+B`, and `Ctrl+B` is pressed on the file list; `cutAndPasteTheText` (`tests/mainwindow.cpp:81-92`) runs on the command line | each fixed capture is refused with its reason and nothing changed; `Ctrl+B` on the file list pasted (the `ctrlCXAndVActOnTheActivePaneFromTheFileList` shape, `:1261`); in the command line `Ctrl+A`/`Ctrl+C`/`Ctrl+X`/`Ctrl+V` still edit the text and the focus never left the field | REQ-SETTINGS-008 |
-| AC-009 | `oneDefaultComesBackAndResetAllBringsEveryOneBack`: Rename changed to `Ctrl+J` and Paste to `Ctrl+B` | Reset is asked for Rename; then Reset all | Rename's shortcuts are its born list again (`Shift+F6, F2` on this platform), the store's `shortcuts/rename` is gone, Paste still carries `Ctrl+B`; after Reset all: Paste is born again (`Ctrl+V`), and `Settings::values()` holds no `shortcuts/` key at all | REQ-SETTINGS-009 |
-| AC-010 | `aChangedKeySurvivesARestartAndAnOldStoreChangesNothing`: Rename changed to `Ctrl+J` against the slot's store | a second `MainWindow` is built over the same store (a second `Fixture` in the slot); then a third window over a fresh store | the second window's `rename->shortcut()` is `Ctrl+J`, its key-row label and tooltip already carrying it, before anything else is done; the third window is born with `Shift+F6, F2` and the store holds no `shortcuts/` key | REQ-SETTINGS-010 |
+| AC-007 | `aKeyAnotherCommandCarriesIsRefusedAndNamed`: the dialog on its shortcut page, Filter's row picked | `Ctrl+U` (Swap panes') is captured; then Filter's own `Ctrl+F`; then the menuless `Ctrl+K` (the command line's, which has no row); then, across contexts, Paste is changed to `Ctrl+J` after Rename took `Ctrl+J` | each capture of another command's key is refused and the script's `told` names the holder — Swap panes, then the command line, then Rename; Filter still carries `Ctrl+F` and Swap panes `Ctrl+U`; the re-capture of Filter's own key commits as a no-op | REQ-SETTINGS-007 |
+| AC-008 | `theFixedKeysAreRefusedAndTheClipboardTrioKeepsItsContext`: the dialog on its shortcut page, any row picked; the command line focused in the second half | Tab is captured; a bare letter (`g`); on macOS `Ctrl+H`; on Windows `Alt+F4` and `F10` (the slot is `#ifdef`-split like the defaults); then Paste is changed to `Ctrl+E`, and `Ctrl+E` is pressed on the file list; `Ctrl+C` is pressed in the command line | each fixed capture is refused with its reason and nothing changed; `Ctrl+E` on the file list pasted; in the command line `Ctrl+C` still copies text and the focus never left the field | REQ-SETTINGS-008 |
+| AC-009 | `oneDefaultComesBackAndResetAllBringsEveryOneBack`: Rename changed to `Ctrl+J` and Paste to `Ctrl+E` | Reset is asked for Rename; then Reset all | Rename's shortcuts are its born list again, read as the whole list (`Shift+F6, F2` on this platform), the store's `shortcuts/rename` is gone, Paste still carries `Ctrl+E`; after Reset all: Paste is born again (`Ctrl+V`), and `Settings::values()` holds no `shortcuts/` key at all | REQ-SETTINGS-009 |
+| AC-010 | `aChangedKeySurvivesARestartAndAnOldStoreChangesNothing` and `aWindowBuiltOverAStoreStillKnowsTheBornKeysAndResetsToThem`: Rename changed to `Ctrl+J` against the slot's store | a second `MainWindow` is built over the same store, then a third over a fresh store; in the second slot, Reset is asked for Rename on a window built over a changed store, and a removed id (`noSuchCommand`) is written into a fresh store and a window built over it | the second window's `rename->shortcut()` is `Ctrl+J`, its key-row label and tooltip already carrying it; the third is born with `Shift+F6, F2` and the store holds no `shortcuts/` key; Reset on the window built over the store gives `Shift+F6, F2` — the born list, not the override the action held — and removes `shortcuts/rename`; the window built over the removed id opens with every command born, and the stray key is left in the store untouched | REQ-SETTINGS-010 |
 
 ## §D.1 Edge Cases
 
@@ -94,6 +76,18 @@ store at a temporary folder in `initTestCase` and clear it in `init()`
   clipboard keys are still a text field's own.
 - **AC-010** splits the restart into the two stores the brief cares
   about: a changed key comes back, an old store changes nothing.
+- **AC-006**'s second slot, `noToolTipOrPlaceholderKeepsAnOldKey`,
+  walks every tool button, action and line edit of the window and of
+  both panes after three keys were changed: no tool tip and no
+  placeholder keeps the old spelling, which closes the stale-surface
+  gap the first audit found (M-1).
+- **AC-007** covers the menuless key and a collision across two
+  shortcut contexts, not only two menu commands.
+- **AC-010**'s second slot pins the order of `plan.md` §E: the keys a
+  command is born with are kept aside before the remembered ones are
+  applied, so Reset on a window built over a changed store gives the
+  born keys; and a stored id the window no longer knows changes
+  nothing.
 
 ## §D.2 Severity
 
@@ -152,8 +146,8 @@ one requirement; no criterion is unbacked.
 ## §D.5 Quality Gate
 
 - Clean build, no new compiler warnings in the files of `plan.md` §P.
-- `test_mainwindow` before + 9 (`Totals: 61 passed, 0 failed, 0
-  skipped` on the measured baseline of 52), `test_shell` before + 2
+- `test_mainwindow` before + 11 (`Totals: 94 passed, 0 failed, 0
+  skipped` on the measured baseline of 83), `test_shell` before + 2
   (7), all others unchanged from M0's re-measurement; the suite green
   (`RC_TEST_TRASH=1 ctest`, 60 s timeout).
 - `test_mainwindow` run five times in a row without a failure (it has

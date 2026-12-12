@@ -22,6 +22,15 @@ shortcuts as they are created in `MainWindow`. **Depends on:** PALETTE-001,
 roadmap's "In progress" table carries this SPEC's row already (plan,
 2026-12-05, this session).
 
+
+> **Pinned tree (2026-12-12).** The inventories below were read at
+> `b5fdc0b` on 2026-12-05: 13 setting-key groups, 63 window commands,
+> 41 with a shortcut. `main` has moved since (TABS-001, COLS-001,
+> THUMB-001, UNDO-001 and the SPECs merged on 2026-12-06), and the
+> `Actions` struct alone now holds 62 `QAction *` members. The counts
+> and the line numbers of the tables are the ones of that tree; M0
+> re-reads them on the run's `main`, as `plan.md` §0 says.
+
 ## §1 The settings store today
 
 `Settings` is a thin static shell over one `QSettings`
