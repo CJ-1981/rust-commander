@@ -202,6 +202,19 @@
 - plan-audit iteration 2: **not run**. No verdict is claimed for the
   revision.
 
+## Plan audit, iteration 2 (2026-12-12)
+
+- Verdict: **PASS, delta-scoped** — by the orchestrator, solo, not by an
+  independent auditor. No score is assigned.
+- What was checked: every finding of iteration 1, by id, against the
+  revised documents — each is applied where the finding asked, and the
+  requirement and acceptance counts agree between `spec.md`,
+  `acceptance.md` and `spec-compact.md`.
+- What was not checked again: the plan as a whole against the code, the
+  `file:line` citations and the test totals (re-read at M0), and the
+  owner's decisions behind the `[NEEDS CLARIFICATION]` markers, which
+  stay open until the owner answers them.
+
 ## §E.2 Run-phase Evidence
 
 _<pending run-phase>_
