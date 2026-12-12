@@ -22,6 +22,7 @@ depends_on: [SPEC-THUMB-001]
 | Date | Author | Change |
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase), from the roadmap brief and this session's research; the interview could not be run in this session, so the brief's open questions carry recommended defaults marked in `plan.md` |
+| 2026-12-05 | MoAI (orchestrator) | Plan-audit iteration 1 (FAIL, 0.81) findings applied in place: the `Shift+F3` folder gate (B-1), the copy bound (B-2), TABS-001/COLS-001 in the coexistence map (M-1), the eight MINOR fixes, and every citation re-pinned to the merged `main` |
 
 ## §A Overview
 
@@ -51,7 +52,9 @@ control: choosing Text hands the same file to the text viewer and closes
 the hex window. Inside the hex window the keys walk the rows (arrows,
 Page Up and Page Down, Home and End); rows mark the way the file list
 marks, and `Ctrl+C` puts the marked rows on the clipboard as the hex text
-shown. A file that cannot be read says so and offers its application; the
+shown — a marking larger than the copy bound copies its first rows up to
+the bound, and the window says so. A file that cannot be read says so and
+offers its application; the
 window paints itself in the scheme in use, in the fixed font the viewer
 draws with.
 
@@ -79,56 +82,64 @@ file" is one key away.
 - `F3` keeps its today meaning for text; a file that is not text becomes
   hex; `Shift+F3` opens any file as hex; a Text / Hex control hands a
   file between the two faces.
-- The keys walk and mark; `Ctrl+C` copies what is shown; an unreadable
-  file says so and offers its application.
+- The keys walk and mark; `Ctrl+C` copies what is shown, bounded to a
+  fixed number of rows; an unreadable file says so and offers its
+  application.
 
 ## §B Background
 
 - The routing point is `MainWindow::showViewer`
-  (`MainWindow.cpp:854-862`) — the gate `exists() && isFile()`, then
+  (`MainWindow.cpp:1216-1232`, read on `main` 2026-12-12) — the gate `exists() && isFile()`, then
   `ViewerWindow::open`; `F3`/`F4` land there from the actions
-  (`:240-241`), the command line's `view`/`edit` words too (`:761-765`).
-  **`SPEC-THUMB-001`'s branch rewrites exactly this function** (its
-  `MainWindow.cpp:777-790` on `WT-thumb-images`): pictures go to
+  (`:281-282`), the command line's `view`/`edit` words too
+  (`CommandLine.cpp:165`, dispatched through `showViewer` at
+  `MainWindow.cpp:1014-1019`). The gate lives in `showViewer`'s body, not
+  in the action: the View action is enabled on a folder too
+  (`refreshActions`, `:1122`) — which is why the hex action must
+  carry the gate itself (REQ-HEX-005).
+  **`SPEC-THUMB-001` rewrote exactly this function, and its rewrite is
+  merged** (`MainWindow.cpp:1216-1232` on `main`, read 2026-12-12):
+  pictures go to
   `ImageViewerWindow::open` first, the rest fall through as before. The
   hex branch sits between the two. The `viewRequested`/`editRequested`
-  signals are connected but never emitted (`PaneWidget.h:177-178`,
-  `MainWindow.cpp:210-213`) — the brief's "branch in `PaneWidget`" is
+  signals are connected but never emitted (`PaneWidget.h:277-278`,
+  `MainWindow.cpp:354-357`) — the brief's "branch in `PaneWidget`" is
   stale; the branch lives in `MainWindow` (`research.md` §3).
 - `ImageViewerWindow` is the sibling-window precedent: a `Qt::Window`
   widget, `WA_DeleteOnClose`, 760×560, its own `keyPressEvent` (Esc
   closes), and a fallback row — message + "Open it with its application"
   button — for a file that cannot be shown
-  (`ImageViewerWindow.cpp:115-121`, `:163-186`, `:411-425`, read on the
-  branch). The hex window repeats that shape.
+  (`ImageViewerWindow.cpp:139-142`, `:176-186`, `:412-426`, read on
+  `main`, read 2026-12-12). The hex window repeats that shape.
 - The viewer's non-text rules today: the whole file is read at open
   (`ViewerWindow.cpp:95-98`); "not text" is a zero byte in the first
   8 KiB (`:26`, `:34-37`); the placeholder (`:109-110`) and, when the
   file could be read, the open-with button (`:112-118`); the missing
   file's error string in the note (`:121`).
 - Nothing of hex exists anywhere today — grepped `src/` and `tests/`
-  (`research.md` §2); `README.md:99` says a non-text file "is not shown".
+  (`research.md` §2); `README.md:106` says a non-text file "is not shown".
 - The table machinery is all in the linked modules: `QAbstractTableModel`
   and `QTableView` in Qt Widgets, `QFile` in Core
-  (`CMakeLists.txt:87`); no new library, the floor stays 6.5
+  (`CMakeLists.txt:151`); no new library, the floor stays 6.5
   (`CMakeLists.txt:17`). `Theme::muted()` and the app style sheet's
   `QTableView` block (`Theme.cpp:151-155`) carry the colors;
   `QFontDatabase::FixedFont` is the viewer's own font
   (`ViewerWindow.cpp:74`). The clipboard offscreen is proven by the
   green `test_clipboard` (`tests/clipboard.cpp`, measured `research.md`
   §7).
-- The keys: `Ctrl+Alt+T` is taken (Terminal, `MainWindow.cpp:303`);
-  `Ctrl+F3` is Search files (`:317`); **`Shift+F3` is free** — grepped
+- The keys: `Ctrl+Alt+T` is taken (Terminal, `MainWindow.cpp:344`);
+  `Ctrl+F3` is Search files (`:482`); **`Shift+F3` is free** — grepped
   `src/`, `tests/`, `README.md` (`research.md` §6). `Ctrl` is the
-  Command key on macOS (`README.md:131`).
+  Command key on macOS (`README.md:140`).
 - Actions are enabled from the active pane's state in `refreshActions`
-  (`:842-844`, the cursor rule); actions are made by the `make()` helper
-  with an icon and a tooltip (`:222-235`); the main window closes its
-  loose windows in `closeEvent` (`:1091-1096`).
+  (`:1122`, the cursor rule); actions are made by the `make()` helper
+  with an icon and a tooltip (`:366-378`); the main window closes its
+  loose windows in `closeEvent` (`:1507-1512`).
 - The model's rows are `int` (`QAbstractItemModel::rowCount`): at
   sixteen bytes a row the ceiling is 2'147'483'647 rows — about 32 GiB —
-  and a file beyond it is refused like an unreadable one. That ceiling is
-  stated here, not hidden (`spec.md` §D).
+  and a file beyond it is refused with REQ-HEX-009's answer: the file is
+  readable, so the message says it is too large, not that it could not
+  be read. That ceiling is stated here, not hidden (`spec.md` §D).
 - Evidence with file:line: `research.md`.
 
 ## §C Requirements (GEARS)
@@ -187,8 +198,11 @@ criteria over eleven tests; none run yet):
 - **REQ-HEX-005** — When the user presses `Shift+F3` while the file list
   of the active pane has a file under its cursor, the window shall open
   the hex window on that file, whatever its type; the action shall be
-  enabled exactly when there is a cursor, as the View action is; and
-  `F3` on the same file shall keep opening what it opens today.
+  enabled exactly when the cursor names an existing file — the same
+  gate `showViewer` applies — so a folder or a missing path under the
+  cursor leaves the action disabled, and triggering it there opens
+  nothing; and `F3` on the same file shall keep opening what it opens
+  today.
 - **REQ-HEX-006** — While the hex window has the keyboard, Up and Down
   shall move the current row one row, Page Up and Page Down one window
   of rows, Home to the first row and End to the last; at either end of
@@ -200,8 +214,11 @@ criteria over eleven tests; none run yet):
   macOS), the hex window shall put the marked rows on the system
   clipboard as the hex text shown, top to bottom, one line of offset,
   hexadecimal pairs and characters per row, the short last row only its
-  bytes; and with no row marked, the copy command shall put nothing on
-  the clipboard.
+  bytes; the copy shall be bounded: a marking of more than 4,096 rows
+  shall copy its first 4,096 rows, and the window shall say that the
+  copy was cut at the bound (the bound and its unit are the owner's
+  decision, `plan.md` §F); and with no row marked, the copy command
+  shall put nothing on the clipboard.
 - **REQ-HEX-008** — Where the hex window shows a file, the window shall
   carry the two faces in a control of its own — Text and Hex, Hex the
   chosen one while hex is shown; and when the user chooses Text, or
@@ -213,7 +230,9 @@ criteria over eleven tests; none run yet):
   window shall say so, shall offer to open it with its application,
   shall keep its keys working, and Esc shall close it; and a file too
   big for the hex view — beyond the row ceiling of `spec.md` §D — shall
-  be refused the same way.
+  be refused with the same fallback row and button, its message naming
+  the size: the file is readable, and the message says it is too large,
+  not that it could not be read.
 - **REQ-HEX-010** — While a color scheme is in use, the hex window shall
   paint itself in that scheme's colors: the rows on the scheme's base
   and its alternate color, the offsets in the scheme's quiet color, the
@@ -234,7 +253,7 @@ criteria over eleven tests; none run yet):
 
 - Qt 6.5+, C++20, no new library: `QAbstractTableModel` + `QTableView`,
   `QFile`, `QApplication::clipboard` — all in the modules already linked
-  (`CMakeLists.txt:87`).
+  (`CMakeLists.txt:151`).
 - The hex view is a window of its own beside `ViewerWindow` — the
   `ImageViewerWindow` shape (`research.md` §4); `ViewerWindow`,
   `Highlighter`, `Theme`, `Settings`, `Dialogs`, the panes, the
@@ -254,12 +273,13 @@ criteria over eleven tests; none run yet):
 - Tests run offscreen; the new program is `tests/hex.cpp`; the two
   routing slots and the close slot join `tests/mainwindow.cpp`. The
   laziness test reads a 1 MiB file and bounds what was read by counting
-  — no big file is made on disk (`CMakeLists.txt:144`'s 60 s budget is
+  — no big file is made on disk (`CMakeLists.txt:209`'s 60 s budget is
   untouched).
-- The run starts from a `main` that carries `SPEC-THUMB-001`
-  (`depends_on`; plan.md §0): the `showViewer` branch this SPEC inserts
-  into is THUMB's rewrite, and `tests/mainwindow.cpp` carries THUMB's
-  additions by then.
+- `SPEC-THUMB-001` is **merged**: the `showViewer` rewrite this SPEC inserts
+  its branch into, `ImageViewerWindow` and THUMB's test helpers are on
+  `main`. `depends_on` stays (`plan.md` §0): the run gate's strict
+  check needs `status: completed`, and THUMB-001 is `implemented` until
+  its sync closes — a status wait, not a code wait.
 
 ## §E Non-Functional Requirements
 
@@ -269,6 +289,10 @@ criteria over eleven tests; none run yet):
   threads its decoder), a 4 KiB read is not. No polling, no timer.
 - The block cache is bounded (a few hundred KiB at most, evicted oldest
   first): a session that walks a multi-gigabyte file does not grow it.
+- The copy is bounded (`plan.md` §F's default: 4,096 marked rows — 64
+  KiB of the file's bytes): no copy path reads every page of a marked
+  file, and select-all reads nothing — it marks a range, and the pages
+  are read only when the bounded copy renders its rows.
 - Colors are read at paint time through the model's roles and the
   scheme's tokens; nothing stores a color, so a scheme change shows on
   the next repaint (the EDIT-001 margin rule).
@@ -331,10 +355,16 @@ Detailed Given-When-Then scenarios: `acceptance.md`.
 - A go-to or a switch in the text viewer or the editor (`SPEC-EDIT-001`'s
   ground, untouched); find or replace in the hex view (plain-text find is
   EDIT-001's, for text).
-- Files beyond the row ceiling of §D (about 32 GiB) beyond refusing them;
-  directories and special files (the routing gate already excludes
-  them); reading a file while it is being written (a re-read of a page
-  sees whatever is there now; no watching, no refresh).
+- Files beyond the row ceiling of §D (about 32 GiB) beyond refusing
+  them; directories and special files — the hex action carries the same
+  existing-file gate as `showViewer` itself (`MainWindow.cpp:1216-1232`),
+  so a folder under the cursor opens nothing and the action sits
+  disabled; the exclusion is the action's own gate, not one it borrows.
+  Reading a file while it is being written (a re-read of a page sees
+  whatever is there now; no watching, no refresh); rows past a file that
+  shrank after the window opened render their offset with empty byte
+  and character columns — the decision is stated in `plan.md` §C and
+  pinned by AC-002.
 
 ## §H References
 
@@ -345,8 +375,9 @@ Detailed Given-When-Then scenarios: `acceptance.md`.
   point and THUMB-001's rewrite of it, the key inventory, the test
   baselines, the coexistence map, the Qt facts to confirm at M0.
 - `plan.md`, `acceptance.md`, `spec-compact.md` (this folder).
-- `SPEC-THUMB-001` — the sibling image window, the `showViewer` shape
-  and the merge order this run waits for (`depends_on`).
+- `SPEC-THUMB-001` — merged: the sibling image window and the
+  `showViewer` shape this SPEC builds on, both on `main`; `depends_on`
+  is kept for the run gate's status check only (`plan.md` §0).
 - `SPEC-EDIT-001` — the neighbour whose margin, find bar and watcher the
   hex window deliberately does not share; the CMakeLists adjacency of
   §9.

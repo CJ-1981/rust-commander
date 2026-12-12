@@ -23,6 +23,12 @@
   - The copy format: the row as shown — offset, pairs, characters
     (`plan.md` §F, `[NEEDS CLARIFICATION: the copy format]`;
     alternatives: pairs only, raw bytes, a per-copy choice).
+  - The copy bound (added at the audit revision): a copy is limited to
+    the first 4,096 marked rows — 64 KiB of the file's bytes at sixteen
+    bytes a row — and a larger marking copies its first rows with the
+    window saying so (`plan.md` §F, `[NEEDS CLARIFICATION: the copy
+    bound]`; alternatives: a byte-based bound — the same 64 KiB — or
+    copy restricted to the shown rows).
   - The switch: a Text/Hex control in the hex window, with hand-over
     (open the other face, close this one); no switch in the text window
     (`plan.md` §G, `[NEEDS CLARIFICATION: the switch and the hand-over]`;
@@ -70,15 +76,19 @@
   `HEAD` — fresh, not stale): `test_viewer` `Totals: 25 passed, 0
   failed, 0 skipped` (23 slots); `test_mainwindow` `Totals: 52 passed`;
   `test_clipboard` `Totals: 4 passed` (the offscreen clipboard, the
-  copy tests' ground). Suite **18 programs** (`CMakeLists.txt:147-149`).
+  copy tests' ground). Suite **18 programs** (`CMakeLists.txt:212-214`).
   Expected after the run: `test_hex` new (8 slots -> 10 passed),
   `test_mainwindow` +3 -> 55 on today's baseline, the neighbours
   unchanged — absolutes re-measured at M0 on the run's `main`, which
-  will carry THUMB-001's own additions.
+  will carry THUMB-001's own additions. (Re-measured at the audit
+  revision, 17:20 binaries, TABS-001 and COLS-001 merged: mainwindow
+  **58**, viewer **25**, clipboard **4**; the Totals rule re-pinned as
+  slots + 1, so `test_hex` expects **9** — see the plan-audit record
+  below and plan.md §I.)
 - **Other SPECs in flight, and the coexistence answer** (plan.md §0,
   `research.md` §9):
-  - **`SPEC-THUMB-001`** (`depends_on`): in `depends_on` because its
-    branch rewrites `showViewer` — the exact function the hex branch
+  - **`SPEC-THUMB-001`** (`depends_on`): **merged by now** (see the re-pin of 2026-12-12 below); at draft time in `depends_on` because its
+    branch rewrote `showViewer` — the exact function the hex branch
     inserts into — and adds helpers and programs to
     `tests/mainwindow.cpp` and `CMakeLists.txt`. **Runs first**: it is
     already run-complete on `WT-thumb-images`, waiting for its merge and
@@ -97,9 +107,13 @@
     action and menu entry; this SPEC's File-menu line and `Actions`
     field); no semantic overlap; whoever merges second re-reads.
   - `SPEC-SORT-001`, `SPEC-PANELS-001`, `SPEC-DIRCMP-001`,
-    `SPEC-CLIPHIST-001`, `SPEC-FLAT-001`, `SPEC-ARCH-001`,
-    `SPEC-UNDO-001`: none touches `src/viewer` or the lines of plan.md
-    §H.
+    `SPEC-CLIPHIST-001`, `SPEC-FLAT-001`, `SPEC-ARCH-001`: none touches
+    `src/viewer` or the lines of plan.md §H. (`SPEC-UNDO-001` was listed
+    here at draft time; the audit revision corrected that — its plan
+    modifies `MainWindow.{h,cpp}`, `PaneWidget.{h,cpp}` and
+    `CMakeLists.txt`, adjacent regions, and now carries its own
+    adjacency sentence in plan.md §0 and `research.md` §9, as do the
+    meanwhile-merged TABS-001 and COLS-001.)
 - **Phase 4 mode selection — solo (`serial`).** One implementer: model
   -> window -> wiring build on each other, and the M0 probe's answers
   feed M1's first test. Recommended invocation:
@@ -122,7 +136,7 @@
     (VIEW-001 is merged; nothing of it is pending), so `depends_on`
     carries THUMB-001 only.
   - Ferry's `Ctrl+Alt+T` / `Ctrl+Alt+H` switch keys are not usable as-is
-    here: `Ctrl+Alt+T` is Terminal (`MainWindow.cpp:303`), and
+    here: `Ctrl+Alt+T` is Terminal (`MainWindow.cpp:465`), and
     `Cmd+Option+H` is macOS's Hide Others — hence `Shift+F3` as the
     recommendation (`research.md` §6).
   - The "files of many gigabytes" demand meets `QAbstractItemModel`'s
@@ -139,17 +153,99 @@
   viewer's `m_text` probed first, mirrored — plan.md §L H-4); the
   `grab()` paint smoke; the scrollbar at near-`INT_MAX` rows (a
   throwaway fake model).
-- **Plan audit: NOT RUN.** The independent plan-auditor was not
-  available to this session, and no `general-purpose` stand-in was
-  spawned for it; **no audit verdict exists for these documents and none
-  is claimed.** What was done instead: one self-review pass against the
-  plan-phase checklist (below). The Phase 1 Plan Audit Gate at
-  `/moai run` therefore re-executes; its verdict is the first real audit
-  of these documents.
+- **Plan audit: NOT RUN** (at the time of that bullet — superseded the
+  same day: iteration 1 ran, FAIL 0.81, and its findings are applied;
+  see the iteration-1 bullet below). The independent plan-auditor was
+  not available to the drafting session, and no `general-purpose`
+  stand-in was spawned for it then; one self-review pass against the
+  plan-phase checklist was done instead (below).
 - **No file outside `.moai/specs/SPEC-HEX-001/` was touched;** no build,
   no state-changing git command (only `git status`, `git log`,
   `git diff`, `git show`, `git grep`, `git branch --show-current`, and
   runs of the existing test binaries).
+
+## Plan-audit record
+
+- **Plan audit, iteration 1** (`.moai/reports/plan-audit/`\
+  `SPEC-HEX-001-review-1.md`, at the audit's HEAD, before this
+  revision): **FAIL**, 0.81 against the 0.80 a Tier M SPEC needs. The
+  score clears the threshold; **2 BLOCKING, 1 MAJOR and 8 MINOR
+  findings** carry the verdict. Findings applied in place on
+  2026-12-05:
+  - **B-1 — `Shift+F3` on a folder opened a hex window that said the
+    folder could not be read.** Applied: the action now carries
+    `showViewer`'s `exists() && isFile()` gate — a folder or a missing
+    path under the cursor leaves `a.hexView` disabled and triggering it
+    opens nothing (REQ-HEX-005 rewritten; plan.md §D's wiring and the
+    §H `refreshActions` row); `spec.md` §G's false "the routing gate
+    already excludes them" corrected (the gate lives in `showViewer`'s
+    body, and the View action is enabled on folders — the precedent
+    `reviewViewOnAFolderOpensNothing`, `tests/mainwindow.cpp:1282`);
+    AC-005 gained the folder-under-cursor case.
+  - **B-2 — the copy was unbounded.** Applied: REQ-HEX-007 and AC-007
+    bound a copy at the first 4,096 marked rows (`kMaxCopyRows`; 64 KiB
+    of the file's bytes), the note says the copy was cut at the bound,
+    and the counters prove no path reads every page; select-all reads
+    nothing (a range), a scrollbar drag only its shown pages (REQ-HEX
+    unchanged on the read side, §E and plan.md §C state it). The bound
+    and its unit are marked `[NEEDS CLARIFICATION: the copy bound]` in
+    plan.md §F — default kept.
+  - **M-1 — the coexistence map omitted TABS-001 and COLS-001.**
+    Applied: plan.md §0 and research.md §9 carry both with their merge
+    commits and per-file effects (TABS `efb7a99`: the `reopenTab` field
+    in the `Actions` struct, +33 `MainWindow.cpp` lines, +104 test
+    lines / +3 slots, +2 `CMakeLists`; COLS `7e5cc5d`: +17
+    `MainWindow.cpp` lines, +123 test lines / +3 slots); H-1 extended;
+    the map now says the §H citations are re-pinned on the merged
+    `main` and the only remaining wait is THUMB-001. UNDO-001, whose
+    plan touches `MainWindow.{h,cpp}`, gained its adjacency sentence.
+  - **m-1** — the sibling-window shape re-cited to
+    `ImageViewerWindow.cpp:139-142` in `spec.md` §B, plan.md §G and
+    `research.md` §4; the other branch citations re-pinned to today's
+    `WT-thumb-images` (`:176-186`, `:412-426`, `:26-27`,
+    `MainWindow.cpp:1216-1232`, the test helpers `:146-165`, the routing
+    test `:1550`), each marked read 2026-12-05 with M0 re-reading.
+  - **m-2** — the Totals arithmetic pinned as **declared slots + 1**
+    (`initTestCase`, no `cleanupTestCase` — the house shape,
+    `tests/mainwindow.cpp:215`, `:329`): `test_hex` 8 slots -> **9**
+    (not 10); M1 -> 4, M2 -> 8, M3 -> 9; `test_mainwindow` 58 + 3 ->
+    **61**. Written into plan.md §H/§I/§J/§K, acceptance.md head/§D.5/
+    §D.6, `spec-compact.md`, research.md §7.
+  - **m-3** — the renderer's short/empty-page rule stated (plan.md §C;
+    rows past a shrank file render the offset with empty byte columns,
+    nothing invented) and pinned by AC-002's truncate case.
+  - **m-4** — the share expectation stated (plan.md §C: viewing never
+    stops a write; the Windows share question is a person's hand check
+    beside H-10's) and the slow-media residual added to plan.md §M;
+    acceptance.md §D.4/§D.5 name the Windows checks.
+  - **m-5** — REQ-HEX-009 and plan.md §C name the too-big message:
+    readable, so "too large", not "could not be read" (also `spec.md`
+    §B); still guard-tested-free (§D.4 records the wording as stated,
+    not asserted).
+  - **m-6** — AC-009's "keys do nothing harmful" made binary: after the
+    key the window is still shown, the message and button are
+    unchanged, the table still has no rows; Esc closes.
+  - **m-7** — AC-002 now walks past the 128-page cache so the FIFO
+    eviction runs under the bound (`pagesLoaded()` caps at 128), and
+    plan.md §L H-11 names the coarse fallback for `research.md` §10-1
+    (revert toward the rejected hand-painted alternative — a re-plan
+    decision for the owner).
+  - **m-8** — plan.md §G's "one window per face at a time" reworded to
+    per hand-over (stacked windows stay house-tolerated), and the
+    unsaved-editor answer named: the hand-over opens a fresh viewer,
+    asks nothing, touches no other window; the editor's close question
+    is pre-existing `ViewerWindow` behaviour. Pinned by AC-008's
+    edited-editor case.
+  - **Re-pinned with the findings** (drift, not defect): the before
+    counts re-measured on the 17:20 binaries (sources of `7e5cc5d`):
+    `test_mainwindow` **58** (the draft's 52 was pre-TABS; TABS +3
+    slots, COLS +3), `test_viewer` **25**, `test_clipboard` **4**,
+    `test_panewidget` **66**, `test_fileview` **25**, suite **18**
+    programs; every `file:line` citation of `MainWindow.cpp`,
+    `MainWindow.h`, `PaneWidget.h`, `CommandLine.cpp`, `CMakeLists.txt`
+    and `README.md` re-opened on `main` `c280091` and corrected.
+  - Applied on 2026-12-05 by the revising session; **iteration 2 has
+    not been run**, and no verdict is claimed for the revision.
 
 ## Self-review pass, 2026-12-05 (checklist items and what was found)
 
@@ -212,14 +308,16 @@
   tool in this session).
 - Requirements: 11 (REQ-HEX-001..011); ceiling 16 for Tier M.
 - Acceptance criteria: 11 (AC-001..011); ceiling 16.
-- `[NEEDS CLARIFICATION]` markers: four, all in `plan.md` only (grepped:
+- `[NEEDS CLARIFICATION]` markers: five, all in `plan.md` only (grepped:
   `spec.md`, `acceptance.md`, `spec-compact.md` carry none) with
   recommendations and alternatives — the keys (§D), F3 for a non-text
-  file (§E), the copy format (§F), the switch and the hand-over (§G).
-- Audit: **not run** — no plan-auditor verdict exists; the self-review
-  pass above is the only review these documents have had. The roadmap
-  row should keep saying "self-reviewed only" until the Phase 1 gate or
-  a later session audits them.
+  file (§E), the copy format and the copy bound (§F, two markers), the
+  switch and the hand-over (§G).
+- Audit: **iteration 1 FAIL, 0.81** (`.moai/reports/plan-audit/`
+  `SPEC-HEX-001-review-1.md`, 2 BLOCKING, 1 MAJOR, 8 MINOR); the
+  findings were applied in place on 2026-12-05 (see the plan-audit
+  record above). **Iteration 2 has not been run** — no verdict exists
+  for the revised documents.
 - plan_complete_at: 2026-12-05
 - plan_status: audit-ready
 

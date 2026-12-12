@@ -1,23 +1,24 @@
 # SPEC-HEX-001 — Research
 
-Read on `main` at `b5fdc0b` (the `src/`, `tests/` and `CMakeLists.txt`
-content is identical to `5316d24`, the merge of SPEC-OPS-002 —
-`git diff 5316d24 HEAD -- src tests CMakeLists.txt` is empty), 2026-12-05.
-The working tree has no `src/` or `tests/` entry (`git status --porcelain`
-shows only `.moai/` telemetry and reports). Every line below was read in
-the source this session; the branch files were read with
-`git show WT-thumb-images:<path>` and `git diff main...WT-thumb-images`.
-What rests on Qt documentation or memory is marked **Qt fact** and is
-confirmed at M0 before any edit (plan.md §J); each probe has a fallback in
-plan.md §L.
+Read on `main` at `19cf76c` (2026-12-12, the plan-audit revision), re-
+pinned from the first draft's `b5fdc0b` (content-identical then to
+`5316d24`): TABS-001, COLS-001, THUMB-001, UNDO-001, PREVIEW-001,
+FLAT-001, ARCH-001/002, SEARCH-001, DND-001, COMPARE-001 and RENAME-001
+merged in between and shifted the `MainWindow`, `tests/mainwindow.cpp`
+and `CMakeLists.txt` lines, and this revision re-opened every cited
+file on the merged `main` — THUMB-001's code included, no longer read
+on its branch. The working tree has no `src/` or `tests/` entry. What
+rests on Qt documentation or memory is marked **Qt fact** and is
+confirmed at M0 before any edit (plan.md §J); each probe has a fallback
+in plan.md §L.
 
 Brief (`.moai/plans/roadmap.md`, "HEX-001 — Hex viewer (M)"): any file as
 hex, offset and characters beside the bytes, files of many gigabytes (only
 the rows on screen are read). **Where:** a new window or mode beside
 `src/viewer/ViewerWindow.{h,cpp}`; a branch in the F3 path. **Depends on:**
-`SPEC-VIEW-001` and `SPEC-THUMB-001`. VIEW-001 is merged (nothing pending);
-THUMB-001 is running — its branch rewrites the exact branch point this SPEC
-inserts into (§4), so `depends_on: [SPEC-THUMB-001]` (plan.md §0).
+`SPEC-VIEW-001` and `SPEC-THUMB-001`. VIEW-001 and THUMB-001 are both merged; THUMB-001 rewrote the exact branch
+point this SPEC inserts into (§4), and `depends_on: [SPEC-THUMB-001]`
+stays only for the run gate's strict status check (plan.md §0).
 
 ## §1 ViewerWindow today, and why hex is not a mode in it
 
@@ -57,43 +58,50 @@ inserts into (§4), so `depends_on: [SPEC-THUMB-001]` (plan.md §0).
   checksum tool's hex digits (`src/tools/Checksums.h:95-97`,
   `Checksums.cpp:22-124`) and the updater's `toHex()` (`Updater.cpp:214`)
   — no hex view, no hex window, no byte dump anywhere.
-- README.md:99 — the `F3`/`F4` bullet: "A file that is not text is not
+- README.md:106 — the `F3`/`F4` bullet: "A file that is not text is not
   shown; a button opens it with its application instead." That sentence is
   what REQ-HEX-004 changes (a decision for the owner, plan.md §E); the
   README itself moves in the sync phase only.
 
 ## §3 The F3/F4 path, and where the branch goes
 
-- `MainWindow.cpp:240-241` — `a.view` ("View", `F3`) and `a.edit`
+- `MainWindow.cpp:384-385` — `a.view` ("View", `F3`) and `a.edit`
   ("Edit", `F4`) call `showViewer(pane()->cursorPath(), false/true)`.
   The `PaneWidget` signals `viewRequested`/`editRequested` are declared
-  (`PaneWidget.h:177-178`) and connected (`MainWindow.cpp:210-213`) but
+  (`PaneWidget.h:277-278`) and connected (`MainWindow.cpp:354-357`) but
   **never emitted** — the roadmap brief's "a branch in the F3 path in
   `PaneWidget`" is stale: the branch lives in `MainWindow`.
-- `MainWindow::showViewer` (`:854-862`): the gate `info.exists() &&
+- `MainWindow::showViewer` (`:1216-1232`): the gate `info.exists() &&
   info.isFile()`, then `ViewerWindow::open(path, mode, *m_dialogs, this)`.
   This is the single routing point for `F3`, `F4`, the key-row buttons and
-  the command line's `view`/`edit` words (`:761-765`).
+  the command line's `view`/`edit` words (`CommandLine.cpp:165`,
+  dispatched at `MainWindow.cpp:1014-1019`).
 - The action is enabled exactly when the active pane has a cursor
-  (`refreshActions`, `:842-844`: `a.view`, `a.edit`, `a.rename`, `a.open`
-  — `setEnabled(cursor)`). A hex action follows the same rule.
-- The File menu holds Open, View, Edit (`:548-550`); the context-menu list
-  `menuActions` (`:507-513`); the function-key row is the eight buttons of
-  `createKeyRow` (`:645-646`) — no hex button is added there (out of
+  (`refreshActions`, `:1122`: `a.view`, `a.edit`, `a.rename`, `a.open`
+  — `setEnabled(cursor)`). A folder under the cursor is a cursor: the
+  View action is enabled there, and only `showViewer`'s body excludes
+  folders — so the hex action, wired outside `showViewer`, must carry
+  the existing-file gate itself (REQ-HEX-005, AC-005); the house pins
+  folder behaviour by test (`reviewViewOnAFolderOpensNothing`,
+  `tests/mainwindow.cpp:1282`).
+- The File menu holds Open, View, Edit (`:774-776`); the context-menu list
+  `menuActions` (`:730-733`); the function-key row is the eight buttons of
+  `createKeyRow` (`:899-900`) — no hex button is added there (out of
   scope, `spec.md` §G).
-- Closing: `MainWindow::closeEvent` (`:1088-1103`) closes every
-  `ViewerWindow` first and stays open if one refuses (`:1091-1096`,
+- Closing: `MainWindow::closeEvent` (`:1504-1524`) closes every
+  `ViewerWindow` first and stays open if one refuses (`:1507-1512`,
   `findChildren<ViewerWindow *>()`). A hex window holds nothing that could
-  be lost; it is closed without a question, the way the branch's image
+  be lost; it is closed without a question, the way the image
   viewer is (§4).
 
-## §4 SPEC-THUMB-001's branch: the routing point this SPEC builds on
+## §4 SPEC-THUMB-001, merged: the routing point this SPEC builds on
 
-Read on `WT-thumb-images` (`git diff main...WT-thumb-images`,
-`git show WT-thumb-images:<path>`); run complete, not merged.
+THUMB-001 is merged (`status: implemented`, its sync not yet closed);
+its code is read on `main` at `19cf76c` (2026-12-12). The first draft
+read it on `WT-thumb-images`; nothing is read on the branch any more.
 
-- `showViewer` is **rewritten** on the branch (branch
-  `MainWindow.cpp:777-790`): after the exists/isFile gate, a picture
+- `showViewer` is **rewritten** by THUMB-001 (on `main`,
+  `MainWindow.cpp:1216-1232`): after the exists/isFile gate, a picture
   (`Thumbnails::isImagePath`) goes to
   `ImageViewerWindow::open(absolute, imageSiblings(absolute), this)`;
   everything else falls through to `ViewerWindow::open` as before. The
@@ -101,32 +109,30 @@ Read on `WT-thumb-images` (`git diff main...WT-thumb-images`,
   fallback** — text files and pictures are untouched by it.
 - `ImageViewerWindow` is the sibling-window precedent this SPEC follows:
   a `QWidget (Qt::Window)` with `WA_DeleteOnClose`, `resize(760, 560)`
-  (branch `ImageViewerWindow.cpp:115-121`), its own keyPressEvent
-  (Esc closes, `:411-425`), a **fallback row** for a file that cannot be
+  (`ImageViewerWindow.cpp:139-142`), its own keyPressEvent
+  (Esc closes, `:412-426`), a **fallback row** for a file that cannot be
   shown — a message and an "Open it with its application" button, shown
-  while the picture area stays, keys still working (`:163-186`; the
+  while the picture area stays, keys still working (`:176-186`; the
   button does not close the window, unlike the text viewer's
-  `ViewerWindow.cpp:114-117` which closes). `ImageViewerWindow.h:20-23`
+  `ViewerWindow.cpp:114-117` which closes). `ImageViewerWindow.h:26-27`
   is the `open(path, siblings, parent)` shape.
-- Tests on the branch: `tests/mainwindow.cpp` carries the routing test
-  `f3OpensAnImageInTheViewerEnterStillTheApp` (`:1268-1330`; F3 on a
+- Tests on `main`: `tests/mainwindow.cpp` carries the routing test
+  `f3OpensAnImageInTheViewerEnterStillTheApp` (`tests/mainwindow.cpp:1580`; F3 on a
   picture opens the image viewer, F3 on a text file still the text
   viewer) and the helpers `viewersFor`/`imageViewsFor` that scan
-  `QApplication::topLevelWidgets()` with `qobject_cast` (`:143-165`) —
+  `QApplication::topLevelWidgets()` with `qobject_cast` (`:149-175`) —
   the exact pattern for this SPEC's routing slots. The window's own tests
-  live in the new program `tests/imageviewer.cpp` (523 lines on the
-  branch).
-- `CMakeLists.txt` on the branch adds the `ImageViewerWindow` lines after
-  `Shell.h` and before `ViewerWindow.cpp`, and APP_TESTS gains
-  `thumbnails` and `imageviewer`. **The branch was cut from `8dc3603`,
-  before OPS-002 landed `operationswindow` in APP_TESTS** — the APP_TESTS
-  line therefore conflicts textually at the THUMB merge itself; resolved
-  by whoever merges second (H-1, plan.md §L).
+  live in the new program `tests/imageviewer.cpp` (on `main`).
+- `CMakeLists.txt` on `main` carries the `ImageViewerWindow` lines at
+  `:117-118`, and APP_TESTS (`:212-214`) `thumbnails` and `imageviewer`.
+  (The first draft recorded a textual APP_TESTS conflict at THUMB's own
+  merge, the branch being cut before OPS-002; that merge is done and the
+  conflict is gone.)
 
 ## §5 Colors, fonts, clipboard — what the window reuses
 
 - `Theme::accent()` / `muted()` / `hover()` (`Theme.cpp:375-388`,
-  `Theme.h:49-53`) — read at paint time; nothing stores a color, so a
+  `Theme.h:49-52`) — read at paint time; nothing stores a color, so a
   scheme change shows on the next repaint (EDIT-001's margin rule).
 - The app-wide style sheet already styles `QTableView` — base,
   alternate-background-color, transparent gridlines, selection colors
@@ -136,9 +142,9 @@ Read on `WT-thumb-images` (`git diff main...WT-thumb-images`,
   the quiet offsets over it.
 - Fonts: the viewer takes `QFontDatabase::systemFont(QFontDatabase::FixedFont)`
   at construction (`ViewerWindow.cpp:74`); the compare table does the same
-  (`CompareWindow.cpp:370`). `Theme::applyTextScale` (`Theme.cpp:348-360`)
+  (`CompareWindow.cpp:500`). `Theme::applyTextScale` (`Theme.cpp:348-360`)
   sets the scaled application font on **every** widget of
-  `QApplication::allWidgets()` (`:356-359`) — its own comment (`:353-356`)
+  `QApplication::allWidgets()` (`:357-359`) — its own comment (`:353-356`)
   says monospaced views "keep those", but the code exempts nothing. What
   actually lands on a fixed-font widget after a zoom is probed at M0 on
   the viewer's own `m_text` and mirrored (H-4, plan.md §L).
@@ -157,14 +163,14 @@ Read on `WT-thumb-images` (`git diff main...WT-thumb-images`,
 ## §6 The keys: what is taken, what is free
 
 Read from `MainWindow.cpp`'s `key(...)` inventory and `README.md`'s
-keyboard reference (`:183-207`) and its macOS note (`:131`: `Ctrl` is the
+keyboard reference (`:132-216`) and its macOS note (`:134`: `Ctrl` is the
 Command key; `Ctrl+H` hides the app there; the system keeps `Ctrl+Tab` and
 `Ctrl+Space`):
 
-- **Taken:** `F3`/`F4` (`:240-241`), `Ctrl+F3` Search files (`:317`),
-  **`Ctrl+Alt+T` Terminal (`:303`) — Ferry's own text-switch key is not
-  free here**, `Ctrl+H` hidden files, `Ctrl+F` Filter (`:364`),
-  `Ctrl+K` (`:334`), `Ctrl+G` (`:343`), plus the rest of the table.
+- **Taken:** `F3`/`F4` (`:384-385`), `Ctrl+F3` Search files (`:482`),
+  **`Ctrl+Alt+T` Terminal (`:465`) — Ferry's own text-switch key is not
+  free here**, `Ctrl+H` hidden files, `Ctrl+F` Filter (`:405`),
+  `Ctrl+K` (`:375`), `Ctrl+G` (`:384`), plus the rest of the table.
 - **Free:** `Shift+F3` — no hit in `src/`, `tests/` or `README.md`
   (grepped this session). It is Ferry's hex-view key, it sits beside `F3`
   on the keyboards the app targets, and it is the recommendation of
@@ -177,61 +183,82 @@ Command key; `Ctrl+H` hides the app there; the system keeps `Ctrl+Tab` and
 
 ## §7 Tests: what exists, what the new slots sit on
 
-Measured 2026-12-05, offscreen, the existing `build/bin` binaries (built
-15:29-15:30 from sources identical to `HEAD`'s, verified above):
+Re-measured 2026-12-12, offscreen, the `build/bin` binaries (built
+2026-12-06 07:22; the audit's 52 and the first revision's 58 were
+measured on older trees):
 
-- `test_viewer`: **`Totals: 25 passed, 0 failed, 0 skipped`** (23 slots,
-  `tests/viewer.cpp:111-141`). This SPEC adds nothing to it (hex touches
-  no viewer file) — re-measured at M0.
-- `test_mainwindow`: **`Totals: 52 passed, 0 failed, 0 skipped`**. This
-  SPEC adds three routing/close slots (plan.md §I); the absolute moves
-  again when THUMB-001 merges its own additions — the delta +3 is the
+- `test_viewer`: **`Totals: 25 passed, 0 failed, 0 skipped`**
+  (`tests/viewer.cpp` slots block `:111-141`). This SPEC adds nothing
+  to it (hex touches no viewer file) — re-measured at M0.
+- `test_mainwindow`: **`Totals: 83 passed, 0 failed, 0 skipped`** —
+  82 slots + `initTestCase` (58 after TABS-001 and COLS-001; THUMB-001,
+  DND-001, PREVIEW-001, UNDO-001 and the rest took it to 83). This SPEC
+  adds three routing/close slots (plan.md §I) -> 86; the delta +3 is the
   claim, re-measured at M0.
 - `test_clipboard`: `Totals: 4 passed` — the clipboard works offscreen.
-- Suite: **18 programs** (`CMakeLists.txt:147-149`). This SPEC adds
-  `tests/hex.cpp` → 19 on today's `main`; THUMB-001's two programs make
-  20, so both merged the suite is 21.
+  Measured neighbours, untouched by this SPEC: `test_panewidget` 81,
+  `test_fileview` 38 — which disagrees with its source (53 slots +
+  `initTestCase` at HEAD); M0 re-measures it.
+- Suite: **24 programs** (`CMakeLists.txt:212-214`; 25 on Apple, where
+  `spotlightsearch` joins). This SPEC adds `tests/hex.cpp` -> 25 (26 on
+  Apple).
+- The Totals arithmetic, pinned (the plan-audit's m-2): the house
+  programs declare `initTestCase` and **no** `cleanupTestCase`
+  (`tests/mainwindow.cpp:215`, `:329`; none in `tests/viewer.cpp`), so
+  a program in the house shape totals its **declared slots + 1** —
+  `test_hex`'s 8 slots total 9, not 10.
 - Patterns to reuse: `Fixture` of `tests/viewer.cpp:24-43` (a temp dir +
   `ScriptedDialogs` + `onDisk()`); `TempTheme` (`:48-51`) for AC-010's
   scheme sweep; the nine schemes' table (`:70-80`); the non-text file
   pattern `text first\0 then not` (`:289`, `:797`); the missing-file
   window (`:299-301`); `writeFile` (`tests/helpers.h:22-26` — does not
   truncate; new files only, so no reload helper is needed here); the
-  branch's `viewersFor`/`imageViewsFor` scan (`tests/mainwindow.cpp:143-165`
-  on the branch) for the routing slots' `hexViewsFor`.
-- `RC_TEST_TRASH=1`, 60 s per program (`CMakeLists.txt:144`), offscreen
-  (`:154`). QtTest's `Totals` counts `initTestCase`/`cleanupTestCase`
-  beyond the slots (the arithmetic `SPEC-OPS-001` first recorded by
-  measurement): a new 8-slot program totals 10.
+  `viewersFor`/`imageViewsFor` scan (`tests/mainwindow.cpp:149-175`) for the routing slots'
+  `hexViewsFor`.
+- `RC_TEST_TRASH=1`, 60 s per program (`CMakeLists.txt:209`), offscreen
+  (`:222`). The house programs declare `initTestCase` and no
+  `cleanupTestCase` (pinned above): a new 8-slot program in that shape
+  totals 9.
 
 ## §8 Build and README
 
-- `CMakeLists.txt:60-63` — the `src/viewer` block of `app_core`
-  (`Highlighter.{h,cpp}`, `ViewerWindow.{h,cpp}`). The four hex lines go
-  at the **top** of the block: `HexModel` and `HexWindow` sort before
-  `Highlighter` (`He` < `Hi`). On THUMB-001's merged `main` the block
-  starts two lines lower (its `GridProxyModel` adds two lines earlier in
-  the file) — the M0 re-read takes the merged line numbers.
-- `:87` — `Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::Network` already
+- `CMakeLists.txt:113-120` — the `src/viewer` block of `app_core`
+  (`Highlighter.{h,cpp}`, `PreviewPane.{h,cpp}`,
+  `ImageViewerWindow.{h,cpp}`, `ViewerWindow.{h,cpp}`); TABS-001,
+  COLS-001, PREVIEW-001 and THUMB-001's merges moved it from the first
+  draft's `:60-63`. The four hex lines go at the **top** of the block:
+  `HexModel` and `HexWindow` sort before `Highlighter` (`He` < `Hi`). M0
+  re-reads the block's lines on the run's `main`.
+- `:151` — `Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::Network` already
   linked; `QAbstractTableModel`, `QTableView`, `QFile`, the clipboard are
   Widgets/Core — nothing added to the link line. Qt floor 6.5 (`:17`).
-- `resources/icons/` holds 37 icons (`resources.qrc`); THUMB-001 adds
-  two. This SPEC adds the Lucide `binary` icon — one file, one qrc line
+- `resources/icons/` holds 37 icons (`resources.qrc`), THUMB-001's two included. This SPEC adds the Lucide `binary` icon — one file, one qrc line
   (the `SPEC-PALETTE-001`/THUMB shape).
 - README rows move in the sync phase: the `F3` bullet's non-text sentence
-  (`README.md:99`), the keyboard table's `F3`/`F4` row (`:188`) gains
+  (`README.md:106`), the keyboard table's `F3`/`F4` row (`:200`) gains
   `Shift+F3`, and the viewer bullet names the hex view.
 
 ## §9 The SPECs in flight, and the coexistence answer
 
-- **`SPEC-THUMB-001`** (`depends_on`): its run is complete on
-  `WT-thumb-images`, unmerged; it rewrites `showViewer` — the exact
-  function this SPEC inserts a branch into — and adds slots and helpers
-  to `tests/mainwindow.cpp`. **This SPEC's run starts only after THUMB-001
-  is merged and its sync closes** (`status: completed` — also the strict
-  fulfillment the run gate's depends-on pre-flight checks; an
-  `--ignore-deps` override is the owner's call, not this plan's). After
-  the merge, M0 re-reads every §4/§8 citation on the run's `main`.
+- **`SPEC-THUMB-001`** (`depends_on`, kept): **merged** — `status:
+  implemented`, its sync not yet closed. Its rewrite of `showViewer` (the
+  exact function this SPEC inserts a branch into), `ImageViewerWindow`
+  and its `tests/mainwindow.cpp` slots and helpers are on `main`, and
+  every §4/§8 citation is read there. `depends_on` stays for one reason:
+  the run gate's depends-on pre-flight checks strict fulfillment
+  (`status: completed`), and THUMB-001 reads `implemented` until its sync
+  closes. No code wait remains (an `--ignore-deps` override is the
+  owner's call, not this plan's).
+- **`SPEC-TABS-001`** (merged, `efb7a99`) — already in the `main` this
+  revision re-pinned: it added the `reopenTab` field to
+  `MainWindow.h`'s `Actions` struct (the field this SPEC's `hexView`
+  sits beside), +33 lines to `MainWindow.cpp` (its `createActions` and
+  `createMenus` hunks, +2 in `closeEvent`), +104 lines and +3 slots to
+  `tests/mainwindow.cpp`, +2 to `CMakeLists.txt`.
+- **`SPEC-COLS-001`** (merged, `7e5cc5d`, after TABS) — also in the
+  re-pinned `main`: +17 lines to `MainWindow.cpp` (its column-chooser
+  block) and +123 lines and +3 slots to `tests/mainwindow.cpp`;
+  `MainWindow.h` and `CMakeLists.txt` untouched.
 - **`SPEC-EDIT-001`** (planned, committed, waits for the owner's
   decisions): no `depends_on` — the hex view is a **separate window that
   has neither EDIT-001's line-number margin nor its find bar**, and this
@@ -241,6 +268,13 @@ Measured 2026-12-05, offscreen, the existing `build/bin` binaries (built
   `Highlighter.cpp` — adjacent, textual, resolved by whoever merges
   second (the same discipline EDIT-001's §0 records for its THUMB
   adjacency). Either order works; the second merger re-reads.
+- **`SPEC-PREVIEW-001`** (merged): added `src/viewer/PreviewPane.{h,cpp}`
+  to the viewer block of `CMakeLists.txt` (`:115-116`) and its
+  `quickPreview` action to `MainWindow` — the same files as §H, different
+  regions. It does not route through `showViewer` and does not change
+  what `F3` opens; whoever merges second re-reads. FLAT-001, ARCH-001,
+  ARCH-002, SEARCH-001, DND-001, COMPARE-001 and RENAME-001 merged too:
+  none touches `src/viewer` or the lines of §H beyond shifting them.
 - **`SPEC-PALETTE-001`** (planned, waits for THUMB): also edits
   `MainWindow.{h,cpp}` — its palette action, View-menu entry and
   `gatherCommands` touch `createActions`/`createMenus` regions adjacent to
@@ -248,11 +282,15 @@ Measured 2026-12-05, offscreen, the existing `build/bin` binaries (built
   semantic overlap (the palette reads menus at open, so a hex action
   added to the File menu joins the palette with no palette change);
   whoever merges second re-reads.
+- **`SPEC-UNDO-001`** (merged; `status` still `planned` in its spec.md
+  at this revision): it modifies `MainWindow.{h,cpp}`, `PaneWidget.{h,cpp}` and
+  `CMakeLists.txt` — the same files as §3/§H here, different regions
+  (its undo/redo actions). Textual adjacency; whoever merges second
+  re-reads. Nothing of `src/viewer` is its ground.
 - `SPEC-SORT-001`, `SPEC-PANELS-001`, `SPEC-DIRCMP-001`,
-  `SPEC-CLIPHIST-001`, `SPEC-FLAT-001`, `SPEC-ARCH-001`,
-  `SPEC-UNDO-001` (plans in this checkout): none touches `src/viewer` or
-  the lines this SPEC changes (their briefs put them in `src/panels`,
-  `src/ops`, `src/tools`).
+  `SPEC-CLIPHIST-001`, `SPEC-FLAT-001`, `SPEC-ARCH-001` (plans in this
+  checkout): none touches `src/viewer` or the lines this SPEC changes
+  (their briefs put them in `src/panels`, `src/ops`, `src/tools`).
 
 ## §10 Qt facts the run confirms at M0 before any edit
 
@@ -264,7 +302,11 @@ stated fallback (plan.md §L).
    be huge — the view never walks it (**Qt fact**; the counting probe:
    a model on a 1 MiB file through a real table offscreen reads a few
    pages while a whole read would read 256; a throwaway model may claim
-   `rowCount()` near `INT_MAX` to see the scrollbar survive it).
+   `rowCount()` near `INT_MAX` to see the scrollbar survive it). This
+   is the one §10 fact whose fallback is coarse (plan.md §L H-11): if
+   the probe surprises, the design reverts toward the rejected
+   hand-painted `QAbstractScrollArea` (plan.md §B) — a re-plan decision
+   for the owner, never a silent change.
 2. **`QFile::seek(qint64)` + `read(n)`** returns the bytes at the offset
    (Core; the content probe rides AC-002's far-row reads).
 3. **Built-in key walk.** `QAbstractItemView::keyPressEvent` moves the
@@ -281,14 +323,14 @@ stated fallback (plan.md §L).
 5. **Shortcut scope.** An action `addAction`ed to the hex window fires
    for its `Ctrl+C` while that window has the keyboard, and the main
    window's own `Ctrl+C` (a `WidgetWithChildrenShortcut` on the file
-   lists, `MainWindow.cpp:256-269`) stays put — shortcut contexts are per
+   lists, `MainWindow.cpp:421-432`) stays put — shortcut contexts are per
    top-level window, as `SPEC-EDIT-001` argues for its `Ctrl+F`
    (research §8-5 there) (**Qt fact**; AC-007 is the loud confirmation;
    fallback: `WidgetWithChildrenShortcut` on the table).
 6. **Fonts and the text size.** `QFontDatabase::FixedFont` is fixed-pitch
    and its `horizontalAdvance` is uniform, so column widths computed from
    it align (**Qt fact**); what `Theme::applyTextScale`'s loop
-   (`Theme.cpp:356-359`) leaves on the viewer's `m_text` and on the hex
+   (`Theme.cpp:357-359`) leaves on the viewer's `m_text` and on the hex
    table after a zoom is **probed on both**, and the answer is mirrored
    — if the loop's overwrite breaks the fixed family, the hex window
    keeps the family and takes only the size (a `FontChange` guard), the

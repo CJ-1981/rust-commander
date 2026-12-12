@@ -1,9 +1,12 @@
 # SPEC-HEX-001 (compact)
 
-Full text: `spec.md`, `plan.md`. The run starts only after
-`SPEC-THUMB-001` is merged and `completed` (`depends_on`; plan.md §0) —
-its rewrite of `showViewer` is the branch point this SPEC inserts into.
-Re-read every cited line on the run's `main` first (plan.md §0, §L H-1);
+Full text: `spec.md`, `plan.md`. `SPEC-THUMB-001` is **merged** — its
+rewrite of `showViewer`, the branch point this SPEC inserts into, is on
+`main`. `depends_on` is kept only for the run gate's strict check
+(`completed`; THUMB-001 reads `implemented` until its sync closes —
+plan.md §0). Re-read every cited line on the run's `main` first (plan.md
+§0, §L H-1);
+
 M0 probes the Qt facts before any edit (`research.md` §10).
 
 ## Requirements
@@ -23,20 +26,26 @@ M0 probes the Qt facts before any edit (`research.md` §10).
   open-with-its-application button still there; `F3` on a text file
   still opens the text viewer.
 - **REQ-HEX-005** — `Shift+F3` opens the hex window on the cursor's
-  file, whatever its type; enabled exactly when there is a cursor; `F3`
+  file, whatever its type; enabled exactly when the cursor names an
+  existing file (the `showViewer` gate — a folder or missing path
+  leaves it disabled, and pressing it opens nothing); `F3`
   keeps its today meaning.
 - **REQ-HEX-006** — Up/Down one row, PageUp/PageDown one window of rows,
   Home first, End last; the ends stop it; the shown rows follow.
 - **REQ-HEX-007** — Marked rows (mouse as the file list marks, and
   `Shift`+arrows) copied by `Ctrl+C` as the hex text shown, top to
-  bottom; nothing marked, nothing copied.
+  bottom; a marking over the bound copies its first 4,096 rows and the
+  window says so (the bound is plan.md §F's, marked for the owner);
+  nothing marked, nothing copied.
 - **REQ-HEX-008** — The window carries a Text/Hex control (Hex chosen);
   Text, or `Shift+F3` in the window, hands the file to the text viewer
   and closes the hex window; a non-text file handed over shows the
   placeholder as today.
 - **REQ-HEX-009** — A file that cannot be read: said so, with the
   open-with button, keys alive, Esc closes; a file beyond the ~32 GiB
-  row ceiling refused the same way.
+  row ceiling refused with the same fallback row and button, its
+  message naming the size — too large, not unreadable (the file is
+  readable).
 - **REQ-HEX-010** — Painted in the scheme in use (base, alternate, quiet
   offsets, text-colored bytes and characters, the scheme's selection),
   in the fixed font the viewer draws with, sized as the app's text size
@@ -67,10 +76,11 @@ its slot and milestone. Scope check:
 | AC-011 | 011 | mainwindow · `theHexWindowsCloseWithTheWindow` |
 
 Expected totals (the deltas are the claim; absolutes re-measured at M0,
-after THUMB-001 has moved them): `test_hex` new, 8 slots -> 10 passed;
-`test_mainwindow` +3 -> 55 on today's measured baseline of 52;
-`test_viewer` 25 unchanged; suite 19 programs on today's `main`, 21
-after THUMB.
+whatever merges before the run moves them; the house Totals rule is declared slots
++ 1 — `initTestCase`, no `cleanupTestCase`): `test_hex` new, 8 slots ->
+9 passed; `test_mainwindow` +3 -> 86 on today's measured baseline of
+83; `test_viewer` 25 unchanged; `test_fileview` 38 measured, 54 by its
+source; suite 24 programs on today's `main` (25 on Apple), 25 with `hex`.
 
 ## Files to modify
 
@@ -96,13 +106,17 @@ Not modified: `ViewerWindow.{h,cpp}` (called, never edited),
 - The keys: `Shift+F3` (the owner's open question, plan.md §D;
   alternatives: `Ctrl+Alt+H` — free in the app but `Cmd+Option+H` is
   macOS's Hide Others — or no key at all. `Ctrl+Alt+T`, Ferry's own
-  text-switch key, is taken: Terminal, `MainWindow.cpp:303`).
+  text-switch key, is taken: Terminal, `MainWindow.cpp:465`).
 - `F3` on a file that is not text shows hex, button still there
   (the owner's open question, plan.md §E; alternative: keep the
   placeholder, hex only by `Shift+F3`).
 - The copy is the row as shown: offset, pairs, characters (the owner's
   open question, plan.md §F; alternatives: pairs only, raw bytes — the
-  binary MIME form, per-copy choice).
+  binary MIME form, per-copy choice) — bounded at the first 4,096
+  marked rows of a larger marking, the window saying so (the bound and
+  its unit are the owner's open question, plan.md §F's second marker;
+  alternatives: a byte-based bound — the same 64 KiB — or copy
+  restricted to the shown rows).
 - The switch is a Text/Hex control in the hex window with hand-over
   (open the other face, close this one); from the text window, back to
   hex is Esc then `Shift+F3` (the owner's open question, plan.md §G;
