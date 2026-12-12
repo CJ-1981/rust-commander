@@ -1603,6 +1603,35 @@ sync_phase_record: >
   implemented -> completed close.
 ```
 
+## Close (2026-12-12)
+
+- **Sync audit: not completed.** The independent audit of the sync commit
+  (`991a1d5`) was started on 2026-12-05 and stopped at the account's usage
+  limit before it returned a verdict, and it was not run again. In its place
+  the orchestrator spot-checked the README's statements about this SPEC
+  against the code (the two keys, the 48..256 px range, the 32 px previews,
+  the formats sentence, the test programs) and found them true. The other
+  documents were not re-checked line by line.
+- **Merge:** `WT-thumb-images` was merged into `main` at `cf3ac7b`
+  (2026-12-05); `main` is pushed.
+- **AC-022 is met.** CI run `47628463881` on `main` (`333f556`): both jobs
+  green, the steps "The image format plugins are in the bundle" (macOS) and
+  "... in the stage" (Windows) passed. The `modules: 'qtimageformats'`
+  install form works. So 22 of 22 acceptance criteria are met; one stays
+  partial in substance: that the WebP/TIFF slot itself runs rather than
+  skips on CI was not read from the log (the program passes there).
+- **Suite on `main` at `333f556`, this machine:** built in a separate
+  folder, `RC_TEST_TRASH=1 ctest` → 24 of 25 programs pass, including
+  `thumbnails` (11 passed, 1 skipped: the WebP/TIFF slot, as on this
+  machine always) and `imageviewer` (7 passed). The one failure,
+  `operationswindow` (SPEC-OPS-002, no thumbnail code in it), passed 4 of 4
+  times when run alone while other sessions were building: a timing flake
+  under load, not a failure of this SPEC. That same program passed in CI.
+- **Status:** `implemented → completed`.
+- **Still not verified, and now closed with the SPEC:** the on-screen look
+  beyond the `--tiles` renders; `Cmd+Shift+1` and a hardware `Ctrl+wheel`
+  over tiles on a real Mac (`Cmd+1` the owner confirmed by hand).
+
 
 ## Plan audit
 

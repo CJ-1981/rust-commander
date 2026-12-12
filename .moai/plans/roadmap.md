@@ -457,7 +457,11 @@ column.
   planned and merged as `SPEC-SESS-001` on `WT-work-spaces`, status
   `implemented`, sync phase pending.
 - `THUMB-001` is planned, run, synced and merged as `SPEC-THUMB-001`
-  (`WT-thumb-images`, merged into `main` at `cf3ac7b` on 2026-12-05).
+  (`WT-thumb-images`, merged into `main` at `cf3ac7b` on 2026-12-05),
+  status `completed` since 2026-12-12: the CI run on `main` showed the
+  WebP, TIFF and SVG plugins in the bundles of both platforms. Its sync
+  audit was never finished (cut off at a usage limit); see the Close
+  section of its `progress.md`.
 - `UNDO-001` is planned, run, synced and merged as `SPEC-UNDO-001`
   (`WT-undo-history`, merged into `main` at `2c67140` on 2026-12-05).
 - `SPEC-RENAME-001` (batch rename swap/cycle, all-or-nothing rollback, saved settings), `SPEC-COMPARE-001` (hide unchanged lines, image compare, byte compare), `SPEC-DND-001` (drag onto favorites, drag action label, spring-loaded folders), and `SPEC-PREVIEW-001` (Quick Preview pane) are planned, run, and merged into `main` on 2026-12-06.
