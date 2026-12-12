@@ -1,7 +1,7 @@
 # SPEC-PALETTE-001 — Compact (for the run phase)
 
-Full text: `spec.md`, `plan.md`. Runs only after SPEC-THUMB-001 has
-merged; re-read every cited line on the run's `main` first (plan.md §0,
+Full text: `spec.md`, `plan.md`. Nothing is waited for (THUMB-001 is
+merged); re-read every cited line on the run's `main` first (plan.md §0,
 §L H-1); M0 probes the popup before any edit (plan.md §C).
 
 ## Requirements
@@ -32,9 +32,10 @@ its slot and milestone.
 | AC-008 | REQ-PALETTE-008 | `theClosedPaletteTakesNoKeystrokeAndFocusComesBack` |
 
 Expected totals (the delta is the claim; absolutes re-measured at M0):
-`test_mainwindow` +9 slots -> `Totals: 60 passed, 0 failed, 0 skipped`
-(measured before on 2026-12-05: 51); `test_commandline` 9 and
-`test_panewidget` 48 unchanged by this SPEC.
+`test_mainwindow` +9 slots -> `Totals: 92 passed, 0 failed, 0 skipped`
+(re-measured before on 2026-12-12, on `main` at `333f556`: 83; earlier
+readings 51 and 58); `test_commandline` 9 and `test_panewidget` 81
+unchanged by this SPEC; suite 25 programs, none added.
 
 ## Files to modify
 

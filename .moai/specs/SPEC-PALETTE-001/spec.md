@@ -4,7 +4,7 @@ title: "Command palette"
 version: "0.1.0"
 status: planned
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-12
 author: MoAI (orchestrator)
 priority: P2
 phase: "v0.3.1 target"
@@ -12,7 +12,6 @@ module: "src/app/CommandPalette, src/app/MainWindow"
 lifecycle: spec-anchored
 tier: M
 tags: "command palette, actions, shortcuts, filter, menu bar, context menu, keyboard"
-depends_on: [SPEC-THUMB-001]
 ---
 
 # SPEC-PALETTE-001 — Command palette
@@ -22,10 +21,11 @@ depends_on: [SPEC-THUMB-001]
 | Date | Author | Change |
 |---|---|---|
 | 2026-12-05 | MoAI (orchestrator) | Initial draft (plan-phase), from the roadmap brief and this session's research; the interview could not be run in this session, so the brief's open questions carry recommended defaults marked in `plan.md` |
+| 2026-12-12 | MoAI (orchestrator) | Revision after plan audit 1 (PASS, 0.95): the two minor findings applied (the `Actions` count, one whole-function range for `createActions()`), and every citation re-pinned on `main` at `1f887e8` — SPEC-COLS-001, SPEC-TABS-001 and SPEC-OPS-001/002 merged since the first read at `3daebc6`, and re-pinned again on 2026-12-12 on `main` at `333f556`, after THUMB-001, UNDO-001 and seven more SPECs merged; `depends_on` dropped because THUMB-001 is merged |
 
 ## §A Overview
 
-The window has some fifty commands and only two ways to reach one:
+The window has some eighty commands and only two ways to reach one:
 remember its key, or walk the menus. A new user can neither find what
 there is nor run a command whose name they half remember; an old hand
 still has to leave the file list for the menu bar for everything the
@@ -70,60 +70,67 @@ do not use often enough to remember are still one keystroke away.
 ## §B Background
 
 - The commands are `QAction`s made in `createActions()`
-  (`src/app/MainWindow.cpp:216-491`) and placed in five menus by
-  `createMenus()` (`MainWindow.cpp:530-617`: File, Edit, Go, View,
-  Help). The `Actions` struct holds 45 of them by pointer
-  (`MainWindow.h:25-74`); more live outside it: the three text sizes
-  (`MainWindow.h:143-145`), quit (`:151`), the two updater items
-  (`:146-147`) and the theme group's ten actions (`:138`). A hand-kept
-  list would have to name all of these and would fall behind with every
-  SPEC — the roadmap's brief points at `createMenus()`'s list as the
-  source, and that is what the palette walks.
+  (the whole function, `src/app/MainWindow.cpp:361-768`) and placed in
+  six menus by `createMenus()` (`MainWindow.cpp:770-888`: File, Edit,
+  Go, View, Window, Help). The `Actions` struct holds 62 of them by
+  pointer (`MainWindow.h:27-94`; 62 `QAction *` members counted at
+  lines 28-93 on `main` at `333f556`); more live outside it: the three
+  text sizes (`MainWindow.h:177-179`), quit (`:185`), the two updater
+  items (`:180-181`) and the theme group's ten actions (`:172`). A
+  hand-kept list would have to name all of these and would fall behind
+  with every SPEC — the roadmap's brief points at `createMenus()`'s
+  list as the source, and that is what the palette walks.
 - Three submenus are filled only when shown: Volumes, Favorites and
   Workspaces, each with an `aboutToShow` connection that clears and
-  refills (`MainWindow.cpp:847-857`, `:859-879`, `:895-926`). An empty
+  refills (`MainWindow.cpp:1260-1270`, `:1272-1293`, `:1309-1340`). An empty
   favorites or workspaces list shows a disabled "(nothing yet)" filler
-  (`:864-867`, `:907-910`), which is not a command. The tests fill
+  (`:1278-1281`, `:1322-1325`), which is not a command. The tests fill
   these menus without showing them by invoking the signal
   (`QMetaObject::invokeMethod(menu, "aboutToShow")`,
-  `tests/mainwindow.cpp:603`, `:1427`).
+  `tests/mainwindow.cpp:743`, `:1973`).
 - The pane's context menu is the window's actions plus the pane's own
   Open and Terminal, assembled fresh on every show by the public
-  `fillContextMenu` (`src/panels/PaneWidget.cpp:574-582`) from the list
-  `MainWindow` hands each pane (`MainWindow.cpp:493-498`). Every
+  `fillContextMenu` (`src/panels/PaneWidget.cpp:691-699`) from the list
+  `MainWindow` hands each pane (`MainWindow.cpp:730-737`). Every
   context-menu command is therefore a command the palette can run on
   the active pane.
-- `refreshActions()` (`MainWindow.cpp:807-835`) keeps every action's
+- `refreshActions()` (`MainWindow.cpp:1087-1139`) keeps every action's
   enabled state current from the active pane; `isEnabled()` is live
   data at the moment the palette opens and at the moment Return is
   pressed.
 - The app shows a shortcut in exactly one way: the function-key row and
   the tooltips render `shortcuts().first().toString()`
-  (`MainWindow.cpp:634`, `:221-223`) — plain text ("Ctrl+Shift+P"),
+  (`MainWindow.cpp:905`, `:371-373`) — plain text ("Ctrl+Shift+P"),
   never the platform glyphs. The palette rows use the same expression.
 - The nearest precedents: the command line (`src/app/CommandLine.cpp`)
   — a field that takes Esc and hands the keyboard back to the file list
-  (`:85-89`, `MainWindow.cpp:662-663`), matches with
-  contains-and-case-insensitive (`:67-72`); the quick search — an
+  (`:85-89`, `MainWindow.cpp:933-934`), matches with
+  contains-and-case-insensitive (`:70-71`); the quick search — an
   overlay built over the list, matching plain substrings
-  (`src/panels/FileView.cpp:562-571`, `:580-582`); the hotlist test —
+  (`src/panels/FileView.cpp:1563-1572`, `:1574-1593`); the hotlist test —
   a popup menu opened and closed offscreen
-  (`tests/mainwindow.cpp:863-886`), with `MainWindow`'s key forwarding
-  standing down while a popup is active (`MainWindow.cpp:1030`,
-  `:1050`).
+  (`tests/mainwindow.cpp:1099-1122`), with `MainWindow`'s key
+  forwarding standing down while a popup is active
+  (`MainWindow.cpp:1463`, `:1483`).
 - Shortcuts in use are inventoried in `research.md` §1; **Ctrl+P and
-  Ctrl+Shift+P are free**. `SPEC-UNDO-001` (planned in this checkout)
-  takes Ctrl+Z / Ctrl+Shift+Z for Undo / Redo and puts both at the top
-  of the Edit menu (`SPEC-UNDO-001/spec.md` REQ-UNDO-015): the palette
-  reads the menus at open, so Undo and Redo join the list with their
-  keys whenever they land, with no change here.
-- `SPEC-THUMB-001` (running on `WT-thumb-images`) plans two more
-  View-menu actions (`a.thumbnails`, `a.tiles`); its branch so far
-  touches `src/panels` and `src/ops` only (`research.md` §7). The same
-  read-out-of-the-menus rule carries them with no palette change. The
-  run waits for it to merge (it reworks the pane code this SPEC's
-  siblings also touch, and the plan's line numbers are `main`'s of
-  today).
+  Ctrl+Shift+P are free** (re-checked on `main` at `333f556` — the
+  nearest neighbours are TABS-001's `Ctrl+Shift+W` reopen and
+  THUMB-001's `Ctrl+1` / `Ctrl+Shift+1`). `SPEC-UNDO-001` (merged) took
+  Ctrl+Z / Ctrl+Shift+Z for Undo / Redo and put both at the top of the
+  Edit menu (`MainWindow.cpp:810-811`; REQ-UNDO-015): the palette reads
+  the menus at open, so Undo and Redo are in the list with their keys,
+  with no change here.
+- `SPEC-THUMB-001` is merged: its two View-menu actions
+  (`a.thumbnails` `Ctrl+Shift+1`, `a.tiles` `Ctrl+1`,
+  `MainWindow.cpp:862-863`) sit before the tab block, in a different
+  region from the palette's entry after the text sizes (`:875`). The
+  same read-out-of-the-menus rule carries them, and every command the
+  other merged SPECs added (Undo, Redo, the five archive commands, Flat
+  view, Big files, Quick preview, Spotlight and Recents on macOS), with
+  no palette change. Nothing is waited for any more; this SPEC has no
+  `depends_on` (`research.md` §7).
+- The citations of these documents are `main`'s at `333f556` (2026-12-12)
+  and are re-read at the start of the run.
 
 ## §C Requirements (GEARS)
 
@@ -177,7 +184,7 @@ criteria over nine tests; none run yet):
 - **REQ-PALETTE-004** — The palette shall show on every row the
   command's first shortcut, written the way the function-key row and
   the tool tips write it (`shortcuts().first().toString()`,
-  `MainWindow.cpp:634`), and a command with no shortcut shall show a
+  `MainWindow.cpp:905`), and a command with no shortcut shall show a
   row without a key; two commands that share a text shall be told apart
   by the keys on their rows.
 - **REQ-PALETTE-005** — While the palette is open, the field shall keep
@@ -210,7 +217,7 @@ criteria over nine tests; none run yet):
 
 ## §D Constraints
 
-- Qt 6.5+, C++20, no new library; one icon joins the 37 shipped
+- Qt 6.5+, C++20, no new library; one icon joins the 44 shipped
   (`resources/resources.qrc`).
 - The palette is one widget over the window, owned by `MainWindow`; it
   reads the menus and the active pane's context menu and triggers their
@@ -224,8 +231,8 @@ criteria over nine tests; none run yet):
 - Nothing calls `exec()` in the palette's own code path: it is shown
   and closed, the way the tests can drive it offscreen.
 - Tests stay in the existing `tests/mainwindow.cpp` and run offscreen.
-- The run starts from a `main` that carries `SPEC-THUMB-001`
-  (`depends_on`; plan.md §0).
+- The run starts from a `main` that carries the merged SPECs above,
+  THUMB-001 and UNDO-001 among them (plan.md §0).
 
 ## §E Non-Functional Requirements
 
@@ -290,5 +297,5 @@ criteria over nine tests; none run yet):
 - `plan.md`, `acceptance.md`, `spec-compact.md` (this folder).
 - `SPEC-CLIP-001` — the owner's no-fuzzy decision this SPEC follows.
 - `SPEC-UNDO-001` — the Undo/Redo actions and keys the palette carries
-  without a change; `SPEC-THUMB-001` — the two View-menu actions and
-  the merge order the run waits for.
+  without a change; `SPEC-THUMB-001` — the two View-menu actions the
+  palette carries the same way (merged; no wait).

@@ -12,15 +12,16 @@ All commands run from the repository root, on the offscreen platform:
 
 `QT_QPA_PLATFORM=offscreen ./build/bin/test_mainwindow`
 
-Before-count, measured 2026-12-05 (offscreen, binaries built from
-`src` at `fd8de03`): `test_mainwindow` `Totals: 51 passed, 0 failed,
-0 skipped` (49 test slots plus QtTest's `initTestCase()` and
+Before-count, re-measured 2026-12-12 (offscreen, the `build/bin`
+binaries of `main` at `333f556`; the plan's earlier readings were 51 at
+`fd8de03` and 58 at `1f887e8`): `test_mainwindow` `Totals: 83 passed,
+0 failed, 0 skipped` (81 test slots plus QtTest's `initTestCase()` and
 `cleanupTestCase()`). The run re-measures before the first edit —
-`SPEC-THUMB-001` and `SPEC-UNDO-001` add slots to this program first
-(`plan.md` §0) — and every total below is judged as **before + 9 new**:
-`Totals: 60 passed, 0 failed, 0 skipped` on today's baseline. The
-neighbours are unchanged by this SPEC: `test_commandline` 9, `test_panewidget`
-48, as measured today.
+other sessions may merge into this checkout before then (`plan.md` §0) —
+and every total below is judged as **before + 9 new**:
+`Totals: 92 passed, 0 failed, 0 skipped` on today's baseline. The
+neighbours are unchanged by this SPEC: `test_commandline` 9,
+`test_panewidget` 81, as measured today.
 
 Scope check for this SPEC (equals `plan.md` §N; nothing under
 `src/panels`, `src/ops`, `src/tools`, `src/viewer` appears):
@@ -29,7 +30,7 @@ Scope check for this SPEC (equals `plan.md` §N; nothing under
 
 Keys in the scenarios are spelled "the palette's shortcut": the tests
 read it from the action (`actions().palette->shortcut()`, the shape of
-`tabsHaveTheirKeys`, `tests/mainwindow.cpp:366`), so the owner's choice
+`tabsHaveTheirKeys`, `tests/mainwindow.cpp:498`), so the owner's choice
 of key does not touch them (`plan.md` §G).
 
 ## §D AC Matrix
@@ -111,7 +112,7 @@ one requirement; no criterion is unbacked.
   platform paints, but a colour assertion would pin nothing a user
   cares about); the rule's presence in `kStyleSheet` is checked by
   review and by the suite passing with it applied (`Theme::apply` runs
-  in `init()`, `tests/mainwindow.cpp:248`).
+  in `init()`, `tests/mainwindow.cpp:338`).
 - **The real-grab behaviour** of the popup on macOS (that a click
   outside closes it, that no key of the panes reaches an open palette
   through the window system): a person's check once, recorded in
@@ -121,8 +122,8 @@ one requirement; no criterion is unbacked.
 ## §D.5 Quality Gate
 
 - Clean build, no new compiler warnings in the files of `plan.md` §N.
-- `test_mainwindow` before + 9 (`Totals: 60 passed, 0 failed, 0 skipped`
-  on the measured baseline of 51), all others unchanged from M0's
+- `test_mainwindow` before + 9 (`Totals: 92 passed, 0 failed, 0 skipped`
+  on the re-measured baseline of 83), all others unchanged from M0's
   re-measurement; the suite green (`RC_TEST_TRASH=1 ctest`, 60 s
   timeout).
 - `test_mainwindow` run five times in a row without a failure (it has

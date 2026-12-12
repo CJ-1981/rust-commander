@@ -15,8 +15,8 @@
   round-trip was available; nothing had to be cut to fit.
 - **Route:** A (main-direct, late-branch). Nothing created at plan
   time; the run pushes to `main` after `SPEC-THUMB-001` merges
-  (`depends_on` — it reworks the pane code and adds View-menu actions
-  in the same functions this SPEC edits).
+  (it had `depends_on: [SPEC-THUMB-001]` while THUMB-001 was unmerged;
+  THUMB-001 merged on Dec 6 and the field is dropped).
 - **Mode:** tdd (RED -> GREEN -> REFACTOR, requirement by requirement),
   per `quality.yaml` `constitution.development_mode`.
 - **Interview: replaced, not skipped.** This session cannot reach the
@@ -35,33 +35,43 @@
   `FileView`, `CommandLine`, `Settings`, `Theme`, `Dialogs`,
   `Clipboard`, `CMakeLists.txt`, the tests and the two in-flight SPECs'
   documents, written to `research.md`. Read at `main` `3daebc6` (last
-  `src`/`tests` commit `fd8de03`).
-- **Baseline** (measured 2026-12-05, offscreen, the existing
-  `build/bin` binaries, built from `src` at `fd8de03` — nothing in
-  `src`/`tests` has moved since):
-  `test_mainwindow` `Totals: 51 passed, 0 failed, 0 skipped`;
-  `test_commandline` `9 passed`; `test_panewidget` `48 passed`; suite
-  17 programs. Expected after the run: mainwindow +9 slots -> 60
-  passed, others unchanged, re-measured at M0.
-- **Other SPECs in flight, and the coexistence answer**
-  (`plan.md` §0, `research.md` §7):
-  - `SPEC-THUMB-001` (running, `WT-thumb-images`): the branch today
-    touches `src/panels`, `src/ops` and `CMakeLists.txt` — nothing in
-    `src/app` yet — while its plan adds `a.thumbnails` / `a.tiles` to
-    the View menu. `depends_on: [SPEC-THUMB-001]`: the run waits for
-    the merge; the palette picks its actions up by the gathering rule
-    with no change here.
-  - `SPEC-UNDO-001` (planned in this checkout): deliberately **not** in
-    `depends_on` — nothing is shared. Its `a.undo` / `a.redo` (top of
-    the Edit menu, `QKeySequence::Undo`/`Redo`) are carried by the
-    palette whenever they land, because the list is gathered from the
-    menus at open.
-  - `SPEC-DIRCMP-001`, `SPEC-CLIPHIST-001`, `SPEC-FLAT-001` (in plan):
+  `src`/`tests` commit `fd8de03`), re-pinned at `1f887e8` (Dec 5) and
+  at `333f556` (Dec 12).
+- **Baseline** (first measured 2026-12-05, offscreen, the `build/bin`
+  binaries of `src` at `fd8de03`: `test_mainwindow` 51, `test_commandline`
+  9, `test_panewidget` 48, suite 17 programs; re-measured Dec 5 at
+  `1f887e8`, after COLS-001, TABS-001 and OPS-001/002 merged: 58 / 9 /
+  66, 18 programs). **Re-measured 2026-12-12 on `main` at `333f556`,
+  offscreen, the `build/bin` binaries built Dec 6 07:22 just after the
+  last merge:** `test_mainwindow` `Totals: 83 passed, 0 failed, 0
+  skipped` (81 slots), `test_commandline` `9 passed`, `test_panewidget`
+  `81 passed`, suite **25 programs**. Expected after the run: mainwindow
+  +9 slots -> **92** passed, others unchanged, re-measured again at M0.
+- **Other SPECs, and the coexistence answer** (`plan.md` §0,
+  `research.md` §7):
+  - `SPEC-THUMB-001` is **merged** (Dec 6). The plan's first version
+    carried `depends_on: [SPEC-THUMB-001]` because its branch was
+    unmerged and edited the same functions; the reason is gone and the
+    field is dropped. Its `a.thumbnails` (`Ctrl+Shift+1`) / `a.tiles`
+    (`Ctrl+1`) sit in the View menu before the tab block; the palette's
+    entry goes after the text sizes — same menu, different block. The
+    palette picks both up by the gathering rule with no change here.
+  - `SPEC-UNDO-001` is merged too, and never in `depends_on`: its
+    `a.undo` / `a.redo` (top of the Edit menu, `QKeySequence::Undo` /
+    `Redo`) are carried by the palette, because the list is gathered
+    from the menus at open.
+  - FLAT-001, ARCH-001/002, SEARCH-001, PREVIEW-001, DND-001,
+    COMPARE-001 and RENAME-001 merged as well (other sessions). The
+    commands they added (the archive commands, Flat view, Big files,
+    Quick preview, Spotlight and Recents on macOS) are menu entries and
+    join the list the same way; their merges moved every count and line
+    of the plan, which were re-pinned on Dec 12.
+  - `SPEC-DIRCMP-001`, `SPEC-CLIPHIST-001` (in plan; FLAT-001 is merged):
     no shared files; any menu entry they add joins the palette by the
     same rule.
 - **Phase 1 mode selection:** solo (serial), one implementer, M0-M3
   (`plan.md` §J). Recommended invocation: `/moai run SPEC-PALETTE-001
-  --solo` from a `main` that carries THUMB-001.
+  --solo` from today's `main` (THUMB-001 and UNDO-001 are in it).
 - **Naming:** `SPEC-PALETTE-001`, the roadmap's proposed ID;
   requirements `REQ-PALETTE-001..008` (prefix unused elsewhere);
   frontmatter carries `status: planned` as `SPEC-UNDO-001` does, and
@@ -88,13 +98,54 @@
   gather sees actions the native menu bar relocates (`m_quit`). The
   fill-by-signal pattern is not one of these — it is proven by two
   passing tests (`tests/mainwindow.cpp:603`, `:1427`).
-- **Plan audit:** **not run.** The independent plan-auditor was not
-  available to this session, and no `general-purpose` stand-in was
-  spawned for it. What was done instead: one self-review pass against
-  the plan-phase checklist of `spec-workflow.md` (below). The Phase 1
-  Plan Audit Gate at `/moai run` therefore re-executes (no cached
-  verdict exists); its verdict is the first real audit of these
-  documents.
+- **Plan audit, iteration 1** (`.moai/reports/plan-audit/`\
+  `SPEC-PALETTE-001-review-1.md`, against the documents as first
+  written, anchored at `main` `3daebc6`): **PASS**, 0.95 against the
+  0.80 a Tier M SPEC needs; **0 blocking, 0 major, 2 minor**. Run by an
+  independent stand-in for `plan-auditor` (that agent type is not
+  available in this harness); its report carries the basis note that
+  the repo charter sanctions owner-decision markers with recommended
+  defaults, under which MP-7 passes. One self-review pass (below)
+  preceded it.
+  - **m-1 (minor) — the `Actions` count.** Applied, re-measured twice.
+    Written first as 45; the audit counted 46 at the anchor; the struct
+    had 48 at `1f887e8` and has **62** `QAction *` members now, counted
+    at `MainWindow.h:28-93` on `main` at `333f556` (the struct is
+    `:27-94`). Written into `spec.md` §B and `research.md` §1 with the
+    commit and the lines named.
+  - **m-2 (minor) — two ranges for one function.** Applied: `spec.md` §B
+    and `plan.md` §H cite the whole of `createActions()` with one range,
+    today `MainWindow.cpp:361-768` (the plan's `createMenus` row is the
+    View-menu block of `:770-888`).
+  - **Minor findings applied and citations re-pinned on 2026-12-05**,
+    then **again on 2026-12-12**: the tree moved twice under the plan.
+    Dec 5 (`1f887e8`, after COLS-001, TABS-001 and OPS-001/002 merged):
+    every `file:line` citation of the six files opened and corrected —
+    the `make()` factory and the tooltip lines, the key row, the three
+    fills and the "(nothing yet)" fillers, `activePopupWidget()`,
+    `fillContextMenu` and `showFilter`, `ownAction`, the theme group and
+    its submenu, the View menu and the test fixtures. Dec 12
+    (`333f556`, after THUMB-001, UNDO-001 and seven more SPECs merged):
+    the same walk again, every citation of THUMB-001's and UNDO-001's
+    code read on `main`.
+  - **Facts that were no longer true, not only moved:** the menu bar has
+    **six** menus (OPS-002's Window menu) — "five" corrected everywhere;
+    **seven** commands carry a mnemonic ampersand (`&Operations`,
+    `&Recents` on macOS) — the plan said five; **44** shipped icons (37
+    then); the context-menu list grew by the archive commands, Flat and
+    Big files; Favorites is a `FavoritesMenu` subclass now; the
+    baselines moved twice — `test_mainwindow` 51 -> 58 -> **83**,
+    `test_panewidget` 48 -> 66 -> **81**, suite 17 -> 18 -> **25**
+    programs (expected after the +9: **92**); THUMB-001's "nothing in
+    `src/app`" sentence was stale and is gone with its branch —
+    `depends_on: [SPEC-THUMB-001]` **dropped**, THUMB-001 being merged.
+    `Ctrl+Shift+P` and `Ctrl+P` re-checked free on `333f556` (no new
+    key near `P`); the View-menu place after "Normal size"
+    (`MainWindow.cpp:875`) is still free, and still the menu's last
+    block before Window and Help.
+  - **No second iteration was needed or run**: the verdict was already
+    PASS; the revisions apply the two minors and the re-pins only, and
+    are not re-audited.
 - **Self-review pass, 2026-12-05** (checklist items and what was
   found):
   - All requirements in GEARS form, testable, no "should" — checked;
@@ -126,7 +177,11 @@
     correction the house records.
   - No worktree, no branch, no state-changing git command used in this
     phase; only `.moai/specs/SPEC-PALETTE-001/` was written.
-- plan_complete_at: 2026-12-05T00:00:00Z
+- **Citations re-pinned a second time, 2026-12-12, on `main`
+  `333f556`.** Binaries caveat: the `build/bin` programs were built
+  Dec 6 07:22; the commits after that are Windows/MSVC portability
+  fixes, and nothing was built for this measurement.
+- plan_complete_at: 2026-12-12T00:00:00Z
 - plan_status: audit-ready
 
 ## §E.2 Run-phase Evidence
