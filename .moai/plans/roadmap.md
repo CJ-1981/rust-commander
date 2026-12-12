@@ -29,15 +29,39 @@ work sits in the main checkout.
 
 | SPEC | Phase | Started | Branch | Session note |
 |---|---|---|---|---|
-| SPEC-HEX-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `HEX-001`. Plan committed (`5a80b96`), self-reviewed only. Depends on THUMB-001; runs in any order beside EDIT-001. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
-| SPEC-BARS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `BARS-001`. Plan committed (`05a3cca`), self-reviewed only. Depends on THUMB-001 and TABS-001. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
-| SPEC-SETTINGS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `SETTINGS-001`. Plan committed (`461e2ba`), self-reviewed only. Depends on PALETTE-001, and so on THUMB-001. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
-| SPEC-SORT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `SORT-001`. Plan committed (`6e03442`), self-reviewed only. Tier M, not the S of its brief; depends on THUMB-001 and COLS-001. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
-| SPEC-PANELS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PANELS-001`. Plan committed (`fdff40e`), self-reviewed only. Depends on THUMB-001, TABS-001 and COLS-001, and runs last of the four. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
-| SPEC-EDIT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `EDIT-001`. Plan committed (`12c50f7`), self-reviewed only. No dependency on a running SPEC. It waits for the owner's decisions, an independent plan audit and the merges it depends on. Do not run it until then |
-| SPEC-DIRCMP-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `DIRCMP-001`. Plan committed (`a77263e`), self-reviewed only It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
-| SPEC-CLIPHIST-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `CLIPHIST-001`. Plan committed (`2f03902`), self-reviewed only A draft at the top of Tier M, not audit-ready. It waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
-| SPEC-PALETTE-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PALETTE-001`. Plan committed (`2e3bac5`), self-reviewed only: it waits for the owner's decisions, an independent plan audit and the `SPEC-THUMB-001` merge. Do not run it until then |
+| SPEC-HEX-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `HEX-001`. Plan audit 1: FAIL at 0.81 (2 blocking, 1 major, 8 minor). Its revision is in progress in the working tree (resumed 2026-12-12), not yet committed. The dependency THUMB-001 is merged (`cf3ac7b`). Do not run it until the revision is committed, audit 2 has passed and the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`. |
+| SPEC-BARS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `BARS-001`. Plan audit 1: FAIL at 0.75 (1 blocking, 1 major, 5 minor); findings applied in `894821d`. Dependencies THUMB-001 and TABS-001 are merged. Do not run it until the revision is committed, audit 2 has passed and the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`. |
+| SPEC-SETTINGS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `SETTINGS-001`. Plan audit 1: FAIL at 0.84 (2 blocking, 1 major, 6 minor). Its revision is in progress in the working tree (resumed 2026-12-12), not yet committed. Depends on `SPEC-PALETTE-001`, which is planned and not run. Do not run it until the revision is committed, audit 2 has passed and the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`. |
+| SPEC-SORT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `SORT-001`. Plan audit 1: FAIL at 0.94 (1 blocking, 1 major, 5 minor); findings applied in `62812f6`. Tier M, not the S of its brief. Dependencies THUMB-001 and COLS-001 are merged. Do not run it until the revision is committed, audit 2 has passed and the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`. |
+| SPEC-PANELS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PANELS-001`. Plan audit 1: FAIL at 0.88 (1 blocking, 1 major, 5 minor); findings applied in `bba7263`. Dependencies THUMB-001, TABS-001 and COLS-001 are merged. Do not run it until the revision is committed, audit 2 has passed and the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`. |
+| SPEC-EDIT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `EDIT-001`. Plan audit 1: FAIL at 0.81 (1 blocking, 2 major, 6 minor); findings applied in `30d9140`. No dependency on another SPEC. Do not run it until the revision is committed, audit 2 has passed and the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`. |
+| SPEC-DIRCMP-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `DIRCMP-001`. Plan audit 1: FAIL at 0.81 (1 blocking, 4 major, 7 minor); findings applied in `c280091`. The dependency THUMB-001 is merged (`cf3ac7b`). Do not run it until the revision is committed, audit 2 has passed and the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`. |
+| SPEC-UNDO-001 | sync | 2026-12-12 | WT-undo-docs | ZCode session; the README correction and the SPEC record after the merge (`2c67140`), in the worktree `rust-commander-spec-undo-001` |
+| SPEC-CLIPHIST-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `CLIPHIST-001`. Plan audit 1: FAIL at 0.85 (2 blocking, 3 major, 5 minor); findings applied in `4f1471a`. Tier L by its line count, not the M of its brief; no design document (as `SPEC-THUMB-001`). The dependency THUMB-001 is merged (`cf3ac7b`). Do not run it until the revision is committed, audit 2 has passed and the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`. |
+| SPEC-PALETTE-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PALETTE-001`. Plan audit 1: PASS at 0.95 (2 minor). A re-pin of its citations to the merged `main` is in progress in the working tree (resumed 2026-12-12), not yet committed. It waits for the owner's decisions on its five markers; audit 2 is to confirm the re-pin. |
+
+## Open work (2026-12-12)
+
+Merged into `main`: stages A and B, the PREVIEW part of D, all of F except
+DIRCMP-001, BASKET-001, CLIPHIST-001 and SYNC-001, and SEARCH-001 of G; plus
+`SPEC-RENAME-001`, `SPEC-COMPARE-001` and `SPEC-DND-001`, which were not in
+the roadmap.
+
+- **Written, audited once, waiting (9):** PALETTE-001, SORT-001, PANELS-001,
+  SETTINGS-001, CLIPHIST-001, EDIT-001, HEX-001, DIRCMP-001, BARS-001. Each
+  row above says its audit result and what is still owed. None has passed a
+  second audit.
+- **No SPEC yet (5):** BASKET-001 and SFTP-001, whose dependencies
+  (FLAT-001, ARCH-002) are merged and can be planned now; SYNC-001, which
+  still waits on DIRCMP-001 (CLASH-001 and UNDO-001 are merged); NET-001 and
+  S3-001, which wait on SFTP-001.
+- **Tiers came out larger than estimated:** SORT-001 (M for S), CLIPHIST-001
+  and ARCH-001 (L for M), FLAT-001 (L for M). Treat the sizes in the briefs
+  as a lower bound.
+- **Six SPEC folders hold only `spec.md`, `plan.md` and `acceptance.md`:**
+  RENAME-001, COMPARE-001, DND-001, PREVIEW-001, ARCH-002, SEARCH-001. They
+  were written and run by another session, without `research.md`,
+  `spec-compact.md` or `progress.md`.
 
 ## State when this was written
 
@@ -73,25 +97,25 @@ comments, iCloud sync of connections, the license).
 | Window and panels | Two panes, command line, function-key row, divider that snaps, swap, clickable path, restored layout | — | Sidebar, stacked or single-panel layout, layout presets, hide or customize tool bars, status line (counts, selection size, free space), recent folders, drop onto a path button |
 | Tabs | Remembered, renamed, dragged into order; locked to a folder, kept open, a tab menu, close others, reopen a closed tab, files dropped on a tab, a drag held over a tab, a tab dragged to the other pane (`SPEC-TABS-001`) | — | (none open; a lock icon that can be clicked and a drag image for a tab were named in review) |
 | Getting around | Back, forward, up with the same selection; typed path with completion; auto-refresh | — | Single-click open, move to the nearest existing folder when one disappears, cloud badges, Download Now and Free Up Space |
-| Views and sorting | Six columns (name, size, type, date modified, created, extension), sort by column, a per-pane column chooser, names without their extension (`SPEC-COLS-001`), live filter, folder sizes, nine colour schemes, text size | Tile view with thumbnails, tile zoom | Tags and other columns; column view; pin to top; flat view; find big files; natural sort and folders-first as settings; empty-folder message; fonts; custom theme |
-| Previews | Text viewer | Image viewer with fit and zoom, more image formats | Quick Look, a preview in the other pane, a preview pane, hover preview, folder preview, hex viewer, slideshow |
-| Working with files | Copy, cut, paste, F5 and F6, new folder and file, trash, delete for good, checksums, duplicates, multi-rename, compare, keyboard marking, Keep both and Rename on a clash, Merge or Replace when a folder meets a folder of the same name | Copy path and name | Undo, Duplicate, Move To and Copy To with recent folders, new folder with selection, paste text as a file, hide or unhide, permissions, Put Back, folder tree as text, Open With several files |
+| Views and sorting | Six columns (name, size, type, date modified, created, extension), sort by column, a per-pane column chooser, names without their extension (`SPEC-COLS-001`), a tile view with thumbnails and tile zoom and an image viewer (`SPEC-THUMB-001`), flat view and find big files (`SPEC-FLAT-001`), live filter, folder sizes, nine colour schemes, text size | Natural or alphabetical order and folders first as settings, the empty-folder message (`SPEC-SORT-001`, planned) | Tags and other columns; column view; pin to top; fonts; custom theme |
+| Previews | Text viewer with syntax colours (`SPEC-VIEW-001`); image viewer with fit and zoom (`SPEC-THUMB-001`); a live preview that follows the selection (`SPEC-PREVIEW-001`) | Hex viewer (`SPEC-HEX-001`, planned) | Quick Look, hover preview, folder preview, slideshow |
+| Working with files | Copy, cut, paste, F5 and F6, copy path and name (`SPEC-PATH-001`), new folder and file, trash, delete for good, undo and redo (`SPEC-UNDO-001`), checksums, duplicates, multi-rename, compare, keyboard marking, Keep both and Rename on a clash, Merge or Replace when a folder meets a folder of the same name, compress and extract (`SPEC-ARCH-001`) | — | Duplicate, Move To and Copy To with recent folders, new folder with selection, paste text as a file, hide or unhide, permissions, Put Back, folder tree as text, Open With several files |
 | Copying | Operations window with Stop, Pause, Pause all and Resume, the waiting jobs listed and each one cancellable, speed and time left, a window that can be closed while the work goes on, jobs queued one at a time | — | Speed graph, instant same-disk copies |
 | Clipboard history | — | — | All of it |
 | Organize Automatically | — | — | All of it |
-| Batch Rename | Masks, counters, dates, find and replace with regex, case, preview | — | Swap names, all-or-nothing on error, undo, saved settings |
-| Compare files and folders | Text compare with intra-line marks, next and previous difference, ignore spaces | — | Hide unchanged lines, image compare, byte compare, folder compare |
+| Batch Rename | Masks, counters, dates, find and replace with regex, case, preview; swap and cycle names, all-or-nothing on error, saved settings (`SPEC-RENAME-001`) | — | — |
+| Compare files and folders | Text compare with intra-line marks, next and previous difference, ignore spaces; hide unchanged lines, image compare, byte compare (`SPEC-COMPARE-001`) | Folder compare (`SPEC-DIRCMP-001`, planned) | Sync Folders (`SYNC-001`) |
 | Sync Folders | — | — | All of it |
-| Drag and drop | Between panes, onto folders, to and from Finder or Explorer | — | Onto tabs and favorites, copy-or-move label during the drag, spring-loaded folders |
-| Archives | — | — | All of it, including Compress |
+| Drag and drop | Between panes, onto folders and tabs (`SPEC-TABS-001`), onto favorites, a copy-or-move label during the drag, spring-loaded folders (`SPEC-DND-001`), to and from Finder or Explorer | — | — |
+| Archives | Compress and extract (`SPEC-ARCH-001`); browse ZIP, TAR, 7-Zip and RAR as folders, copy in and out (`SPEC-ARCH-002`) | — | Adding to or deleting inside an archive, new empty archives, disk images: check the out-of-scope list of `SPEC-ARCH-002` first |
 | Servers and network | — | — | SFTP, FTP, WebDAV, S3, connection manager |
-| Workspaces and sidebar places | Favorites in a Go menu and a hotlist | — | Workspaces, favorites with shortcuts, drives with eject, tags |
-| Search and Recents | Find Files with wildcards and regex | — | Whole-machine search, Recents |
+| Workspaces and sidebar places | Workspaces (`SPEC-WORK-001`), favorites in a Go menu and a hotlist | — | Favorites with shortcuts, drives with eject, tags |
+| Search and Recents | Find Files with wildcards and regex; whole-machine search with Spotlight and Recents (`SPEC-SEARCH-001`, macOS only) | — | Search and Recents on Windows |
 | Get Info | Properties window | — | Media details, app version, disk usage, copy as text |
-| Markdown and text editor | Editor with encoding-preserving save; syntax colours for 14 language groups (`SPEC-VIEW-001`) | — | Line numbers, find and replace, Markdown styled view, CSV as a table, reload on external change, spell check, export PDF |
+| Markdown and text editor | Editor with encoding-preserving save; syntax colours for 14 language groups (`SPEC-VIEW-001`) | Line numbers, find and replace, reload on external change (`SPEC-EDIT-001`, planned) | Markdown styled view, CSV as a table, spell check, export PDF |
 | Notes | — | — | All of it |
 | Command line and terminal | Command line with completion and history, `cd` follows the panel, external terminal | — | Embedded terminal, choice of terminal app |
-| Made to fit you | Themes, text size | — | Command palette, shortcut editor, settings search, tool bar and context menu customization |
+| Made to fit you | Themes, text size | Command palette (`SPEC-PALETTE-001`), settings dialog with shortcut editor (`SPEC-SETTINGS-001`), tool bar and context menu customization (`SPEC-BARS-001`), all planned | — |
 | Native and private | Offline, no account, self-updater | — | Changelog in Help, accessibility, export settings in one file |
 
 ## Roadmap
@@ -351,9 +375,9 @@ choice (M)
   together; it lasts until the app quits.
 - **Where:** a list in `MainWindow` or `PaneWidget`, plus the non-folder
   listing of FLAT-001.
-- **Depends on:** FLAT-001.
+- **Depends on:** FLAT-001, merged on 2026-12-06: satisfied. Can be planned now.
 
-#### CLIPHIST-001 — Clipboard history (M)
+#### CLIPHIST-001 — Clipboard history (L)
 
 - **Closes:** the last N things copied in any app (text, files, pictures);
   search, pause, remove, clear; kept in memory only; what apps mark as
@@ -381,6 +405,7 @@ choice (M)
   Trash; saved pairs of folders.
 - **Where:** a new tool in `src/tools/`, the operations of `src/ops/`.
 - **Depends on:** CLASH-001, UNDO-001, DIRCMP-001 (the comparison is the
+  Of the three, only DIRCMP-001 is still open (planned, not run).
   first half of a sync).
 
 #### ARCH-002 — Browse archives as folders (L)
@@ -401,7 +426,8 @@ choice (M)
   name and takes its real one when complete.
 - **Where:** a virtual folder layer over the panes, a new module in `src/ops/`.
 - **Depends on:** ARCH-002 or FLAT-001, whichever first establishes how a
-  pane shows something that is not a folder.
+  pane shows something that is not a folder. Both are merged
+  (`ea8c9b1`, `9d72aca`, 2026-12-06): satisfied. Can be planned now.
 - **Decide first:** a library (libssh2 or libssh) and its licence, or the
   system `ssh`/`sftp` binary.
 
