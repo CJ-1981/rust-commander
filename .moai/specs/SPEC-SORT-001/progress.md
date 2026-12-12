@@ -284,6 +284,22 @@
 - plan_status: audit-ready (audit iteration 1 findings applied;
   awaiting the confirming iteration 2).
 
+## Citations (2026-12-12)
+
+The `file:line` citations of these six files were last read on
+2026-12-05, against the `main` of that day. `main` moved afterwards:
+`SPEC-THUMB-001` and `SPEC-UNDO-001` were merged on 2026-12-05 in the
+evening, and FLAT-001, ARCH-001, ARCH-002, SEARCH-001, PREVIEW-001,
+DND-001, COMPARE-001 and RENAME-001 on 2026-12-06. A mechanical check on
+2026-12-12 confirmed that citations in the files those SPECs touched
+have moved, and that the "before" test totals named here are outdated
+(`test_mainwindow` passes 83 on 2026-12-12, `test_shell` 5). They were
+not re-pinned: most are short `:NNN` forms whose file a tool cannot
+attribute for certain, and a half re-pin reads as verified. **M0 of
+`plan.md` re-reads every citation and re-measures every total on the
+run's `main` before the first edit**; nothing in these documents is to
+be taken as current line numbers until then.
+
 ## §E.2 Run-phase Evidence
 
 _<pending run-phase>_
