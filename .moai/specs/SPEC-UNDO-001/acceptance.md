@@ -1,7 +1,9 @@
 # SPEC-UNDO-001 — Acceptance Criteria
 
 Format: Given-When-Then, binary-testable. Requirements (GEARS) live in
-`spec.md` §C. Draft of 2026-12-05; no criterion has been run yet.
+`spec.md` §C. Draft of 2026-12-05; run on 2026-12-05 and re-run without
+the Trash tests on 2026-12-12. §E records where the run differs from this
+draft.
 
 All commands run from the repository root (the branch of `plan.md` §L).
 The scope check for this SPEC:
@@ -28,7 +30,7 @@ user triggers it (the action's `trigger()`), and the job is awaited with
 
 | AC | Given | When | Then | Requirement |
 |---|---|---|---|---|
-| AC-001 | `tests/undojournal.cpp` `stepsAreKeptInTheOrderTheyArePushedAndTrimmedAtTen`: a fresh journal, 13 one-record steps "S1".."S13" pushed (the stack holds "S4".."S13") | a 14th step "S14" is pushed; the stacks are read; then, its own scenario for the redo-clearing: the newest step is undone (the redo holds it) and a 15th step is pushed | the push trimmed "S4", so the history holds exactly 10 steps, "S5".."S14", and `undoText()` names "S14"; in the second scenario the undo had put "S14" on the redo and the 15th push cleared it (`canRedo()` false) while the trim dropped "S5", leaving "S6".."S15" | REQ-UNDO-001, REQ-UNDO-002 |
+| AC-001 | `tests/undojournal.cpp` `stepsAreKeptInTheOrderTheyArePushedAndTrimmedAtTen`: a fresh journal, 13 one-record steps "S1".."S13" pushed (the stack holds "S4".."S13") | a 14th step "S14" is pushed; the stacks are read; then, in its own scenario: the newest step is undone and a new step is pushed | the push trimmed "S4", so the history holds exactly 10 steps, "S5".."S14", and `undoText()` names "S14"; in the second scenario the push cleared the redo (`canRedo()` false), and the stack was not trimmed because the undo had left it nine steps (as written for the run: the first draft's numbers were not reachable) | REQ-UNDO-001, REQ-UNDO-002 |
 | AC-002 | `test_operationrunner.cpp` `aStepStopsWhereAComposedJobStops`: a composed job through the runner's `run(title, work, done)` — its work wraps the Bridge's progress in a counting stopper and copies many files into an empty target | the job runs to its stop; the pushed step is read | the step holds exactly the records of the finished items — one Copied record per file written, and nothing for the rest (what the undo of such a partial step does is AC-015's and AC-006's business) | REQ-UNDO-002 |
 | AC-003 | `test_fileops.cpp` `theRecorderSeesEveryItemAndTheNameActuallyWritten`: a copy of two files, the second clashing at the target, a scripted prompt answering Keep both for it (the merged SPEC-CLASH-001 answer) | the copy runs with a journal recorder attached | the recorder holds two Copied records in order; the second's `to` is `report 2.pdf` under the target folder — the name actually written, not the asked-for `report.pdf`; the first's `to` is the plain name | REQ-UNDO-003, REQ-UNDO-004 |
 | AC-004 | `test_undojournal.cpp` `aTrashedRecordIsRestoredByNameAndContent`: a step holding `Trashed(a/one.txt, trash/x)` where `trash` is an ordinary folder the test moved the file into | undo runs | `a/one.txt` exists again with its original bytes; `trash/x` is gone | REQ-UNDO-004, REQ-UNDO-005 |
@@ -187,3 +189,29 @@ user triggers it (the action's `trigger()`), and the job is awaited with
       tests, limitations), including the Windows probe note.
 - [ ] The sync phase updates `README.md` (the Edit menu, undo and redo
       in the keys table, the test count) and `.moai/project/product.md`.
+
+## §E Where the run differs from the plan
+
+Recorded 2026-12-12 from the implementers' reports and the merged code.
+
+- The Undo and Redo actions are plain `QAction`s, not made with the
+  window's `make` helper, which requires an icon. The icon set has no
+  undo or redo glyph, so the two menu items show text only (AC-020).
+- The suite had 18 programs before this SPEC's, not 17 as the plan
+  counted, and has more since (25 on 2026-12-12). The gate is "0 failed
+  out of N", with N read from CTest.
+- AC-001: the numbers of the redo-clearing scenario as in the row above.
+- AC-010 and AC-011: the pane tests drive the journal directly and read
+  the failure report from the journal's result, not through a dialog,
+  because a pane test has no main window.
+- A job given to `OperationRunner::run` pushes a step when its work
+  records, with the kind `Other` (AC-002 needs it). Undo and redo push
+  nothing because their work never records.
+- macOS tells apart equal names in the Trash with a time suffix
+  (`f1.txt 21-16-05-829.txt`), not only with " 2". The restore uses the
+  recorded path, so it does not matter; a test assertion checks content.
+- Six existing multi-rename tests drive the shared history now, because
+  the window's own undo list is gone. One assertion changed with D8: a
+  step whose one item fails is dropped, where it used to be kept.
+- Under `RC_TEST_TRASH=1`: AC-005, AC-006, AC-007, AC-012 and AC-013. They
+  passed on 2026-12-05 and were not run again on 2026-12-12.

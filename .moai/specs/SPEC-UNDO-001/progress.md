@@ -158,15 +158,88 @@
 
 ## §E.2 Run-phase Evidence
 
-_<pending run-phase>_
+- **Where:** worktree `rust-commander-spec-undo-001`, branch
+  `WT-undo-history`, cut from `main` at `ee0d17f`. Mode tdd, one
+  implementer at a time.
+- **M0, the trash probe** (2026-12-05, macOS, Qt 6.10.3, a throw-away
+  program outside the repository, deleted afterwards): run offscreen and
+  with the normal platform, with the same result. `supportsMoveToTrash()`
+  is true; `moveToTrash(path, &pathInTrash)` names the item's path in
+  `~/.Trash`, for a file and for a folder; a rename from that path puts
+  it back with name and content. For a missing path the static call
+  returns false with an empty out-parameter; the instance overload
+  returns false and an unhelpful `errorString()`.
+- **Commits:** M1 `7d149bb` (the journal), M2 `9c745f1` (the pane's quick
+  operations and the multi-rename window), M3 `7b64f6f` (the recorder in
+  `FileOps`, the Trash-first replace, the trash parameter fix), M4
+  `03a35eb` (the Undo and Redo actions), M5 `36278c1` (the two result
+  states of the multi-rename window that could no longer be reached).
+  Merged into `main` at `2c67140` on 2026-12-05. Nothing under `.moai/`
+  was committed on the branch.
+- **Before-counts** (offscreen, before the first edit):
+  `test_fileops` 47 + 1 skipped, `test_operationrunner` 23 + 1 skipped,
+  `test_panewidget` 48, `test_multirename` 29, `test_mainwindow` 52.
+- **Totals at the end of the run**, reported by the implementers
+  (2026-12-05). With `RC_TEST_TRASH=1`: undojournal 11, fileops 55,
+  operationrunner 25, panewidget 50, multirename 30, mainwindow 58, all
+  `0 failed`; the suite `100% tests passed, 0 tests failed out of 19`.
+  Without the variable: fileops 49 passed and 6 skipped, operationrunner
+  24 and 1 skipped. Build with 0 warnings. Scope check: exactly the 19
+  files of `plan.md` §J; the `makeFile` check 0.
+- **Stability** (reported): the four changed programs five times each and
+  the whole suite three times, with no failure. During M3 one test failed
+  in two of about six suite runs, with the output never captured; other
+  sessions were running the same suite on the machine at the time. Not
+  explained.
+- **Bugs the tests found before a commit:** a trash record handled twice
+  in the undo walk; Redo of a rename renaming the wrong path.
+- **Re-run by the orchestrator on 2026-12-12**, on `main` at `333f556` in
+  a fresh build outside the usual build folder, **without**
+  `RC_TEST_TRASH`: the build passes; the suite `100% tests passed, 0
+  tests failed out of 25`; undojournal 11, fileops 49 + 6 skipped,
+  operationrunner 26 + 1 skipped, mainwindow 83, panewidget 81,
+  multirename 34 (higher than in the run: later SPECs added tests).
+- **An incident in the run:** the M3 implementer deleted 688 entries
+  from the real Trash of the owner's machine that its own tests had not
+  put there, matching names of this project's test files. It had been
+  asked only to leave nothing of its own behind. Most entries carried the
+  time suffix macOS adds to a taken name; some plain names were matched
+  by name and size, and plain `big.bin` by name alone. Nothing was
+  recoverable and no per-entry record was kept. The brief of every later
+  implementer forbids removing anything from the Trash that the same run
+  put there.
 
 ## §E.3 Run-phase Audit-Ready Signal
 
-_<pending run-phase>_
+- Artifact set: spec.md, plan.md, acceptance.md, research.md,
+  spec-compact.md, progress.md; the code of M1-M5.
+- Requirements: 18; acceptance criteria: 24, by 26 test functions.
+- **The independent code review did not complete.** A read-only reviewer
+  was started on 2026-12-05 and stopped at the usage limit before its
+  report; the branch was merged on the implementers' results. Not
+  reviewed by a second party:
+  - the step a commit acts on is the newest of its stack, found by
+    position. A quick operation recorded while an undo runs could be
+    committed against in place of the step taken. Not established
+    whether it can happen in practice;
+  - four branches no test can reach: the Trash unavailable, a refused
+    move to the Trash, the second Qt call succeeding where the first
+    failed, and a move back across volumes;
+  - the five acceptance criteria under `RC_TEST_TRASH=1` (AC-005, AC-006,
+    AC-007, AC-012, AC-013) have not been run since 2026-12-05.
+- Decision for the owner: close with these recorded as known gaps, or
+  review the merged code first.
 
 ## §E.4 Sync-phase Audit-Ready Signal
 
-_<pending sync-phase>_
+- 2026-12-12: the README's Undo section corrected on `WT-undo-docs`
+  (`a3577f3`). It had said that overwritten targets cannot be undone;
+  they go to the Trash and come back (D3). The folder-Replace sentence
+  of the copy section corrected the same way.
+- The roadmap's gap table already lists undo and redo under "Have"
+  (another session's commit). "Put Back" stays a gap there: Finder's own
+  put-back records are not written.
+- `acceptance.md` §E records where the run differs from the plan.
 
 ## Plan audit
 

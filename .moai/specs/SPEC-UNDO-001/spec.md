@@ -2,9 +2,9 @@
 id: SPEC-UNDO-001
 title: "Undo and redo for file operations"
 version: "0.2.0"
-status: planned
+status: completed
 created: 2026-12-05
-updated: 2026-12-05
+updated: 2026-12-12
 author: MoAI (manager-spec)
 priority: P1
 phase: "v0.5.0 target"
@@ -25,6 +25,7 @@ depends_on: [SPEC-OPS-001, SPEC-CLASH-001]
 | 2026-12-05 | MoAI (manager-spec) | Revision for the owner's decisions D5-D7 (binding): undo of a copy moves what the copy wrote to the Trash and redo moves it back from there (the Copied record carries the trash path); a step marked not undoable is skipped, not a block; the multi-rename window's Undo button is enabled only while the newest step is a batch rename. AC-006 and AC-007 under `RC_TEST_TRASH=1`; AC-017 reshown with a fake Trash; AC-016, AC-018 and AC-024 use a move step so they stay ungated |
 | 2026-12-05 | MoAI (manager-spec) | Revision after plan audit 1 (FAIL, 0.68; findings applied): rebaselined on `main` at `f7925be` with both dependencies merged; the replace pair walked replacements-first so one press restores the old file (REQ-UNDO-009 reworded to the intent); a cross-volume move is one Moved record (`m_moving` guard; REQ-UNDO-007); D8 recorded — a pass that reverses nothing drops the step (REQ-UNDO-011/013); `OperationRunner::run` carries a recorder; the trash failure reason from the instance overload (`qfile.h:217`); the multi-rename undo through one `setUndoTrigger` wired to `undoLast()`; the copy-back behind a never-asking prompt; the journal takes a `home`; the Edit-menu arithmetic of H-9 fixed (10 items); AC-001/010/011 scenarios made writable |
 | 2026-12-05 | MoAI (manager-spec) | Revision after plan audit 2 (PASS, 0.87; the eight findings applied): the partial-undo state is a per-record `undone` mark — the step keeps all its records, a retry skips the marked ones, a full undo carries the whole marked step to redo and redo re-applies every record and clears the marks (REQ-UNDO-011/013; `c` is data only); the step sink carries `Step::Kind`; AC-001's sequence fixed; the multi-rename button follows `UndoJournal::changed()` live; the trash reason call that succeeds records `Trashed(path, {})` with the step not undoable; `renameAll` pushes a non-empty batch; redo's cross-volume move-back mirrors the undo copy-back; citations re-read at `main` `320b4c5` |
+| 2026-12-12 | MoAI (orchestrator) | Run and merge recorded: M1-M5 on `WT-undo-history` (`7d149bb`, `9c745f1`, `7b64f6f`, `03a35eb`, `36278c1`), merged into `main` at `2c67140` on 2026-12-05. Status completed. The README correction and the evidence: `progress.md` §E.2-§E.4; the differences between the plan and the code: `acceptance.md` §E. The independent code review of the merged code was never completed — see `progress.md` §E.3 |
 
 ## §A Overview
 
@@ -287,30 +288,30 @@ nobody has run the suite for this SPEC in the plan phase.
 
 | AC | Requirement | Test | Status |
 |---|---|---|---|
-| AC-001 | REQ-UNDO-001, REQ-UNDO-002 | `test_undojournal` `stepsAreKeptInTheOrderTheyArePushedAndTrimmedAtTen` | pending |
-| AC-002 | REQ-UNDO-002 | `test_operationrunner` `aStepStopsWhereAComposedJobStops` | pending |
-| AC-003 | REQ-UNDO-003, REQ-UNDO-004 | `test_fileops` `theRecorderSeesEveryItemAndTheNameActuallyWritten` | pending |
-| AC-004 | REQ-UNDO-004, REQ-UNDO-005 | `test_undojournal` `aTrashedRecordIsRestoredByNameAndContent` (fake trash folder) | pending |
-| AC-005 | REQ-UNDO-005 | `test_fileops` `undoOfATrashPutsTheFilesBack` (`RC_TEST_TRASH=1`) | pending |
-| AC-006 | REQ-UNDO-006 | `test_fileops` `undoOfACopySendsTheCopiesToTheTrashAndNothingElse` (`RC_TEST_TRASH=1`) | pending |
-| AC-007 | REQ-UNDO-006 | `test_fileops` `undoOfACopiedFolderSendsOnlyWhatTheCopyMadeToTheTrash` (`RC_TEST_TRASH=1`) | pending |
-| AC-008 | REQ-UNDO-007 | `test_undojournal` `aMovedRecordGoesBackAsAMove` | pending |
-| AC-009 | REQ-UNDO-007 | `test_fileops` `aCrossVolumeMoveRecordsOneMovedRecord` | pending |
-| AC-010 | REQ-UNDO-008 | `test_panewidget` `undoOfARenameGivesTheNameBack` | pending |
-| AC-011 | REQ-UNDO-008 | `test_panewidget` `undoOfANewFolderRemovesItWhileItIsEmpty` | pending |
-| AC-012 | REQ-UNDO-009 | `test_fileops` `aReplacedFileIsBackAfterOneUndoPress` (`RC_TEST_TRASH=1`) | pending |
-| AC-013 | REQ-UNDO-009 | `test_fileops` `aReplacedFolderIsBackAfterOneUndoPress` (`RC_TEST_TRASH=1`) | pending |
-| AC-014 | REQ-UNDO-010 | `test_undojournal` `aMarkedStepIsSkippedAndSaidSo` | pending |
-| AC-015 | REQ-UNDO-011 | `test_undojournal` `anItemThatCannotBeUndoneIsReportedAndTheStepCanBeRetried`, `aPartialUndoThenRedoReappliesBothRecords` and `aStepThatReversesNothingIsDropped` | pending |
-| AC-016 | REQ-UNDO-012 | `test_mainwindow` `undoRunsAsAnOperationAndRefreshesBothPanes` (a move step) | pending |
-| AC-017 | REQ-UNDO-012 | `test_undojournal` `undoNeverOverwrites` (fake trash folder) | pending |
-| AC-018 | REQ-UNDO-013 | `test_mainwindow` `redoAppliesTheStepAgainAndANewStepClearsIt` (a move step) | pending |
-| AC-019 | REQ-UNDO-014 | `test_undojournal` `nothingProtectedIsRemoved` | pending |
-| AC-020 | REQ-UNDO-015 | `test_mainwindow` `theEditMenuOpensWithUndoAndRedo` | pending |
-| AC-021 | REQ-UNDO-015 | `test_mainwindow` `undoAndRedoNameTheStepAndFollowTheHistory` | pending |
-| AC-022 | REQ-UNDO-015, REQ-UNDO-016 | `test_mainwindow` `theEditorKeepsItsOwnUndo` | pending |
-| AC-023 | REQ-UNDO-017 | `test_multirename` `aBatchGoesIntoTheJournalUndoesThroughItAndOutlivesItsWindow` | pending |
-| AC-024 | REQ-UNDO-018 | `test_mainwindow` `deleteForGoodLeavesNoStep` (a move step) | pending |
+| AC-001 | REQ-UNDO-001, REQ-UNDO-002 | `test_undojournal` `stepsAreKeptInTheOrderTheyArePushedAndTrimmedAtTen` | met; re-run on `main` 2026-12-12 |
+| AC-002 | REQ-UNDO-002 | `test_operationrunner` `aStepStopsWhereAComposedJobStops` | met; re-run on `main` 2026-12-12 |
+| AC-003 | REQ-UNDO-003, REQ-UNDO-004 | `test_fileops` `theRecorderSeesEveryItemAndTheNameActuallyWritten` | met; re-run on `main` 2026-12-12 |
+| AC-004 | REQ-UNDO-004, REQ-UNDO-005 | `test_undojournal` `aTrashedRecordIsRestoredByNameAndContent` (fake trash folder) | met; re-run on `main` 2026-12-12 |
+| AC-005 | REQ-UNDO-005 | `test_fileops` `undoOfATrashPutsTheFilesBack` (`RC_TEST_TRASH=1`) | met on 2026-12-05 with `RC_TEST_TRASH=1`; not run since |
+| AC-006 | REQ-UNDO-006 | `test_fileops` `undoOfACopySendsTheCopiesToTheTrashAndNothingElse` (`RC_TEST_TRASH=1`) | met on 2026-12-05 with `RC_TEST_TRASH=1`; not run since |
+| AC-007 | REQ-UNDO-006 | `test_fileops` `undoOfACopiedFolderSendsOnlyWhatTheCopyMadeToTheTrash` (`RC_TEST_TRASH=1`) | met on 2026-12-05 with `RC_TEST_TRASH=1`; not run since |
+| AC-008 | REQ-UNDO-007 | `test_undojournal` `aMovedRecordGoesBackAsAMove` | met; re-run on `main` 2026-12-12 |
+| AC-009 | REQ-UNDO-007 | `test_fileops` `aCrossVolumeMoveRecordsOneMovedRecord` | met; re-run on `main` 2026-12-12 |
+| AC-010 | REQ-UNDO-008 | `test_panewidget` `undoOfARenameGivesTheNameBack` | met; re-run on `main` 2026-12-12 |
+| AC-011 | REQ-UNDO-008 | `test_panewidget` `undoOfANewFolderRemovesItWhileItIsEmpty` | met; re-run on `main` 2026-12-12 |
+| AC-012 | REQ-UNDO-009 | `test_fileops` `aReplacedFileIsBackAfterOneUndoPress` (`RC_TEST_TRASH=1`) | met on 2026-12-05 with `RC_TEST_TRASH=1`; not run since |
+| AC-013 | REQ-UNDO-009 | `test_fileops` `aReplacedFolderIsBackAfterOneUndoPress` (`RC_TEST_TRASH=1`) | met on 2026-12-05 with `RC_TEST_TRASH=1`; not run since |
+| AC-014 | REQ-UNDO-010 | `test_undojournal` `aMarkedStepIsSkippedAndSaidSo` | met; re-run on `main` 2026-12-12 |
+| AC-015 | REQ-UNDO-011 | `test_undojournal` `anItemThatCannotBeUndoneIsReportedAndTheStepCanBeRetried`, `aPartialUndoThenRedoReappliesBothRecords` and `aStepThatReversesNothingIsDropped` | met; re-run on `main` 2026-12-12 |
+| AC-016 | REQ-UNDO-012 | `test_mainwindow` `undoRunsAsAnOperationAndRefreshesBothPanes` (a move step) | met; re-run on `main` 2026-12-12 |
+| AC-017 | REQ-UNDO-012 | `test_undojournal` `undoNeverOverwrites` (fake trash folder) | met; re-run on `main` 2026-12-12 |
+| AC-018 | REQ-UNDO-013 | `test_mainwindow` `redoAppliesTheStepAgainAndANewStepClearsIt` (a move step) | met; re-run on `main` 2026-12-12 |
+| AC-019 | REQ-UNDO-014 | `test_undojournal` `nothingProtectedIsRemoved` | met; re-run on `main` 2026-12-12 |
+| AC-020 | REQ-UNDO-015 | `test_mainwindow` `theEditMenuOpensWithUndoAndRedo` | met; re-run on `main` 2026-12-12 |
+| AC-021 | REQ-UNDO-015 | `test_mainwindow` `undoAndRedoNameTheStepAndFollowTheHistory` | met; re-run on `main` 2026-12-12 |
+| AC-022 | REQ-UNDO-015, REQ-UNDO-016 | `test_mainwindow` `theEditorKeepsItsOwnUndo` | met; re-run on `main` 2026-12-12 |
+| AC-023 | REQ-UNDO-017 | `test_multirename` `aBatchGoesIntoTheJournalUndoesThroughItAndOutlivesItsWindow` | met; re-run on `main` 2026-12-12 |
+| AC-024 | REQ-UNDO-018 | `test_mainwindow` `deleteForGoodLeavesNoStep` (a move step) | met; re-run on `main` 2026-12-12 |
 
 ## §G Out of Scope
 
