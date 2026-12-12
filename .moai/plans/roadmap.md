@@ -36,7 +36,6 @@ work sits in the main checkout.
 | SPEC-PANELS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PANELS-001`. Plan audit 1: FAIL at 0.88 (1 blocking, 1 major, 5 minor); findings applied in `bba7263`. Dependencies THUMB-001, TABS-001 and COLS-001 are merged. Do not run it until the revision is committed, audit 2 has passed and the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`. |
 | SPEC-EDIT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `EDIT-001`. Plan audit 1: FAIL at 0.81 (1 blocking, 2 major, 6 minor); findings applied in `30d9140`. No dependency on another SPEC. Do not run it until the revision is committed, audit 2 has passed and the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`. |
 | SPEC-DIRCMP-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `DIRCMP-001`. Plan audit 1: FAIL at 0.81 (1 blocking, 4 major, 7 minor); findings applied in `c280091`. The dependency THUMB-001 is merged (`cf3ac7b`). Do not run it until the revision is committed, audit 2 has passed and the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`. |
-| SPEC-UNDO-001 | sync | 2026-12-12 | WT-undo-docs | ZCode session; the README correction and the SPEC record after the merge (`2c67140`), in the worktree `rust-commander-spec-undo-001` |
 | SPEC-CLIPHIST-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `CLIPHIST-001`. Plan audit 1: FAIL at 0.85 (2 blocking, 3 major, 5 minor); findings applied in `4f1471a`. Tier L by its line count, not the M of its brief; no design document (as `SPEC-THUMB-001`). The dependency THUMB-001 is merged (`cf3ac7b`). Do not run it until the revision is committed, audit 2 has passed and the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`. |
 | SPEC-PALETTE-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PALETTE-001`. Plan audit 1: PASS at 0.95 (2 minor). A re-pin of its citations to the merged `main` is committed UNFINISHED at `033f062`: the agent was stopped during its self-review. Resume from there. It waits for the owner's decisions on its five markers; audit 2 is to confirm the re-pin. |
 
@@ -207,7 +206,11 @@ all and Skip all when a single plain file is copied.
 Planned on 2026-12-05 as `SPEC-UNDO-001` (Tier L). Plan audit passed on
 iteration 2 (0.87; iteration 1 failed at 0.68). Taken on for its run the
 same day, in the worktree `rust-commander-spec-undo-001` on
-`WT-undo-history`. The owner's decisions shaped it to: ten steps, in
+`WT-undo-history`, merged into `main` the same day (`2c67140`). The
+README's Undo section and the SPEC's record were completed on 2026-12-12
+(`ab59b72`, `c240c26`); the status is completed. The code was not
+reviewed by a second party before the merge: the known gaps are in the
+SPEC's `progress.md` §E.3. The owner's decisions shaped it to: ten steps, in
 memory for the session only; a replaced file goes to the Trash and comes
 back on Undo; Undo of a copy moves the copied files to the Trash.
 
