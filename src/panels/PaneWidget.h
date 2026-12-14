@@ -229,6 +229,9 @@ public:
     // For good with `permanently`, to the Trash otherwise; after asking.
     void deleteSelected(bool permanently);
     void selectAll();
+    // @MX:ANCHOR: [SPEC-DIRCMP-001]
+    // @MX:REASON: the one seam by which code marks a pane; the compare window, and later SYNC-001, go through it rather than touching the selection model.
+    void selectPaths(const QStringList &paths);
     void toggleHidden();
     void toggleFolderSizes();
     void showFilter();

@@ -23,6 +23,7 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QUrl>
+#include "tools/FolderCompareWindow.h"
 #include <QSplitter>
 #include <QTest>
 
@@ -292,6 +293,12 @@ private slots:
     void savingAWorkspaceStoresBothPanesTabsUnderItsName();
     void savingAsksToOverwriteAnExistingNameAndRefusesAnEmptyOne();
     void theWorkspacesMenuOffersSaveTheEntriesAndARemoveSubmenu();
+
+    // ---- folder compare (SPEC-DIRCMP-001) ----
+    void compareFoldersOpensWithBothPaneFolders();
+    void applyingTheCompareMarksBothPanes();
+    void theMarkedFilesCopyToTheOtherPaneWithF5();
+    void theWindowStaysUsableWhileComparing();
 
     // ---- drag and drop onto favorites (SPEC-DND-001) ----
     void favoritesMenuAcceptsFileDrop();
@@ -3147,6 +3154,144 @@ void TestMainWindow::theSortChoicesAreStoredAndRestored()
         QVERIFY(f3.right()->files()->fileModel()->naturalOrder());
         QVERIFY(f3.right()->files()->fileModel()->foldersFirst());
     }
+}
+
+void TestMainWindow::compareFoldersOpensWithBothPaneFolders()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    const auto &a = f.window->actions();
+    QVERIFY(a.compareFolders != nullptr);
+    QCOMPARE(a.compareFolders->text(), QStringLiteral("Compare folders"));
+
+    a.compareFolders->trigger();
+    QApplication::processEvents();
+
+    auto *fcw = f.window->findChild<FolderCompareWindow *>();
+    QVERIFY(fcw != nullptr);
+    QVERIFY(fcw->isVisible());
+    QCOMPARE(fcw->leftField()->text(), f.a);
+    QCOMPARE(fcw->rightField()->text(), f.b);
+
+    QSignalSpy finishedSpy(fcw, &FolderCompareWindow::compareFinished);
+    fcw->compareButton()->click();
+    QVERIFY(finishedSpy.wait(5000));
+
+    QSignalSpy finishedSpy2(fcw, &FolderCompareWindow::compareFinished);
+    fcw->compareButton()->click();
+    QVERIFY(finishedSpy2.wait(5000));
+    fcw->close();
+}
+
+void TestMainWindow::applyingTheCompareMarksBothPanes()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const QDateTime dayAgo = now.addDays(-1);
+    writeFile(f.a + QStringLiteral("/newer.txt"), "new-left");
+    writeFile(f.b + QStringLiteral("/newer.txt"), "old-rght");
+    setModified(f.a + QStringLiteral("/newer.txt"), now);
+    setModified(f.b + QStringLiteral("/newer.txt"), dayAgo);
+
+    f.left()->refresh();
+    f.right()->refresh();
+    QVERIFY(f.settle());
+
+    f.window->actions().compareFolders->trigger();
+    QApplication::processEvents();
+    auto *fcw = f.window->findChild<FolderCompareWindow *>();
+    QVERIFY(fcw != nullptr);
+
+    QSignalSpy finishedSpy(fcw, &FolderCompareWindow::compareFinished);
+    fcw->compareButton()->click();
+    QVERIFY(finishedSpy.wait(5000));
+
+    fcw->markButton()->click();
+    QApplication::processEvents();
+
+    const QStringList leftSel = f.left()->selectedPaths();
+    QVERIFY(leftSel.contains(f.a + QStringLiteral("/one.txt")));
+    QVERIFY(leftSel.contains(f.a + QStringLiteral("/two.txt")));
+    QVERIFY(leftSel.contains(f.a + QStringLiteral("/sub")));
+    QVERIFY(leftSel.contains(f.a + QStringLiteral("/newer.txt")));
+
+    const QStringList rightSel = f.right()->selectedPaths();
+    QVERIFY(rightSel.contains(f.b + QStringLiteral("/note.txt")));
+    QVERIFY(!rightSel.contains(f.b + QStringLiteral("/newer.txt")));
+    QVERIFY(fcw->isVisible());
+    fcw->close();
+}
+
+void TestMainWindow::theMarkedFilesCopyToTheOtherPaneWithF5()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const QDateTime dayAgo = now.addDays(-1);
+    writeFile(f.a + QStringLiteral("/newer.txt"), "new-left");
+    writeFile(f.b + QStringLiteral("/newer.txt"), "old-rght");
+    setModified(f.a + QStringLiteral("/newer.txt"), now);
+    setModified(f.b + QStringLiteral("/newer.txt"), dayAgo);
+
+    f.left()->refresh();
+    f.right()->refresh();
+    QVERIFY(f.settle());
+
+    f.window->actions().compareFolders->trigger();
+    QApplication::processEvents();
+    auto *fcw = f.window->findChild<FolderCompareWindow *>();
+    QVERIFY(fcw != nullptr);
+
+    QSignalSpy finishedSpy(fcw, &FolderCompareWindow::compareFinished);
+    fcw->compareButton()->click();
+    QVERIFY(finishedSpy.wait(5000));
+
+    fcw->markButton()->click();
+    QApplication::processEvents();
+
+    f.dialogs.overwrite = {FileOps::Existing::Overwrite};
+    f.window->actions().copy->trigger();
+    QVERIFY(QTest::qWaitFor([&]() {
+        return QFileInfo::exists(f.b + QStringLiteral("/one.txt"))
+               && QFileInfo::exists(f.b + QStringLiteral("/two.txt"))
+               && QFileInfo::exists(f.b + QStringLiteral("/sub"));
+    }, 5000));
+
+    QFile copied(f.b + QStringLiteral("/newer.txt"));
+    QVERIFY(copied.open(QIODevice::ReadOnly));
+    QCOMPARE(copied.readAll(), QByteArray("new-left"));
+    QVERIFY(fcw->isVisible());
+    fcw->close();
+}
+
+void TestMainWindow::theWindowStaysUsableWhileComparing()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    for (int i = 0; i < 200; ++i) {
+        writeFile(f.a + QStringLiteral("/bulk_%1.txt").arg(i, 3, 10, QLatin1Char('0')), "x");
+    }
+
+    f.window->actions().compareFolders->trigger();
+    QApplication::processEvents();
+    auto *fcw = f.window->findChild<FolderCompareWindow *>();
+    QVERIFY(fcw != nullptr);
+
+    QSignalSpy finishedSpy(fcw, &FolderCompareWindow::compareFinished);
+    fcw->compareButton()->click();
+    QVERIFY(QTest::qWaitFor([fcw]() { return fcw->isComparing(); }, 2000));
+
+    QVERIFY(!fcw->compareButton()->isEnabled());
+    QVERIFY(fcw->stopButton()->isEnabled());
+    fcw->stopButton()->click();
+    QVERIFY(finishedSpy.wait(5000));
+    QVERIFY(!fcw->isComparing());
+    fcw->close();
 }
 
 QTEST_MAIN(TestMainWindow)
