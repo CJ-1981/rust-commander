@@ -109,6 +109,12 @@ public:
     static void saveLayout(QMainWindow *window, const QByteArray &splitterState);
     // Restores the window; returns the saved divider state, or an empty array.
     static QByteArray restoreLayout(QMainWindow *window);
+    // The two panes one under the other (true), or side by side (the default).
+    static bool stackedLayout();
+    static void setStackedLayout(bool stacked);
+    // The pane (0 or 1) a single-panel layout keeps hidden; -1 shows both.
+    static int hiddenPane();
+    static void setHiddenPane(int pane);
 
     // The last-used rules of the multi-rename tool.
     static RenameRules::Settings multiRename();

@@ -71,6 +71,8 @@ public:
         QAction *closeTab = nullptr;
         QAction *reopenTab = nullptr;  // the last closed tab of the active pane
         QAction *swapPanes = nullptr;
+        QAction *secondPane = nullptr;
+        QAction *stackPanes = nullptr;
         QAction *addFavorite = nullptr;
         QAction *saveWorkspace = nullptr;
         QAction *multiRename = nullptr;
@@ -154,8 +156,13 @@ private:
     void saveWorkspace();
     void applyWorkspace(const QString &name);
     void removeWorkspace(const QString &name);
+    void setSecondPaneVisible(bool show);
+    void setStacked(bool stacked);
+    void captureDivider();
 
     QSplitter *m_splitter = nullptr;
+    QByteArray m_dividerHorizontal;
+    QByteArray m_dividerVertical;
     PaneWidget *m_left = nullptr;
     PaneWidget *m_right = nullptr;
     PaneWidget *m_active = nullptr;
