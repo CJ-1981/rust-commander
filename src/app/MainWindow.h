@@ -4,6 +4,9 @@
 #include <QStringList>
 
 #include "CommandPalette.h"
+#include "panels/PaneWidget.h"
+
+class CustomizeDialog;
 
 class QAction;
 class CommandLine;
@@ -157,6 +160,7 @@ private:
     void zoomText(double factor);
     void updatePreview();
     void showViewer(const QString &path, bool edit);
+    void openBarDialog(bool contextMenu);
     // The pictures that walk with `path` in the image viewer: the active
     // pane's rows in their order when it lists `path`, else the pictures of
     // the folder, by name — what a typed path gets.
@@ -205,6 +209,11 @@ private:
     QAction *m_updaterAtStart = nullptr;
     void runCommandLine();
     QWidget *m_keyRow = nullptr;
+    QList<QToolButton *> m_keyRowButtons;
+    QAction *m_keyRowAction = nullptr;
+    CustomizeDialog *m_customizeDialog = nullptr;
+    QList<PaneWidget::Item> m_toolbarInventory;
+    QList<PaneWidget::Item> m_menuInventory;
     bool m_dividerJustReset = false;  // the release after a double-click on the divider is swallowed
     QAction *m_quit = nullptr;
     QLabel *m_version = nullptr;

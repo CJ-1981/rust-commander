@@ -4,6 +4,7 @@
 
 #include "AboutDialog.h"
 #include "CommandLine.h"
+#include "CustomizeDialog.h"
 #include "Dialogs.h"
 #include "Icons.h"
 #include "Settings.h"
@@ -834,45 +835,82 @@ void MainWindow::createActions()
     connect(a.stackPanes, &QAction::toggled, this, &MainWindow::setStacked);
 
     // What the panes' context menus offer, besides their own.
-    const QList<QAction *> menuActions = {a.view,    a.edit,     a.rename,  a.copy,    a.move,
-                                          a.trash,  a.erase,    a.compressZip, a.compressTar,
-                                          a.extractHere, a.extractOwnFolder, a.extractOtherPane,
-                                          a.newFolder, a.newFile, a.cut,
-                                          a.copyToClipboard, a.paste, m_copyTextMenu->menuAction(),
-                                          a.selectAll, a.properties, a.flat, a.bigFiles};
-    m_left->setMenuActions(menuActions);
-    m_right->setMenuActions(menuActions);
+    m_menuInventory = {
+        {QStringLiteral("ctx.view"), a.view},
+        {QStringLiteral("ctx.edit"), a.edit},
+        {QStringLiteral("ctx.rename"), a.rename},
+        {QStringLiteral("ctx.copy"), a.copy},
+        {QStringLiteral("ctx.move"), a.move},
+        {QStringLiteral("ctx.trash"), a.trash},
+        {QStringLiteral("ctx.erase"), a.erase},
+        {QStringLiteral("ctx.compressZip"), a.compressZip},
+        {QStringLiteral("ctx.compressTar"), a.compressTar},
+        {QStringLiteral("ctx.extractHere"), a.extractHere},
+        {QStringLiteral("ctx.extractOwnFolder"), a.extractOwnFolder},
+        {QStringLiteral("ctx.extractOtherPane"), a.extractOtherPane},
+        {QStringLiteral("ctx.newFolder"), a.newFolder},
+        {QStringLiteral("ctx.newFile"), a.newFile},
+        {QStringLiteral("ctx.cut"), a.cut},
+        {QStringLiteral("ctx.copyToClipboard"), a.copyToClipboard},
+        {QStringLiteral("ctx.paste"), a.paste},
+        {QStringLiteral("ctx.copyText"), m_copyTextMenu->menuAction()},
+        {QStringLiteral("ctx.selectAll"), a.selectAll},
+        {QStringLiteral("ctx.properties"), a.properties},
+        {QStringLiteral("ctx.flat"), a.flat},
+        {QStringLiteral("ctx.bigFiles"), a.bigFiles},
+    };
+    m_left->setMenuItems(m_menuInventory);
+    m_right->setMenuItems(m_menuInventory);
 
     // What each pane's row of buttons holds, with what of that pane says
     // whether there is something for the button to do.
-    const QList<PaneWidget::Button> row = {
-        {a.folderTree, &PaneWidget::showsFolderTree},
-        {a.clipboardHistory, nullptr},
-        {a.hotlist, nullptr},
-        {a.compare, nullptr},
-        {m_biggerText, nullptr},
-        {m_smallerText, nullptr},
-        {},  // a gap between the tools and the navigation
-        {a.back, &PaneWidget::canGoBack},
-        {a.forward, &PaneWidget::canGoForward},
-        {a.up, nullptr},
-        {a.home, nullptr},
-        {a.refresh, nullptr},
-        {},  // a gap between the groups
-        {a.paste, &PaneWidget::canPaste},
-        {a.newFolder, nullptr},
-        {a.newFile, nullptr},
-        {a.rename, &PaneWidget::hasCursor},
-        {a.copy, &PaneWidget::hasWork},
-        {a.move, &PaneWidget::hasWork},
-        {a.trash, &PaneWidget::hasWork},
-        {},
-        {a.hidden, &PaneWidget::showsHidden},
-        {a.folderSizes, &PaneWidget::showsFolderSizes},
-        {a.thumbnails, &PaneWidget::showsThumbnails},
+    m_toolbarInventory = {
+        {QStringLiteral("pane.open"), nullptr, &PaneWidget::hasCursor, PaneWidget::Item::Button},
+        {QStringLiteral("pane.terminal"), nullptr, nullptr, PaneWidget::Item::Button},
+        {QStringLiteral("pane.theme"), nullptr, nullptr, PaneWidget::Item::ThemeMenu},
+        {QStringLiteral("sep.theme"), nullptr, nullptr, PaneWidget::Item::Separator},
+        {QStringLiteral("sep.tools"), nullptr, nullptr, PaneWidget::Item::Separator},
+        {QStringLiteral("win.folderTree"), a.folderTree, &PaneWidget::showsFolderTree},
+        {QStringLiteral("win.clipboardHistory"), a.clipboardHistory, nullptr},
+        {QStringLiteral("win.hotlist"), a.hotlist, nullptr},
+        {QStringLiteral("win.compare"), a.compare, nullptr},
+        {QStringLiteral("win.biggerText"), m_biggerText, nullptr},
+        {QStringLiteral("win.smallerText"), m_smallerText, nullptr},
+        {QStringLiteral("sep.navigation"), nullptr, nullptr, PaneWidget::Item::Separator},
+        {QStringLiteral("win.back"), a.back, &PaneWidget::canGoBack},
+        {QStringLiteral("win.forward"), a.forward, &PaneWidget::canGoForward},
+        {QStringLiteral("win.up"), a.up, nullptr},
+        {QStringLiteral("win.home"), a.home, nullptr},
+        {QStringLiteral("win.refresh"), a.refresh, nullptr},
+        {QStringLiteral("sep.work"), nullptr, nullptr, PaneWidget::Item::Separator},
+        {QStringLiteral("win.paste"), a.paste, &PaneWidget::canPaste},
+        {QStringLiteral("win.newFolder"), a.newFolder, nullptr},
+        {QStringLiteral("win.newFile"), a.newFile, nullptr},
+        {QStringLiteral("win.rename"), a.rename, &PaneWidget::hasCursor},
+        {QStringLiteral("win.copy"), a.copy, &PaneWidget::hasWork},
+        {QStringLiteral("win.move"), a.move, &PaneWidget::hasWork},
+        {QStringLiteral("win.trash"), a.trash, &PaneWidget::hasWork},
+        {QStringLiteral("sep.views"), nullptr, nullptr, PaneWidget::Item::Separator},
+        {QStringLiteral("win.hidden"), a.hidden, &PaneWidget::showsHidden},
+        {QStringLiteral("win.folderSizes"), a.folderSizes, &PaneWidget::showsFolderSizes},
+        {QStringLiteral("win.thumbnails"), a.thumbnails, &PaneWidget::showsThumbnails},
     };
-    m_left->setActions(row);
-    m_right->setActions(row);
+    m_left->setActions(m_toolbarInventory);
+    m_right->setActions(m_toolbarInventory);
+
+    for (PaneWidget *pane : {m_left, m_right}) {
+        connect(pane, &PaneWidget::toolBarMenuRequested, this, [this, pane](const QPoint &pos) {
+            QMenu menu(this);
+            pane->fillToolBarMenu(&menu);
+            menu.exec(pos);
+        });
+        connect(pane, &PaneWidget::customizeToolBarRequested, this, [this] {
+            openBarDialog(false);
+        });
+        connect(pane, &PaneWidget::customizeContextMenuRequested, this, [this] {
+            openBarDialog(true);
+        });
+    }
 }
 
 void MainWindow::createMenus()
@@ -991,6 +1029,18 @@ void MainWindow::createMenus()
     view->addAction(m_normalText);
     view->addSeparator();
     view->addAction(a.palette);
+    m_keyRowAction = new QAction(tr("Function-key row"), this);
+    m_keyRowAction->setCheckable(true);
+    m_keyRowAction->setChecked(Settings::keyRowVisible());
+    connect(m_keyRowAction, &QAction::toggled, this, [this](bool on) {
+        Settings::setKeyRowVisible(on);
+        if (!m_keyRowButtons.isEmpty()) {
+            for (QToolButton *btn : m_keyRowButtons) {
+                btn->setVisible(on);
+            }
+        }
+    });
+    view->addAction(m_keyRowAction);
 
     QMenu *windowMenu = menuBar()->addMenu(tr("&Window"));
     windowMenu->addAction(a.operations);
@@ -1014,6 +1064,9 @@ void MainWindow::createKeyRow()
     auto *layout = new QHBoxLayout(m_keyRow);
     layout->setContentsMargins(6, 4, 6, 6);
     layout->setSpacing(4);
+    // @MX:WARN: [SPEC-BARS-001] Only the eight buttons are hidden; hiding m_keyRow itself would hide the command line.
+    m_keyRowButtons.clear();
+    const bool showButtons = Settings::keyRowVisible();
     const QList<QAction *> row = {m_actions.view, m_actions.edit,     m_actions.copy, m_actions.move,
                                   m_actions.newFolder, m_actions.rename, m_actions.trash, m_actions.erase};
     for (QAction *action : row) {
@@ -1031,6 +1084,8 @@ void MainWindow::createKeyRow()
         };
         connect(action, &QAction::changed, button, follow);
         follow();
+        button->setVisible(showButtons);
+        m_keyRowButtons.append(button);
         layout->addWidget(button);
     }
     layout->addStretch(1);
@@ -1801,4 +1856,93 @@ void MainWindow::showClipboardHistory()
     m_historyWindow->show();
     m_historyWindow->raise();
     m_historyWindow->activateWindow();
+}
+
+void MainWindow::openBarDialog(bool contextMenu)
+{
+    if (!m_customizeDialog) {
+        m_customizeDialog = new CustomizeDialog(this);
+        connect(m_customizeDialog, &CustomizeDialog::restoreDefaultsRequested, this, [this] {
+            Settings::clearToolBarButtons();
+            Settings::clearContextMenuItems();
+            m_left->setActions(m_toolbarInventory);
+            m_right->setActions(m_toolbarInventory);
+        });
+    }
+
+    QList<CustomizeDialog::Entry> entries;
+    QVector<QString> defaultIds;
+    if (contextMenu) {
+        QList<PaneWidget::Item> full;
+        full.append({QStringLiteral("ctx.open"), nullptr});
+        full.append(m_menuInventory);
+        full.append({QStringLiteral("ctx.sep"), nullptr, nullptr, PaneWidget::Item::Separator});
+        full.append({QStringLiteral("ctx.terminal"), nullptr});
+        for (const PaneWidget::Item &item : full) {
+            defaultIds.append(item.id);
+            QString label;
+            QIcon icon;
+            if (item.id == QLatin1String("ctx.open")) {
+                label = tr("Open");
+            } else if (item.id == QLatin1String("ctx.terminal")) {
+                label = tr("Terminal");
+            } else if (item.action) {
+                label = item.action->text();
+                icon = item.action->icon();
+            }
+            entries.append({item.id, label, icon, item.kind == PaneWidget::Item::Separator});
+        }
+    } else {
+        for (const PaneWidget::Item &item : m_toolbarInventory) {
+            defaultIds.append(item.id);
+            QString label;
+            QIcon icon;
+            if (item.id == QLatin1String("pane.open")) {
+                label = tr("Open");
+            } else if (item.id == QLatin1String("pane.terminal")) {
+                label = tr("Terminal");
+            } else if (item.kind == PaneWidget::Item::ThemeMenu) {
+                label = tr("Theme");
+            } else if (item.action) {
+                label = item.action->toolTip().isEmpty() ? item.action->text() : item.action->toolTip();
+                icon = item.action->icon();
+            }
+            entries.append({item.id, label, icon, item.kind == PaneWidget::Item::Separator});
+        }
+    }
+
+    QStringList shownIds;
+    if (contextMenu) {
+        if (Settings::hasContextMenuItems()) {
+            const QVector<QString> resolved =
+                    PaneWidget::resolveOrder(defaultIds, Settings::contextMenuItems());
+            shownIds = QStringList(resolved.begin(), resolved.end());
+        } else {
+            shownIds = QStringList(defaultIds.begin(), defaultIds.end());
+        }
+    } else {
+        if (Settings::hasToolBarButtons()) {
+            const QVector<QString> resolved =
+                    PaneWidget::resolveOrder(defaultIds, Settings::toolBarButtons());
+            shownIds = QStringList(resolved.begin(), resolved.end());
+        } else {
+            shownIds = QStringList(defaultIds.begin(), defaultIds.end());
+        }
+    }
+
+    disconnect(m_customizeDialog, &CustomizeDialog::applied, this, nullptr);
+    connect(m_customizeDialog, &CustomizeDialog::applied, this, [this, contextMenu](const QStringList &ids) {
+        if (contextMenu) {
+            Settings::setContextMenuItems(ids);
+        } else {
+            Settings::setToolBarButtons(ids);
+            m_left->setActions(m_toolbarInventory);
+            m_right->setActions(m_toolbarInventory);
+        }
+    });
+
+    m_customizeDialog->setEntries(entries, shownIds,
+                                  contextMenu ? tr("Customize context menu") : tr("Customize tool bar"));
+    m_customizeDialog->exec();
+}
 }
