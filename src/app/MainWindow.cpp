@@ -246,6 +246,7 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     createActions();
     createMenus();
     createCommandLine();
+    createPalette();
     createKeyRow();
     const bool showPreview = Settings::quickPreview();
     m_preview->setVisible(showPreview);
@@ -683,6 +684,11 @@ void MainWindow::createActions()
     m_normalText = new QAction(tr("&Normal size"), this);
     connect(m_normalText, &QAction::triggered, this, [this] { zoomText(-1); });
 
+    make(&a.palette, "command", tr("Command palette"), {key("Ctrl+Shift+P")}, [this] {
+        m_palette->setCommands(gatherCommands());
+        m_palette->open(this);
+    });
+
     m_updater = new Updater(this);
     m_updaterCheck = new QAction(tr("Check for &updates…"), this);
     connect(m_updaterCheck, &QAction::triggered, this, [this] { m_updater->check(this); });
@@ -902,6 +908,8 @@ void MainWindow::createMenus()
     view->addAction(m_biggerText);
     view->addAction(m_smallerText);
     view->addAction(m_normalText);
+    view->addSeparator();
+    view->addAction(a.palette);
 
     QMenu *windowMenu = menuBar()->addMenu(tr("&Window"));
     windowMenu->addAction(a.operations);
@@ -964,6 +972,78 @@ void MainWindow::createCommandLine()
     // The focus of the key row belongs to the file list; the command line is
     // reached by its key, and its Esc hands the keys back.
     m_commandLine->setFocusPolicy(Qt::StrongFocus);
+}
+
+void MainWindow::createPalette()
+{
+    m_palette = new CommandPalette(this);
+    connect(m_palette, &CommandPalette::finished, this, [this] {
+        m_active->setFocusToFiles();
+    });
+}
+
+// @MX:ANCHOR: [SPEC-PALETTE-001]
+// @MX:REASON: The one definition of "what a command is": a command appears in the palette
+// iff its action sits in a menu-bar menu or in a pane's context menu; a tool-bar-only
+// action is not listed, and a new SPEC registers a command by putting it in a menu, not here.
+QVector<CommandPalette::Command> MainWindow::gatherCommands() const
+{
+    QVector<CommandPalette::Command> out;
+    QSet<QString> seen;
+
+    auto stripMnemonic = [](QString s) {
+        s.remove(QLatin1Char('&'));
+        return s;
+    };
+
+    auto addAction = [&](QAction *act) {
+        const QString text = stripMnemonic(act->text());
+        if (text.isEmpty())
+            return;
+        QStringList allKeys;
+        for (const QKeySequence &seq : act->shortcuts())
+            allKeys.append(seq.toString());
+        const QString dedupe = text + QLatin1Char('\0') + allKeys.join(QLatin1Char(','));
+        if (seen.contains(dedupe))
+            return;
+        seen.insert(dedupe);
+        const QString firstKey = allKeys.isEmpty() ? QString() : allKeys.first();
+        out.append({act, text, firstKey});
+    };
+
+    auto walkMenu = [&](auto &self, QMenu *menu, bool enabledOnly) -> void {
+        if (!menu)
+            return;
+        const bool isDynamic = (menu == m_volumes || menu == m_favorites || menu == m_workspaces);
+        if (isDynamic) {
+            QMetaObject::invokeMethod(menu, "aboutToShow");
+            enabledOnly = true;
+        }
+        for (QAction *act : menu->actions()) {
+            if (act->isSeparator())
+                continue;
+            if (act->menu()) {
+                self(self, act->menu(), enabledOnly);
+            } else {
+                if (enabledOnly && !act->isEnabled())
+                    continue;
+                addAction(act);
+            }
+        }
+    };
+
+    for (QAction *top : menuBar()->actions()) {
+        if (top->menu())
+            walkMenu(walkMenu, top->menu(), false);
+    }
+
+    if (m_active) {
+        QMenu ctx;
+        m_active->fillContextMenu(&ctx);
+        walkMenu(walkMenu, &ctx, false);
+    }
+
+    return out;
 }
 
 // Marks or unmarks every visible row whose name answers to any of the

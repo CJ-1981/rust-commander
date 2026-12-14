@@ -68,6 +68,8 @@ add_library(app_core STATIC
     src/app/Icons.h
     src/app/CommandLine.cpp
     src/app/CommandLine.h
+    src/app/CommandPalette.cpp
+    src/app/CommandPalette.h
     src/app/MainWindow.cpp
     src/app/MainWindow.h
     src/app/Settings.cpp
