@@ -3351,6 +3351,8 @@ void TestMainWindow::copyingFilesIntoTheActivePaneFromTheHistory()
     QVERIFY(f.ready);
 
     // Put a real file into the history via recordFileCopy, then use the history window's Copy into active pane.
+    const MainWindow::Actions &actions = f.window->actions();
+    pressSequence(f.window.get(), qPrintable(actions.palette->shortcut().toString()));
 
     auto *pal = f.window->findChild<CommandPalette *>();
     QVERIFY(pal && pal->isVisible());
@@ -3373,7 +3375,6 @@ void TestMainWindow::copyingFilesIntoTheActivePaneFromTheHistory()
             copyKeys.append(keys);
     }
 
-    const MainWindow::Actions &actions = f.window->actions();
     QCOMPARE(renameKey, actions.rename->shortcuts().first().toString());
     QCOMPARE(swapKey, actions.swapPanes->shortcuts().first().toString());
     QCOMPARE(aboutKey, QString());
@@ -4275,7 +4276,7 @@ void TestMainWindow::theDefaultsMatchTheInventory()
     const QStringList expectedBar = {
         QStringLiteral("pane.open"), QStringLiteral("pane.terminal"), QStringLiteral("pane.theme"),
         QStringLiteral("sep.theme"), QStringLiteral("sep.tools"),
-        QStringLiteral("win.folderTree"), QStringLiteral("win.hotlist"), QStringLiteral("win.compare"),
+        QStringLiteral("win.folderTree"), QStringLiteral("win.clipboardHistory"), QStringLiteral("win.hotlist"), QStringLiteral("win.compare"),
         QStringLiteral("win.biggerText"), QStringLiteral("win.smallerText"),
         QStringLiteral("sep.navigation"),
         QStringLiteral("win.back"), QStringLiteral("win.forward"), QStringLiteral("win.up"),
