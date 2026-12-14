@@ -9,7 +9,9 @@
 #include "Settings.h"
 #include "Theme.h"
 #include "Updater.h"
+#include "app/ClipboardHistoryWindow.h"
 #include "ops/Clipboard.h"
+#include "ops/ClipboardHistory.h"
 #include "ops/OperationRunner.h"
 #include "ops/Shell.h"
 #include "ops/UndoJournal.h"
@@ -234,6 +236,7 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     // button as they are built, and createActions fills it.
     m_themeMenu = new QMenu(tr("&Theme"), this);
     m_clipboard = new FileClipboard(this);
+    m_history = new ClipboardHistory(this);
     m_left = addPane();
     m_right = addPane();
     m_preview = new PreviewPane(m_splitter);
@@ -264,6 +267,13 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     // The Paste button and menu entry follow the clipboard; the Undo and
     // Redo texts and enabled states follow the history.
     connect(m_clipboard, &FileClipboard::changed, this, &MainWindow::refreshActions);
+    // @MX:NOTE: [SPEC-CLIPHIST-001]
+    // A cut never publishes and is never recorded; only copies reach the history.
+    connect(m_clipboard, &FileClipboard::changed, this, [this] {
+        if (!m_clipboard->isCut() && !m_clipboard->paths().isEmpty()) {
+            m_history->recordFileCopy(m_clipboard->paths());
+        }
+    });
     connect(m_undoJournal, &UndoJournal::changed, this, &MainWindow::refreshActions);
 
     // Every finished job's records become one step of the history, before
@@ -367,6 +377,7 @@ PaneWidget *MainWindow::addPane()
     auto *pane = new PaneWidget(*m_dialogs, *m_runner, m_splitter, m_themeMenu);
     m_splitter->addWidget(pane);
     pane->setFileClipboard(m_clipboard);
+    pane->setClipboardHistory(m_history);
     pane->setUndoJournal(m_undoJournal);
     connect(pane, &PaneWidget::activated, this, &MainWindow::setActivePane);
     connect(pane, &PaneWidget::stateChanged, this, &MainWindow::refreshActions);
@@ -453,10 +464,16 @@ void MainWindow::createActions()
     a.copyToClipboard->setToolTip(tr("Copy the selected items to the clipboard (Ctrl+C)"));
     make(&a.paste, "clipboard-paste", tr("Paste"), {key("Ctrl+V")}, [pane] { pane()->paste(); });
     a.paste->setToolTip(tr("Paste what was copied or cut into this folder (Ctrl+V)"));
+    // @MX:NOTE: [SPEC-CLIPHIST-001]
+    // WidgetWithChildrenShortcut keeps Ctrl+Shift+V out of text fields (paste-plain).
+    make(&a.clipboardHistory, "clipboard-list", tr("Clipboard history"), {key("Ctrl+Shift+V")},
+         [this] { showClipboardHistory(); });
+    a.clipboardHistory->setToolTip(tr("Show the clipboard history (Ctrl+Shift+V)"));
     a.cut->setMenuRole(QAction::NoRole);
     a.copyToClipboard->setMenuRole(QAction::NoRole);
     a.paste->setMenuRole(QAction::NoRole);
-    for (QAction *action : {a.cut, a.copyToClipboard, a.paste}) {
+    a.clipboardHistory->setMenuRole(QAction::NoRole);
+    for (QAction *action : {a.cut, a.copyToClipboard, a.paste, a.clipboardHistory}) {
         action->setShortcutContext(Qt::WidgetWithChildrenShortcut);
         for (PaneWidget *widget : {m_left, m_right}) {
             widget->files()->addAction(action);
@@ -830,6 +847,7 @@ void MainWindow::createActions()
     // whether there is something for the button to do.
     const QList<PaneWidget::Button> row = {
         {a.folderTree, &PaneWidget::showsFolderTree},
+        {a.clipboardHistory, nullptr},
         {a.hotlist, nullptr},
         {a.compare, nullptr},
         {m_biggerText, nullptr},
@@ -909,6 +927,8 @@ void MainWindow::createMenus()
     edit->addAction(a.copyPathAndName);
     edit->addAction(a.copyName);
     edit->addAction(a.copyPath);
+    edit->addSeparator();
+    edit->addAction(a.clipboardHistory);
 
     QMenu *go = menuBar()->addMenu(tr("&Go"));
     go->addAction(a.back);
@@ -1760,4 +1780,25 @@ void MainWindow::closeEvent(QCloseEvent *event)
         : m_dividerHorizontal;
     Settings::saveLayout(this, divider.isEmpty() ? m_splitter->saveState() : divider);
     event->accept();
+}
+
+void MainWindow::showClipboardHistory()
+{
+    if (!m_historyWindow) {
+        m_historyWindow = new ClipboardHistoryWindow(m_history, *m_dialogs, this);
+        m_historyWindow->setFolderSource([this] { return m_active ? m_active->directory() : QString(); });
+        m_historyWindow->setPasteFiles([this](const QStringList &paths) {
+            m_clipboard->copy(paths);
+            if (m_active) {
+                m_active->paste();
+            }
+        });
+        connect(m_historyWindow, &ClipboardHistoryWindow::folderMayHaveChanged, this, [this] {
+            m_left->refresh();
+            m_right->refresh();
+        });
+    }
+    m_historyWindow->show();
+    m_historyWindow->raise();
+    m_historyWindow->activateWindow();
 }

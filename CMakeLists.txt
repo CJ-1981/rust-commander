@@ -62,6 +62,8 @@ endif()
 add_library(app_core STATIC
     src/app/AboutDialog.cpp
     src/app/AboutDialog.h
+    src/app/ClipboardHistoryWindow.cpp
+    src/app/ClipboardHistoryWindow.h
     src/app/Dialogs.cpp
     src/app/Dialogs.h
     src/app/Icons.cpp
@@ -100,6 +102,8 @@ add_library(app_core STATIC
     src/ops/Archives.h
     src/ops/Clipboard.cpp
     src/ops/Clipboard.h
+    src/ops/ClipboardHistory.cpp
+    src/ops/ClipboardHistory.h
     src/ops/FileOps.cpp
     src/ops/FileOps.h
     src/ops/OperationRunner.cpp
@@ -222,7 +226,7 @@ set(CTEST_TEST_TIMEOUT 60)
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     set(APP_TESTS filemodel flatmodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer previewpane
-                  multirename duplicates checksum clipboard filesearch compare dialogs commandline archives
+                  multirename duplicates checksum clipboard cliphist filesearch compare dialogs commandline archives
                   operationswindow thumbnails imageviewer undojournal foldercompare hex)
     if(APPLE)
         list(APPEND APP_TESTS spotlightsearch)

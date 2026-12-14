@@ -1,0 +1,470 @@
+#include "app/ClipboardHistoryWindow.h"
+#include "app/Settings.h"
+#include "helpers.h"
+#include "ops/ClipboardHistory.h"
+
+#include <QClipboard>
+#include <QDir>
+#include <QFile>
+#include <QGuiApplication>
+#include <QImage>
+#include <QListWidget>
+#include <QMimeData>
+#include <QPushButton>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QUrl>
+
+namespace {
+
+QMimeData *makeTextMime(const QString &text)
+{
+    auto *mime = new QMimeData();
+    mime->setText(text);
+    return mime;
+}
+
+} // namespace
+
+class TestClipHist : public QObject {
+    Q_OBJECT
+
+private slots:
+    void init()
+    {
+        if (!m_settingsDir.isValid()) {
+            QVERIFY(m_settingsDir.isValid());
+        }
+        Settings::storeIn(m_settingsDir.path());
+        Settings::values().clear();
+        Settings::values().sync();
+        if (QClipboard *cb = QGuiApplication::clipboard()) {
+            cb->clear();
+        }
+    }
+
+    void cleanup()
+    {
+        if (QClipboard *cb = QGuiApplication::clipboard()) {
+            cb->clear();
+        }
+    }
+
+    // AC-001
+    void aCopyIsRecordedAsTheNewestItemOfAtMostFifty()
+    {
+        ClipboardHistory history;
+        for (int i = 1; i <= 51; ++i) {
+            std::unique_ptr<QMimeData> mime(makeTextMime(QString::number(i)));
+            history.inspect(mime.get());
+        }
+        QCOMPARE(history.count(), 50);
+        QCOMPARE(history.items().first().text, QStringLiteral("51"));
+        QCOMPARE(history.items().last().text, QStringLiteral("2"));
+        for (const ClipboardItem &item : history.items()) {
+            QCOMPARE(item.kind, ClipboardItem::Kind::Text);
+            QVERIFY(item.when.isValid());
+            QVERIFY(item.text != QStringLiteral("1"));
+        }
+    }
+
+    // AC-002
+    void anIdenticalCopyMovesTheNewestToTheTop()
+    {
+        ClipboardHistory history;
+        history.recordTextCopy(QStringLiteral("A"));
+        const QDateTime firstMoment = history.items().first().when;
+        QTest::qWait(5);
+        history.recordTextCopy(QStringLiteral("B"));
+        QTest::qWait(5);
+        history.recordTextCopy(QStringLiteral("A"));
+        // Feeding A when B is newest appends A as a new item; feeding A when A is newest collapses.
+        QCOMPARE(history.count(), 3);
+        QCOMPARE(history.items().first().text, QStringLiteral("A"));
+
+        ClipboardHistory dedupe;
+        dedupe.recordTextCopy(QStringLiteral("B"));
+        dedupe.recordTextCopy(QStringLiteral("A"));
+        const QDateTime t1 = dedupe.items().first().when;
+        QTest::qWait(10);
+        dedupe.recordTextCopy(QStringLiteral("A"));
+        QCOMPARE(dedupe.count(), 2);
+        QCOMPARE(dedupe.items().at(0).text, QStringLiteral("A"));
+        QCOMPARE(dedupe.items().at(1).text, QStringLiteral("B"));
+        QVERIFY(dedupe.items().at(0).when >= t1);
+        Q_UNUSED(firstMoment);
+    }
+
+    // AC-003
+    void filesComeBeforePictureAndPictureBeforeText()
+    {
+        ClipboardHistory history;
+
+        QImage img(16, 12, QImage::Format_ARGB32);
+        img.fill(Qt::red);
+
+        QMimeData filesMime;
+        filesMime.setUrls({QUrl::fromLocalFile(QStringLiteral("/tmp/a.txt"))});
+        filesMime.setText(QStringLiteral("/tmp/a.txt"));
+        filesMime.setImageData(img);
+        history.inspect(&filesMime);
+
+        QMimeData picMime;
+        picMime.setImageData(img);
+        picMime.setText(QStringLiteral("ignored"));
+        history.inspect(&picMime);
+
+        QMimeData textMime;
+        textMime.setText(QStringLiteral("just text"));
+        history.inspect(&textMime);
+
+        QCOMPARE(history.count(), 3);
+        QCOMPARE(history.items().at(0).kind, ClipboardItem::Kind::Text);
+        QCOMPARE(history.items().at(0).text, QStringLiteral("just text"));
+        QCOMPARE(history.items().at(1).kind, ClipboardItem::Kind::Picture);
+        QCOMPARE(history.items().at(1).image.size(), QSize(16, 12));
+        QCOMPARE(history.items().at(2).kind, ClipboardItem::Kind::Files);
+        QCOMPARE(history.items().at(2).paths, QStringList{QStringLiteral("/tmp/a.txt")});
+    }
+
+    // AC-004
+    void whatIsMarkedSecretIsNeverRecorded()
+    {
+        ClipboardHistory history;
+        history.recordTextCopy(QStringLiteral("plain"));
+
+        QMimeData concealed;
+        concealed.setData(QStringLiteral("application/x-rustcommander-concealed"), QByteArray("1"));
+        concealed.setText(QStringLiteral("secret1"));
+        history.inspect(&concealed);
+
+        QMimeData winIgnore;
+        winIgnore.setData(QStringLiteral("application/x-qt-windows-mime;value=\"Clipboard Viewer Ignore\""),
+                          QByteArray("1"));
+        winIgnore.setText(QStringLiteral("secret2"));
+        history.inspect(&winIgnore);
+
+        QCOMPARE(history.count(), 1);
+        QCOMPARE(history.items().first().text, QStringLiteral("plain"));
+    }
+
+    // AC-005
+    void aTransientOrAutoGeneratedCopyIsNotRecorded()
+    {
+        ClipboardHistory history;
+        history.recordTextCopy(QStringLiteral("plain"));
+
+        QMimeData transientMime;
+        transientMime.setData(QStringLiteral("application/x-rustcommander-transient"), QByteArray("1"));
+        transientMime.setText(QStringLiteral("t"));
+        history.inspect(&transientMime);
+
+        QMimeData autoMime;
+        autoMime.setData(QStringLiteral("application/x-rustcommander-autogenerated"), QByteArray("1"));
+        autoMime.setText(QStringLiteral("a"));
+        history.inspect(&autoMime);
+
+        QCOMPARE(history.count(), 1);
+        QCOMPARE(history.items().first().text, QStringLiteral("plain"));
+    }
+
+    // AC-006
+    void nothingIsWrittenToDiskAndAFreshHistoryStartsEmpty()
+    {
+        QTemporaryDir tempSettings;
+        QVERIFY(tempSettings.isValid());
+        Settings::storeIn(tempSettings.path());
+        Settings::values().clear();
+        Settings::values().sync();
+
+        {
+            ClipboardHistory h1;
+            h1.recordTextCopy(QStringLiteral("one"));
+            h1.recordTextCopy(QStringLiteral("two"));
+            h1.recordTextCopy(QStringLiteral("three"));
+            QCOMPARE(h1.count(), 3);
+        }
+
+        Settings::values().sync();
+        for (const QString &key : Settings::values().allKeys()) {
+            if (key.startsWith(QStringLiteral("clipboardHistory/"))) {
+                QVERIFY(key == QStringLiteral("clipboardHistory/on")
+                        || key == QStringLiteral("clipboardHistory/onlyThisApp")
+                        || key == QStringLiteral("clipboardHistory/paused"));
+            }
+        }
+
+        const QStringList entries = QDir(tempSettings.path()).entryList(QDir::Files | QDir::NoDotAndDotDot);
+        QVERIFY(entries.size() <= 1);
+
+        ClipboardHistory h2;
+        QCOMPARE(h2.count(), 0);
+    }
+
+    // AC-007
+    void oversizeContentIsNotRecorded()
+    {
+        ClipboardHistory history;
+        history.recordTextCopy(QStringLiteral("keep"));
+
+        QMimeData bigText;
+        bigText.setText(QString(ClipboardHistory::kMaxTextBytes + 1, QLatin1Char('x')));
+        history.inspect(&bigText);
+        QCOMPARE(history.count(), 1);
+
+        QList<QUrl> tooManyUrls;
+        for (int i = 0; i < ClipboardHistory::kMaxPaths + 1; ++i) {
+            tooManyUrls.append(QUrl::fromLocalFile(QStringLiteral("/tmp/f%1").arg(i)));
+        }
+        QMimeData bigFiles;
+        bigFiles.setUrls(tooManyUrls);
+        history.inspect(&bigFiles);
+        QCOMPARE(history.count(), 1);
+
+        QImage tooBigImg(2049, 2049, QImage::Format_ARGB32);
+        tooBigImg.fill(Qt::blue);
+        QMimeData bigPic;
+        bigPic.setImageData(tooBigImg);
+        history.inspect(&bigPic);
+        QCOMPARE(history.count(), 1);
+
+        QImage exactImg(2048, 2048, QImage::Format_ARGB32);
+        exactImg.fill(Qt::green);
+        QMimeData exactPic;
+        exactPic.setImageData(exactImg);
+        history.inspect(&exactPic);
+        QCOMPARE(history.count(), 2);
+        QCOMPARE(history.items().first().kind, ClipboardItem::Kind::Picture);
+        QCOMPARE(history.items().last().text, QStringLiteral("keep"));
+    }
+
+    // AC-008
+    void pausedTheListStaysAndNothingIsRecorded()
+    {
+        ClipboardHistory history;
+        history.recordTextCopy(QStringLiteral("A"));
+        history.setPaused(true);
+        QVERIFY(Settings::clipboardHistoryPaused());
+
+        history.recordTextCopy(QStringLiteral("B"));
+        std::unique_ptr<QMimeData> cMime(makeTextMime(QStringLiteral("C")));
+        history.inspect(cMime.get());
+        QCOMPARE(history.count(), 1);
+        QCOMPARE(history.items().first().text, QStringLiteral("A"));
+
+        history.setPaused(false);
+        QVERIFY(!Settings::clipboardHistoryPaused());
+        std::unique_ptr<QMimeData> dMime(makeTextMime(QStringLiteral("D")));
+        history.inspect(dMime.get());
+        QCOMPARE(history.count(), 2);
+        QCOMPARE(history.items().at(0).text, QStringLiteral("D"));
+        QCOMPARE(history.items().at(1).text, QStringLiteral("A"));
+    }
+
+    // AC-009
+    void switchedOffTheListIsClearedAndNothingIsRecorded()
+    {
+        ClipboardHistory history;
+        history.recordTextCopy(QStringLiteral("A"));
+        history.recordTextCopy(QStringLiteral("B"));
+        QCOMPARE(history.count(), 2);
+
+        history.setOn(false);
+        QCOMPARE(history.count(), 0);
+        QVERIFY(!Settings::clipboardHistoryOn());
+
+        std::unique_ptr<QMimeData> cMime(makeTextMime(QStringLiteral("C")));
+        history.inspect(cMime.get());
+        QCOMPARE(history.count(), 0);
+
+        history.setOn(true);
+        QVERIFY(Settings::clipboardHistoryOn());
+        QCOMPARE(history.count(), 0);
+
+        std::unique_ptr<QMimeData> dMime(makeTextMime(QStringLiteral("D")));
+        history.inspect(dMime.get());
+        QCOMPARE(history.count(), 1);
+        QCOMPARE(history.items().first().text, QStringLiteral("D"));
+    }
+
+    // AC-010
+    void onlyThisAppsCopiesAreKeptWhenTheSwitchIsOn()
+    {
+        ClipboardHistory history;
+        history.setOnlyThisApp(true);
+        QVERIFY(Settings::clipboardHistoryOnlyThisApp());
+
+        std::unique_ptr<QMimeData> foreign(makeTextMime(QStringLiteral("foreign")));
+        history.inspect(foreign.get());
+        QCOMPARE(history.count(), 0);
+
+        history.recordTextCopy(QStringLiteral("x"));
+        history.recordFileCopy({QStringLiteral("/tmp/p")});
+        QCOMPARE(history.count(), 2);
+        QCOMPARE(history.items().at(0).kind, ClipboardItem::Kind::Files);
+        QCOMPARE(history.items().at(1).kind, ClipboardItem::Kind::Text);
+
+        // Put a foreign copy on the system clipboard; poll must not read it while onlyThisApp is on.
+        QGuiApplication::clipboard()->setText(QStringLiteral("waiting-foreign"));
+        QTest::qWait(2100);
+        QCOMPARE(history.count(), 2);
+
+        history.setOnlyThisApp(false);
+        QTRY_COMPARE_WITH_TIMEOUT(history.count(), 3, 2500);
+        QCOMPARE(history.items().first().text, QStringLiteral("waiting-foreign"));
+    }
+
+    // AC-011
+    void theSearchFiltersByPlainSubstringCaseInsensitive()
+    {
+        ClipboardHistory history;
+        history.recordTextCopy(QStringLiteral("Hello world"));
+        history.recordFileCopy({QStringLiteral("/tmp/Report.TXT"), QStringLiteral("/tmp/other.md")});
+        QImage pic(64, 48, QImage::Format_ARGB32);
+        pic.fill(Qt::white);
+        QMimeData picMime;
+        picMime.setImageData(pic);
+        history.inspect(&picMime);
+
+        const ClipboardItem &picItem = history.items().at(0);
+        const ClipboardItem &filesItem = history.items().at(1);
+        const ClipboardItem &textItem = history.items().at(2);
+
+        QVERIFY(ClipboardHistory::matches(textItem, QStringLiteral("hello")));
+        QVERIFY(!ClipboardHistory::matches(filesItem, QStringLiteral("hello")));
+        QVERIFY(!ClipboardHistory::matches(picItem, QStringLiteral("hello")));
+
+        QVERIFY(ClipboardHistory::matches(filesItem, QStringLiteral("report")));
+        QVERIFY(ClipboardHistory::matches(filesItem, QStringLiteral("txt")));
+        QVERIFY(!ClipboardHistory::matches(textItem, QStringLiteral("report")));
+
+        QVERIFY(ClipboardHistory::matches(picItem, QStringLiteral("PICTURE")));
+        QVERIFY(ClipboardHistory::matches(picItem, QStringLiteral("48")));
+        QVERIFY(!ClipboardHistory::matches(textItem, QStringLiteral("48")));
+
+        QVERIFY(!ClipboardHistory::matches(textItem, QStringLiteral("zzz")));
+        QVERIFY(!ClipboardHistory::matches(filesItem, QStringLiteral("zzz")));
+        QVERIFY(!ClipboardHistory::matches(picItem, QStringLiteral("zzz")));
+
+        QVERIFY(ClipboardHistory::matches(textItem, QString()));
+        QVERIFY(ClipboardHistory::matches(filesItem, QString()));
+        QVERIFY(ClipboardHistory::matches(picItem, QString()));
+    }
+
+    // AC-012
+    void anItemCanBeDeletedAndTheListCanBeCleared()
+    {
+        ClipboardHistory history;
+        history.recordTextCopy(QStringLiteral("C"));
+        history.recordTextCopy(QStringLiteral("B"));
+        history.recordTextCopy(QStringLiteral("A"));
+        // Order: A (0), B (1), C (2)
+        history.removeAt(1);
+        QCOMPARE(history.count(), 2);
+        QCOMPARE(history.items().at(0).text, QStringLiteral("A"));
+        QCOMPARE(history.items().at(1).text, QStringLiteral("C"));
+
+        history.clear();
+        QCOMPARE(history.count(), 0);
+    }
+
+    // AC-013
+    void copyAgainPutsTextFilesOrAPictureBack()
+    {
+        ClipboardHistory history;
+        QGuiApplication::clipboard()->clear();
+
+        QImage pic(8, 8, QImage::Format_ARGB32);
+        pic.fill(QColor(12, 34, 56));
+        QMimeData picMime;
+        picMime.setImageData(pic);
+        history.inspect(&picMime);
+
+        history.recordFileCopy({QStringLiteral("/tmp/alpha.txt")});
+        history.recordTextCopy(QStringLiteral("hello again"));
+        history.setPaused(true);
+
+        // 0: text, 1: files, 2: picture
+        history.copyItemAgain(0);
+        QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("hello again"));
+
+        history.copyItemAgain(1);
+        const QMimeData *cbMime = QGuiApplication::clipboard()->mimeData();
+        QVERIFY(cbMime && cbMime->hasUrls());
+        QCOMPARE(cbMime->urls().first().toLocalFile(), QStringLiteral("/tmp/alpha.txt"));
+
+        history.copyItemAgain(2);
+        const QMimeData *cbPicMime = QGuiApplication::clipboard()->mimeData();
+        QVERIFY(cbPicMime && cbPicMime->hasImage());
+        const QImage outPic = qvariant_cast<QImage>(cbPicMime->imageData());
+        QCOMPARE(outPic.size(), QSize(8, 8));
+        QCOMPARE(outPic.pixelColor(0, 0), QColor(12, 34, 56));
+    }
+
+    // AC-014
+    void textAndPicturesAreSavedAsFilesInTheGivenFolder()
+    {
+        QTemporaryDir saveDir;
+        QVERIFY(saveDir.isValid());
+
+        ClipboardHistory history;
+        history.recordFileCopy({QStringLiteral("/tmp/somefile.txt")});
+        QImage pic(10, 10, QImage::Format_ARGB32);
+        pic.fill(Qt::red);
+        QMimeData picMime;
+        picMime.setImageData(pic);
+        history.inspect(&picMime);
+        history.recordTextCopy(QStringLiteral("first text"));
+
+        ScriptedDialogs dialogs;
+        ClipboardHistoryWindow win(&history, dialogs);
+        win.setFolderSource([&saveDir] { return saveDir.path(); });
+
+        auto *list = win.findChild<QListWidget *>();
+        QVERIFY(list);
+        QPushButton *saveBtn = nullptr;
+        for (QPushButton *btn : win.findChildren<QPushButton *>()) {
+            if (btn->text().contains(QStringLiteral("Save as file"))) {
+                saveBtn = btn;
+                break;
+            }
+        }
+        QVERIFY(saveBtn);
+
+        // Row 0: text ("first text")
+        list->setCurrentRow(0);
+        QVERIFY(saveBtn->isEnabled());
+        dialogs.text = QStringLiteral("Notes.txt");
+        saveBtn->click();
+
+        QFile notesFile(saveDir.filePath(QStringLiteral("Notes.txt")));
+        QVERIFY(notesFile.open(QIODevice::ReadOnly));
+        QCOMPARE(QString::fromUtf8(notesFile.readAll()), QStringLiteral("first text"));
+        notesFile.close();
+
+        // Save again with same name -> asks overwrite
+        dialogs.text = QStringLiteral("Notes.txt");
+        dialogs.answer = Dialogs::Answer::Yes;
+        const qsizetype qBefore = dialogs.questions.size();
+        saveBtn->click();
+        QVERIFY(dialogs.questions.size() > qBefore);
+
+        // Row 1: picture
+        list->setCurrentRow(1);
+        QVERIFY(saveBtn->isEnabled());
+        dialogs.text = QStringLiteral("Shot.png");
+        saveBtn->click();
+        QImage loaded(saveDir.filePath(QStringLiteral("Shot.png")));
+        QCOMPARE(loaded.size(), QSize(10, 10));
+
+        // Row 2: files -> save disabled
+        list->setCurrentRow(2);
+        QVERIFY(!saveBtn->isEnabled());
+    }
+
+private:
+    QTemporaryDir m_settingsDir;
+};
+
+QTEST_MAIN(TestClipHist)
+#include "cliphist.moc"

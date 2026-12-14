@@ -13,6 +13,7 @@
 #include "app/Icons.h"
 #include "app/Settings.h"
 #include "ops/Clipboard.h"
+#include "ops/ClipboardHistory.h"
 #include "ops/FileOps.h"
 #include "ops/OperationRunner.h"
 #include "ops/Shell.h"
@@ -688,6 +689,11 @@ void PaneWidget::setFileClipboard(FileClipboard *clipboard)
 void PaneWidget::setUndoJournal(UndoJournal *journal)
 {
     m_undoJournal = journal;
+}
+
+void PaneWidget::setClipboardHistory(ClipboardHistory *history)
+{
+    m_history = history;
 }
 
 void PaneWidget::fillContextMenu(QMenu *menu)
@@ -1970,6 +1976,12 @@ void PaneWidget::putTextOnClipboard(const QString &text)
 {
     if (text.isEmpty()) {
         return;
+    }
+    // @MX:WARN: [SPEC-CLIPHIST-001]
+    // @MX:REASON: Only feed of the app's own text copies; without it
+    // only-this-app mode silently loses them.
+    if (m_history) {
+        m_history->recordTextCopy(text);
     }
     if (QClipboard *clipboard = QGuiApplication::clipboard()) {
         clipboard->setText(text);

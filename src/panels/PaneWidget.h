@@ -14,6 +14,7 @@
 class QAction;
 class Dialogs;
 class FileClipboard;
+class ClipboardHistory;
 class QDragEnterEvent;
 class QDropEvent;
 class FileModel;
@@ -242,6 +243,8 @@ public:
     void setFileClipboard(FileClipboard *clipboard);
     // The window's clipboard, or none.
     FileClipboard *fileClipboard() const { return m_clipboard; }
+    // The app's clipboard history; without one, text copies are not recorded.
+    void setClipboardHistory(ClipboardHistory *history);
     // The app's undo history: the quick ops that can be undone record into
     // it. Without one, they work as before and record nothing.
     void setUndoJournal(UndoJournal *journal);
@@ -413,6 +416,7 @@ private:
     QAction *m_openAction;
     QAction *m_terminalAction;
     FileClipboard *m_clipboard = nullptr;
+    ClipboardHistory *m_history = nullptr;
     UndoJournal *m_undoJournal = nullptr;
     QHash<QString, Selection> m_remembered;
     QString m_selectNext;  // what to select once the listing is there
