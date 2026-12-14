@@ -17,6 +17,23 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Concurrent Svg Network)
 qt_standard_project_setup()
 
+# libssh2 (BSD-3-Clause) for SFTP virtual folders.
+find_package(libssh2 CONFIG QUIET)
+if(TARGET libssh2::libssh2)
+    set(LIBSSH2_TARGET libssh2::libssh2)
+else()
+    find_path(LIBSSH2_INCLUDE_DIR libssh2.h HINTS /opt/homebrew/opt/libssh2/include /usr/local/opt/libssh2/include)
+    find_library(LIBSSH2_LIBRARY NAMES ssh2 libssh2 HINTS /opt/homebrew/opt/libssh2/lib /usr/local/opt/libssh2/lib)
+    if(NOT LIBSSH2_INCLUDE_DIR OR NOT LIBSSH2_LIBRARY)
+        message(FATAL_ERROR "libssh2 not found. Install libssh2 or pass CMAKE_PREFIX_PATH.")
+    endif()
+    add_library(libssh2_imported UNKNOWN IMPORTED)
+    set_target_properties(libssh2_imported PROPERTIES
+        IMPORTED_LOCATION "${LIBSSH2_LIBRARY}"
+        INTERFACE_INCLUDE_DIRECTORIES "${LIBSSH2_INCLUDE_DIR}")
+    set(LIBSSH2_TARGET libssh2_imported)
+endif()
+
 # Vendored zlib and libarchive (static, minimal codecs/backends).
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 set(ZLIB_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -106,6 +123,8 @@ add_library(app_core STATIC
     src/ops/OperationsWindow.h
     src/ops/Shell.cpp
     src/ops/Shell.h
+    src/ops/Sftp.cpp
+    src/ops/Sftp.h
     src/ops/Thumbnails.cpp
     src/ops/Thumbnails.h
     src/ops/UndoJournal.cpp
@@ -148,7 +167,7 @@ if(APPLE)
         src/tools/SpotlightSearch.h
     )
 endif()
-target_link_libraries(app_core PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::Network archive_static zlibstatic)
+target_link_libraries(app_core PUBLIC Qt6::Widgets Qt6::Concurrent Qt6::Svg Qt6::Network archive_static zlibstatic ${LIBSSH2_TARGET})
 target_include_directories(app_core PUBLIC src third_party/libarchive/libarchive)
 target_compile_definitions(app_core PUBLIC LIBARCHIVE_STATIC)
 target_compile_definitions(app_core PUBLIC APP_VERSION="${PROJECT_VERSION}")
@@ -211,7 +230,7 @@ if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     set(APP_TESTS filemodel flatmodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer previewpane
                   multirename duplicates checksum clipboard filesearch compare dialogs commandline archives
-                  operationswindow thumbnails imageviewer undojournal)
+                  operationswindow thumbnails imageviewer undojournal sftp)
     if(APPLE)
         list(APPEND APP_TESTS spotlightsearch)
     endif()

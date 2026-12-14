@@ -1,5 +1,6 @@
 #include "FileModel.h"
 #include "ops/Archives.h"
+#include "ops/Sftp.h"
 
 #include <QCollator>
 #include <QCoreApplication>
@@ -177,13 +178,97 @@ void FileModel::load(const QString &path)
             return result;
         }
 
+        if (Sftp::SftpPath::isSftpPath(path)) {
+            QList<Sftp::SftpEntry> sftpEntries;
+            QString err;
+            if (!Sftp::listEntries(path, &sftpEntries, &err)) {
+                result.error = err;
+                return result;
+            }
+            QMimeDatabase mimeDb;
+            for (const auto &se : sftpEntries) {
+                if (cancel && cancel->load(std::memory_order_relaxed))
+                    return result;
+                FileEntry entry;
+                entry.name = se.name;
+                entry.path = se.path;
+                entry.isDir = se.isDir;
+                entry.isSymLink = se.isSymLink;
+                entry.isHidden = se.isHidden;
+                entry.size = se.size;
+                entry.modified = se.modified;
+                entry.suffix = se.isDir ? QString() : fileExtension(se.name).toLower();
+                entry.type = se.isDir
+                    ? tr("Folder")
+                    : mimeDb.mimeTypeForFile(se.name, QMimeDatabase::MatchExtension).comment();
+                result.entries.append(std::move(entry));
+            }
+            return result;
+        }
+
         const QFileInfo folder(path);
         if (!folder.exists() || !folder.isDir()) {
             result.error = tr("This is not a folder, or it no longer exists.");
             return result;
         }
+
+        if (Sftp::SftpPath::isSftpPath(path)) {
+            QList<Sftp::SftpEntry> sftpEntries;
+            QString err;
+            if (!Sftp::listEntries(path, &sftpEntries, &err)) {
+                result.error = err;
+                return result;
+            }
+            QMimeDatabase mimeDb;
+            for (const auto &se : sftpEntries) {
+                if (cancel && cancel->load(std::memory_order_relaxed))
+                    return result;
+                FileEntry entry;
+                entry.name = se.name;
+                entry.path = se.path;
+                entry.isDir = se.isDir;
+                entry.isSymLink = se.isSymLink;
+                entry.isHidden = se.isHidden;
+                entry.size = se.size;
+                entry.modified = se.modified;
+                entry.suffix = se.isDir ? QString() : fileExtension(se.name).toLower();
+                entry.type = se.isDir
+                    ? tr("Folder")
+                    : mimeDb.mimeTypeForFile(se.name, QMimeDatabase::MatchExtension).comment();
+                result.entries.append(std::move(entry));
+            }
+            return result;
+        }
         if (!folder.isReadable()) {
             result.error = tr("You don't have permission to open this folder.");
+            return result;
+        }
+
+        if (Sftp::SftpPath::isSftpPath(path)) {
+            QList<Sftp::SftpEntry> sftpEntries;
+            QString err;
+            if (!Sftp::listEntries(path, &sftpEntries, &err)) {
+                result.error = err;
+                return result;
+            }
+            QMimeDatabase mimeDb;
+            for (const auto &se : sftpEntries) {
+                if (cancel && cancel->load(std::memory_order_relaxed))
+                    return result;
+                FileEntry entry;
+                entry.name = se.name;
+                entry.path = se.path;
+                entry.isDir = se.isDir;
+                entry.isSymLink = se.isSymLink;
+                entry.isHidden = se.isHidden;
+                entry.size = se.size;
+                entry.modified = se.modified;
+                entry.suffix = se.isDir ? QString() : fileExtension(se.name).toLower();
+                entry.type = se.isDir
+                    ? tr("Folder")
+                    : mimeDb.mimeTypeForFile(se.name, QMimeDatabase::MatchExtension).comment();
+                result.entries.append(std::move(entry));
+            }
             return result;
         }
 

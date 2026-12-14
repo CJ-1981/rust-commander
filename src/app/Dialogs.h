@@ -57,6 +57,14 @@ public:
     FileOps::Answer askOverwrite(const QString &target, bool canAskAgain) override;
     FileOps::Existing askMerge(const QString &folder) override;
 
+    bool askSftpHostKey(QWidget *parent, const QString &host, int port,
+                        const QString &keyType, const QString &fingerprintSha256,
+                        bool isMismatch);
+    bool askSshPassphrase(QWidget *parent, const QString &keyPath, QString *passphrase);
+    bool askSshPassword(QWidget *parent, const QString &user, const QString &host, QString *password);
+    bool askSftpConnect(QWidget *parent, QString *sftpUrl);
+    void installSftpPrompts(QWidget *parent);
+
 private:
     // Asked until the name passes the validator and is free in the target's
     // folder, or cancelled; a refusal is shown and asked again.
