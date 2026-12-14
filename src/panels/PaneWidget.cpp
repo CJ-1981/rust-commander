@@ -333,6 +333,7 @@ void PaneWidget::buildUi()
     // door. The file list and the bar take their own drops.
     setAcceptDrops(true);
     auto *add = new QToolButton;
+    m_newTabButton = add;
     add->setObjectName("newTabButton");
     Icons::setIcon(add, "plus");
     add->setIconSize(QSize(kIconSize, kIconSize));  // alone, a button would take the style's smaller size
@@ -733,6 +734,9 @@ QAction *PaneWidget::ownAction(QAction *action)
     own->setToolTip(action->toolTip());
     own->setCheckable(action->isCheckable());
     Icons::setIcon(own, Icons::nameOf(action));
+    connect(action, &QAction::changed, own, [own, action] {
+        own->setToolTip(action->toolTip());
+    });
     connect(own, &QAction::triggered, this, [this, action] {
         // The window's action goes by the pane that was used last: this one, from now on.
         setActive(true);
@@ -1007,7 +1011,16 @@ QToolButton *PaneWidget::closeButton()
     close->setAutoRaise(true);
     close->setFixedSize(16, 16);
     close->setFocusPolicy(Qt::NoFocus);
-    close->setToolTip(tr("Close tab (Ctrl+W)"));
+    const auto updateCloseTip = [close, action = m_closeTabAction] {
+        const QString key = (action && !action->shortcuts().isEmpty())
+            ? action->shortcuts().first().toString()
+            : QStringLiteral("Ctrl+W");
+        close->setToolTip(tr("Close tab (%1)").arg(key));
+    };
+    updateCloseTip();
+    if (m_closeTabAction) {
+        connect(m_closeTabAction, &QAction::changed, close, updateCloseTip);
+    }
     connect(close, &QToolButton::clicked, this, [this, close] {
         for (int index = 0; index < m_tabs->count(); ++index) {
             if (m_tabs->tabButton(index, QTabBar::RightSide) == close) {
@@ -2624,3 +2637,47 @@ void PaneWidget::showRecents()
     m_spotlight->searchRecents();
 }
 #endif
+
+
+void PaneWidget::followKey(QAction *action, KeyedSurface which)
+{
+    if (!action)
+        return;
+    auto firstKey = [action]() -> QString {
+        return action->shortcuts().isEmpty() ? QString() : action->shortcuts().first().toString();
+    };
+    switch (which) {
+    case KeyedSurface::NewTab: {
+        auto update = [this, firstKey] {
+            const QString k = firstKey();
+            m_newTabButton->setToolTip(k.isEmpty() ? tr("New tab") : tr("New tab (%1)").arg(k));
+        };
+        update();
+        connect(action, &QAction::changed, this, update);
+        break;
+    }
+    case KeyedSurface::CloseTab: {
+        m_closeTabAction = action;
+        auto update = [this, firstKey] {
+            const QString k = firstKey();
+            const QString tip = k.isEmpty() ? tr("Close tab") : tr("Close tab (%1)").arg(k);
+            for (int i = 0; i < m_tabs->count(); ++i) {
+                if (QWidget *w = m_tabs->tabButton(i, QTabBar::RightSide))
+                    w->setToolTip(tip);
+            }
+        };
+        update();
+        connect(action, &QAction::changed, this, update);
+        break;
+    }
+    case KeyedSurface::Filter: {
+        auto update = [this, firstKey] {
+            const QString k = firstKey();
+            m_filter->setPlaceholderText(k.isEmpty() ? tr("Filter") : tr("Filter (%1)").arg(k));
+        };
+        update();
+        connect(action, &QAction::changed, this, update);
+        break;
+    }
+    }
+}

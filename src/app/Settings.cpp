@@ -193,6 +193,43 @@ void Settings::setUpdatesAtStart(bool check)
     values().setValue("updates/checkOnStart", check);
 }
 
+QString Settings::terminalApp()
+{
+    return values().value("terminal/app").toString();
+}
+
+void Settings::setTerminalApp(const QString &id)
+{
+    if (id.isEmpty())
+        values().remove("terminal/app");
+    else
+        values().setValue("terminal/app", id);
+}
+
+QKeySequence Settings::shortcutOverride(const QString &id)
+{
+    if (id.isEmpty())
+        return {};
+    const QString s = values().value(QStringLiteral("shortcuts/") + id).toString();
+    return s.isEmpty() ? QKeySequence() : QKeySequence(s, QKeySequence::PortableText);
+}
+
+void Settings::setShortcutOverride(const QString &id, const QKeySequence &keys)
+{
+    if (id.isEmpty())
+        return;
+    const QString key = QStringLiteral("shortcuts/") + id;
+    if (keys.isEmpty())
+        values().remove(key);
+    else
+        values().setValue(key, keys.toString(QKeySequence::PortableText));
+}
+
+void Settings::clearShortcutOverrides()
+{
+    values().remove("shortcuts");
+}
+
 QStringList Settings::tabPaths(int pane)
 {
     return values().value(QString("panes/%1/tabs").arg(pane)).toStringList();

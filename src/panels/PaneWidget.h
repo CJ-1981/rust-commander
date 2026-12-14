@@ -93,6 +93,9 @@ public:
     FileView *files() const { return m_view; }
     QLineEdit *filterField() const { return m_filter; }
     QLabel *statusLabel() const { return m_status; }
+
+    enum class KeyedSurface { NewTab, CloseTab, Filter };
+    void followKey(QAction *action, KeyedSurface which);
     // The maker of this pane's thumbnails. The `--tiles` render waits on it
     // before it grabs the window.
     ThumbnailProvider *thumbnailsProvider() const { return m_thumbnailsProvider; }
@@ -419,6 +422,8 @@ private:
     PathBar *m_path;
     QToolBar *m_toolbar;
     QLineEdit *m_filter;
+    QToolButton *m_newTabButton = nullptr;
+    QAction *m_closeTabAction = nullptr;
     QLabel *m_status;
     QWidget *m_mark;          // the line over the tabs, for the pane that is active
     QFileSystemWatcher *m_watcher;

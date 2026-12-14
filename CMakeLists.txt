@@ -95,6 +95,8 @@ add_library(app_core STATIC
     src/app/MainWindow.h
     src/app/Settings.cpp
     src/app/Settings.h
+    src/app/SettingsDialog.cpp
+    src/app/SettingsDialog.h
     src/app/Theme.cpp
     src/app/Theme.h
     src/app/Updater.cpp

@@ -10,6 +10,7 @@ class CustomizeDialog;
 
 class QAction;
 class CommandLine;
+class SettingsDialog;
 class QActionGroup;
 class QLabel;
 class QMenu;
@@ -106,7 +107,20 @@ public:
         QAction *operations = nullptr;  // shows the operations window (the Window menu)
         QAction *quickPreview = nullptr;
         QAction *palette = nullptr;
+        QAction *settings = nullptr;
     };
+
+    struct ShortcutEntry {
+        QAction *action = nullptr;
+        QString text;
+        QList<QKeySequence> shortcuts;
+        Qt::ShortcutContext context = Qt::WindowShortcut;
+    };
+
+    QVector<CommandPalette::Command> gatherCommands() const;
+    QVector<ShortcutEntry> windowShortcuts() const;
+    const QHash<QString, QList<QKeySequence>> &bornShortcuts() const { return m_bornShortcuts; }
+    void refreshKeyedSurfaces(QAction *action);
 
     QAction *biggerText() const { return m_biggerText; }
     QAction *smallerText() const { return m_smallerText; }
@@ -200,8 +214,12 @@ private:
     Updater *m_updater = nullptr;
     CommandLine *m_commandLine = nullptr;
     CommandPalette *m_palette = nullptr;
+    SettingsDialog *m_settingsDialog = nullptr;
+    QHash<QString, QList<QKeySequence>> m_bornShortcuts;
     void createPalette();
-    QVector<CommandPalette::Command> gatherCommands() const;
+    void openSettings();
+    void captureBornShortcuts();
+    void applyStoredShortcuts();
     QAction *m_biggerText = nullptr;
     QAction *m_smallerText = nullptr;
     QAction *m_normalText = nullptr;

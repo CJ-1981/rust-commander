@@ -1,5 +1,7 @@
 #include "Shell.h"
 
+#include "app/Settings.h"
+
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
@@ -57,23 +59,83 @@ bool open(const QString &path)
     return QDesktopServices::openUrl(QUrl::fromLocalFile(path));
 }
 
+#ifdef Q_OS_MACOS
+namespace {
+
+struct MacTerminalEntry {
+    const char *id;
+    const char *name;
+    const char *appBundle;
+};
+
+// @MX:NOTE: [SPEC-SETTINGS-001] The only place a terminal is named; bundle ids from vendor Info.plist / published identifiers.
+constexpr MacTerminalEntry kMacTerminals[] = {
+    {"com.apple.Terminal", "Terminal", "Terminal.app"},
+    {"com.googlecode.iterm2", "iTerm2", "iTerm.app"},
+    {"com.mitchellh.ghostty", "Ghostty", "Ghostty.app"},
+    {"org.alacritty", "Alacritty", "Alacritty.app"},
+    {"net.kovidgoyal.kitty", "Kitty", "kitty.app"},
+    {"com.github.wez.wezterm", "WezTerm", "WezTerm.app"},
+    {"dev.warp.Warp-Stable", "Warp", "Warp.app"},
+};
+
+bool macTerminalInstalled(const MacTerminalEntry &entry)
+{
+    if (qstrcmp(entry.id, "com.apple.Terminal") == 0)
+        return true;
+    const QString bundle = QString::fromLatin1(entry.appBundle);
+    return QFileInfo(QStringLiteral("/Applications/") + bundle).isDir()
+        || QFileInfo(QDir::homePath() + QStringLiteral("/Applications/") + bundle).isDir();
+}
+
+}  // namespace
+#endif
+
+QList<TerminalChoice> terminalChoices()
+{
+    QList<TerminalChoice> out;
+#ifdef Q_OS_WIN
+    if (!QStandardPaths::findExecutable(QStringLiteral("wt.exe")).isEmpty())
+        out.append({QStringLiteral("wt"), QStringLiteral("Windows Terminal")});
+    out.append({QStringLiteral("cmd"), QStringLiteral("Command Prompt")});
+#elif defined(Q_OS_MACOS)
+    for (const MacTerminalEntry &entry : kMacTerminals) {
+        if (macTerminalInstalled(entry))
+            out.append({QString::fromLatin1(entry.id), QString::fromLatin1(entry.name)});
+    }
+#endif
+    return out;
+}
+
 bool terminalCommand(const QString &folder, QString *program, QStringList *arguments)
 {
     if (!QFileInfo(folder).isDir()) {
         return false;
     }
+    const QString chosen = Settings::terminalApp();
 #ifdef Q_OS_WIN
-    // Windows Terminal when it is there; it starts in the folder with -d.
-    const QString terminal = QStandardPaths::findExecutable(QStringLiteral("wt.exe"));
-    if (!terminal.isEmpty()) {
-        *program = terminal;
-        *arguments = {QStringLiteral("-d"), folder};
-        return true;
+    if (chosen != QStringLiteral("cmd")) {
+        // Windows Terminal when it is there; it starts in the folder with -d.
+        const QString terminal = QStandardPaths::findExecutable(QStringLiteral("wt.exe"));
+        if (!terminal.isEmpty()) {
+            *program = terminal;
+            *arguments = {QStringLiteral("-d"), folder};
+            return true;
+        }
     }
     *program = QStringLiteral("cmd.exe");
     *arguments = {QStringLiteral("/k")};
     return true;
 #elif defined(Q_OS_MACOS)
+    if (!chosen.isEmpty() && chosen != QStringLiteral("com.apple.Terminal")) {
+        for (const MacTerminalEntry &entry : kMacTerminals) {
+            if (chosen == QLatin1String(entry.id) && macTerminalInstalled(entry)) {
+                *program = QStringLiteral("open");
+                *arguments = {QStringLiteral("-b"), chosen, folder};
+                return true;
+            }
+        }
+    }
     *program = QStringLiteral("open");
     *arguments = {QStringLiteral("-a"), QStringLiteral("Terminal"), folder};
     return true;
