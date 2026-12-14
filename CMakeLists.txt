@@ -118,6 +118,8 @@ add_library(app_core STATIC
     src/viewer/HexWindow.h
     src/viewer/Highlighter.cpp
     src/viewer/Highlighter.h
+    src/viewer/NumberedTextEdit.cpp
+    src/viewer/NumberedTextEdit.h
     src/viewer/PreviewPane.cpp
     src/viewer/PreviewPane.h
     src/viewer/ImageViewerWindow.cpp

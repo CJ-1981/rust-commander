@@ -4,8 +4,12 @@
 #include <QWidget>
 
 class Dialogs;
+class QFileSystemWatcher;
 class QLabel;
+class QLineEdit;
 class QPlainTextEdit;
+class QTimer;
+class QToolButton;
 
 // A window that shows a text file as it is, or lets it be changed.
 class ViewerWindow : public QWidget {
@@ -47,12 +51,28 @@ private:
     static QString decode(const QByteArray &bytes, Encoding *encoding);
 
     void updateTitle();
+    void openFindBar();
+    void closeFindBar();
+    void updateFindWashes();
+    void findNext(bool backward);
+    void replaceOne();
+    void replaceAll();
+    void handleFileChanged();
 
     QString m_path;
     Mode m_mode;
     Dialogs &m_dialogs;
     QPlainTextEdit *m_text;
     QLabel *m_note;
+    QWidget *m_findBar = nullptr;
+    QLineEdit *m_findField = nullptr;
+    QToolButton *m_findCase = nullptr;
+    QToolButton *m_findWords = nullptr;
+    QLineEdit *m_findReplace = nullptr;
+    QFileSystemWatcher *m_watcher = nullptr;
+    QTimer *m_changeTimer = nullptr;
+    bool m_askingReload = false;
+    bool m_reloadStale = false;
     QByteArray m_lineEnding = "\n";  // what the file had: kept when it is saved
     Encoding m_encoding = Encoding::Utf8;  // likewise
     bool m_isText = true;
