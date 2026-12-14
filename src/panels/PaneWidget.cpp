@@ -1,4 +1,5 @@
 #include "PaneWidget.h"
+#include "ops/Sftp.h"
 
 #include "FileModel.h"
 #include "FlatModel.h"
@@ -949,7 +950,9 @@ void PaneWidget::insertTab(int index, const QString &path, const QString &title,
 {
     rememberSelection();
     Tab created;
-    created.path = QDir::cleanPath(path.isEmpty() ? directory() : path);
+    created.path = Sftp::SftpPath::isSftpPath(path)
+                       ? Sftp::SftpPath::parse(path).toString()
+                       : QDir::cleanPath(path.isEmpty() ? directory() : path);
     if (created.path.isEmpty()) {
         created.path = QDir::homePath();
     }
@@ -1394,6 +1397,22 @@ void PaneWidget::fillTabMenu(QMenu *menu, int index)
 
 void PaneWidget::navigateTo(const QString &path)
 {
+    if (Sftp::SftpPath::isSftpPath(path)) {
+        const auto sp = Sftp::SftpPath::parse(path);
+        if (!sp.isValid()) {
+            m_dialogs.tell(tr("Invalid SFTP location"),
+                           tr("Could not parse SFTP address: %1").arg(path));
+            return;
+        }
+        const QString target = sp.toString();
+        if (m_tabList.isEmpty()) {
+            addTab(target);
+            return;
+        }
+        showFolder(target);
+        return;
+    }
+
     if (Archives::ArchivePath::isArchivePath(path)) {
         const auto ap = Archives::ArchivePath::parse(path);
         const QFileInfo archInfo(ap.archiveFile);
@@ -1489,7 +1508,8 @@ void PaneWidget::loadTab()
     if (!watched.isEmpty()) {
         m_watcher->removePaths(watched);
     }
-    if (!folder.isEmpty() && !Archives::ArchivePath::isArchivePath(folder)) {
+    if (!folder.isEmpty() && !Archives::ArchivePath::isArchivePath(folder)
+        && !Sftp::SftpPath::isSftpPath(folder)) {
         m_watcher->addPath(folder);
     }
     const bool elsewhere = folder != m_model->path();
@@ -1539,6 +1559,15 @@ void PaneWidget::goUp()
 {
     const QString folder = directory();
     if (folder.isEmpty()) {
+        return;
+    }
+    if (Sftp::SftpPath::isSftpPath(folder)) {
+        const QString parent = Sftp::SftpPath::parentOf(folder);
+        if (parent.isEmpty()) {
+            return;
+        }
+        m_selectNext = folder;
+        showFolder(parent);
         return;
     }
     if (Archives::ArchivePath::isArchivePath(folder)) {
@@ -1675,6 +1704,14 @@ void PaneWidget::openCursor()
 {
     const QString path = cursorPath();
     if (path.isEmpty()) {
+        return;
+    }
+    if (Sftp::SftpPath::isSftpPath(path)) {
+        const int row = m_model->rowOf(path);
+        const FileEntry *entry = row >= 0 ? m_model->entry(row) : nullptr;
+        if (entry && entry->isDir) {
+            navigateTo(path);
+        }
         return;
     }
     if (Archives::ArchivePath::isArchivePath(path)) {

@@ -2,6 +2,7 @@
 
 #include "app/Dialogs.h"
 #include "ops/Archives.h"
+#include "ops/Sftp.h"
 #include "ops/OperationsWindow.h"
 
 #include <QCoreApplication>
@@ -209,11 +210,122 @@ OperationRunner::~OperationRunner()
     }
 }
 
+namespace {
+
+bool transferLocalToSftp(const QString &localSrc, const QString &sftpDstDir, bool isMove,
+                         FileOps::OverwritePrompt &prompt, FileOps::Progress &progress,
+                         QString *error) {
+    if (!progress.tick(0, 0, localSrc)) return false;
+    const QFileInfo info(localSrc);
+    const QString dstPath = Sftp::SftpPath::join(sftpDstDir, info.fileName());
+
+    if (info.isDir()) {
+        Sftp::SftpEntry existing;
+        QString statErr;
+        if (!Sftp::stat(dstPath, &existing, &statErr)) {
+            if (!Sftp::mkdir(dstPath, error)) return false;
+        }
+        QDir dir(localSrc);
+        for (const QFileInfo &child : dir.entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden)) {
+            if (!transferLocalToSftp(child.absoluteFilePath(), dstPath, isMove, prompt, progress, error)) {
+                return false;
+            }
+        }
+        if (isMove) {
+            QDir().rmdir(localSrc);
+        }
+        return true;
+    }
+
+    Sftp::SftpEntry existing;
+    QString statErr;
+    if (Sftp::stat(dstPath, &existing, &statErr)) {
+        const FileOps::Answer ans = prompt.ask(dstPath, false);
+        if (ans.choice == FileOps::Existing::Skip || ans.choice == FileOps::Existing::SkipAll) return true;
+        if (ans.choice == FileOps::Existing::Cancel) return false;
+    }
+
+    if (!Sftp::uploadFileAtomic(localSrc, dstPath, progress, error)) return false;
+    if (isMove) {
+        QFile::remove(localSrc);
+    }
+    return true;
+}
+
+bool transferSftpToLocal(const QString &sftpSrc, const QString &localDstDir, bool isMove,
+                         FileOps::OverwritePrompt &prompt, FileOps::Progress &progress,
+                         QString *error) {
+    if (!progress.tick(0, 0, sftpSrc)) return false;
+    Sftp::SftpEntry srcEntry;
+    if (!Sftp::stat(sftpSrc, &srcEntry, error)) return false;
+
+    const QString dstPath = QDir(localDstDir).filePath(srcEntry.name);
+    if (srcEntry.isDir) {
+        QDir().mkpath(dstPath);
+        QList<Sftp::SftpEntry> children;
+        if (!Sftp::listEntries(sftpSrc, &children, error)) return false;
+        for (const auto &child : children) {
+            if (!transferSftpToLocal(child.path, dstPath, isMove, prompt, progress, error)) {
+                return false;
+            }
+        }
+        if (isMove) {
+            if (!Sftp::removeRecursive(sftpSrc, progress, error)) return false;
+        }
+        return true;
+    }
+
+    if (QFileInfo::exists(dstPath)) {
+        const FileOps::Answer ans = prompt.ask(dstPath, false);
+        if (ans.choice == FileOps::Existing::Skip || ans.choice == FileOps::Existing::SkipAll) return true;
+        if (ans.choice == FileOps::Existing::Cancel) return false;
+    }
+
+    if (!Sftp::downloadFile(sftpSrc, dstPath, progress, error)) return false;
+    if (isMove) {
+        if (!Sftp::removeRecursive(sftpSrc, progress, error)) return false;
+    }
+    return true;
+}
+
+bool sftpCopyOrMove(const QStringList &sources, const QString &targetFolder, bool isMove,
+                    FileOps::OverwritePrompt &prompt, FileOps::Progress &progress,
+                    QString *error) {
+    const bool dstIsSftp = Sftp::SftpPath::isSftpPath(targetFolder);
+    for (const QString &src : sources) {
+        if (!progress.tick(0, 0, src)) return false;
+        const bool srcIsSftp = Sftp::SftpPath::isSftpPath(src);
+        if (srcIsSftp && dstIsSftp) {
+            const auto s = Sftp::SftpPath::parse(src);
+            const auto d = Sftp::SftpPath::parse(targetFolder);
+            const QString dstPath = Sftp::SftpPath::join(targetFolder, QFileInfo(s.remotePath).fileName());
+            if (isMove && s.sessionKey() == d.sessionKey()) {
+                if (!Sftp::rename(src, dstPath, true, error)) return false;
+            } else {
+                if (error) *error = QStringLiteral("Cross-host SFTP copy/move is not supported yet.");
+                return false;
+            }
+        } else if (!srcIsSftp && dstIsSftp) {
+            if (!transferLocalToSftp(src, targetFolder, isMove, prompt, progress, error)) return false;
+        } else if (srcIsSftp && !dstIsSftp) {
+            if (!transferSftpToLocal(src, targetFolder, isMove, prompt, progress, error)) return false;
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
 void OperationRunner::copy(const QStringList &sources, const QString &targetFolder, Done done)
 {
     enqueue(Job{tr("Copying"),
                 [sources, targetFolder](FileOps::Progress &progress, FileOps::OverwritePrompt &prompt,
                                         QString *error, FileOps::Recorder *recorder) {
+                    const bool anySftp = Sftp::SftpPath::isSftpPath(targetFolder)
+                                         || std::any_of(sources.cbegin(), sources.cend(), Sftp::SftpPath::isSftpPath);
+                    if (anySftp) {
+                        return sftpCopyOrMove(sources, targetFolder, false, prompt, progress, error);
+                    }
                     return FileOps::copy(sources, targetFolder, prompt, progress, error, nullptr,
                                          recorder);
                 },
@@ -225,6 +337,11 @@ void OperationRunner::move(const QStringList &sources, const QString &targetFold
     enqueue(Job{tr("Moving"),
                 [sources, targetFolder](FileOps::Progress &progress, FileOps::OverwritePrompt &prompt,
                                         QString *error, FileOps::Recorder *recorder) {
+                    const bool anySftp = Sftp::SftpPath::isSftpPath(targetFolder)
+                                         || std::any_of(sources.cbegin(), sources.cend(), Sftp::SftpPath::isSftpPath);
+                    if (anySftp) {
+                        return sftpCopyOrMove(sources, targetFolder, true, prompt, progress, error);
+                    }
                     return FileOps::move(sources, targetFolder, prompt, progress, error, nullptr,
                                          FileOps::MoveOptions(), recorder);
                 },
@@ -259,7 +376,18 @@ void OperationRunner::remove(const QStringList &paths, Done done)
     enqueue(Job{tr("Deleting"),
                 [paths](FileOps::Progress &progress, FileOps::OverwritePrompt &, QString *error,
                         FileOps::Recorder *) {
-                    return FileOps::remove(paths, progress, error);
+                    QStringList localPaths;
+                    for (const QString &p : paths) {
+                        if (Sftp::SftpPath::isSftpPath(p)) {
+                            if (!Sftp::removeRecursive(p, progress, error)) return false;
+                        } else {
+                            localPaths.append(p);
+                        }
+                    }
+                    if (!localPaths.isEmpty()) {
+                        return FileOps::remove(localPaths, progress, error);
+                    }
+                    return true;
                 },
                 std::move(done), UndoJournal::Step::Kind::Other});
 }

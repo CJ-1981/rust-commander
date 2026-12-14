@@ -1,4 +1,7 @@
 #include "Dialogs.h"
+#include "ops/Sftp.h"
+
+#include <QThread>
 
 #include <QAbstractButton>
 #include <QCoreApplication>
@@ -200,4 +203,101 @@ FileOps::Existing GuiDialogs::askMerge(const QString &folder)
         return FileOps::Existing::Skip;
     }
     return FileOps::Existing::Cancel;
+}
+
+bool GuiDialogs::askSftpHostKey(QWidget *parent, const QString &host, int port,
+                             const QString &keyType, const QString &fingerprintSha256,
+                             bool isMismatch) {
+    const QString title = isMismatch
+                              ? QObject::tr("Host Key Changed")
+                              : QObject::tr("Unknown Host Key");
+    const QString body = isMismatch
+                             ? QObject::tr("WARNING: The host key for %1:%2 has changed!\n"
+                                           "Key type: %3\nFingerprint: %4\n\n"
+                                           "Do you trust this new key and want to update known_hosts?")
+                                   .arg(host).arg(port).arg(keyType, fingerprintSha256)
+                             : QObject::tr("The authenticity of host %1:%2 cannot be established.\n"
+                                           "Key type: %3\nFingerprint: %4\n\n"
+                                           "Are you sure you want to trust this host and save its key?")
+                                   .arg(host).arg(port).arg(keyType, fingerprintSha256);
+    return QMessageBox::question(parent, title, body, QMessageBox::Yes | QMessageBox::No,
+                                 QMessageBox::No) == QMessageBox::Yes;
+}
+
+bool GuiDialogs::askSshPassphrase(QWidget *parent, const QString &keyPath, QString *passphrase) {
+    if (!passphrase) return false;
+    bool ok = false;
+    const QString res = QInputDialog::getText(
+        parent, QObject::tr("SSH Key Passphrase"),
+        QObject::tr("Enter passphrase for %1:").arg(keyPath),
+        QLineEdit::Password, QString(), &ok);
+    if (ok) *passphrase = res;
+    return ok;
+}
+
+bool GuiDialogs::askSshPassword(QWidget *parent, const QString &user, const QString &host, QString *password) {
+    if (!password) return false;
+    bool ok = false;
+    const QString res = QInputDialog::getText(
+        parent, QObject::tr("SSH Password"),
+        QObject::tr("Enter password for %1@%2:").arg(user, host),
+        QLineEdit::Password, QString(), &ok);
+    if (ok) *password = res;
+    return ok;
+}
+
+bool GuiDialogs::askSftpConnect(QWidget *parent, QString *sftpUrl) {
+    if (!sftpUrl) return false;
+    bool ok = false;
+    const QString initial = sftpUrl->isEmpty() ? QStringLiteral("sftp://") : *sftpUrl;
+    const QString res = QInputDialog::getText(
+        parent, QObject::tr("Connect to SFTP"),
+        QObject::tr("Enter SFTP location (e.g. sftp://user@host:22/path):"),
+        QLineEdit::Normal, initial, &ok);
+    if (!ok || res.trimmed().isEmpty()) return false;
+    QString trimmed = res.trimmed();
+    if (!Sftp::SftpPath::isSftpPath(trimmed)) {
+        trimmed.prepend(QStringLiteral("sftp://"));
+    }
+    *sftpUrl = trimmed;
+    return true;
+}
+
+void GuiDialogs::installSftpPrompts(QWidget *parent) {
+    Sftp::PromptCallbacks cbs;
+    cbs.confirmHostKey = [this, parent](const QString &host, int port, const QString &keyType,
+                                        const QString &fp, bool isMismatch) -> bool {
+        if (QThread::currentThread() == qApp->thread()) {
+            return askSftpHostKey(parent, host, port, keyType, fp, isMismatch);
+        }
+        bool result = false;
+        QMetaObject::invokeMethod(
+            qApp,
+            [&]() { result = askSftpHostKey(parent, host, port, keyType, fp, isMismatch); },
+            Qt::BlockingQueuedConnection);
+        return result;
+    };
+    cbs.askPassphrase = [this, parent](const QString &keyPath, QString *passphrase) -> bool {
+        if (QThread::currentThread() == qApp->thread()) {
+            return askSshPassphrase(parent, keyPath, passphrase);
+        }
+        bool result = false;
+        QMetaObject::invokeMethod(
+            qApp,
+            [&]() { result = askSshPassphrase(parent, keyPath, passphrase); },
+            Qt::BlockingQueuedConnection);
+        return result;
+    };
+    cbs.askPassword = [this, parent](const QString &user, const QString &host, QString *password) -> bool {
+        if (QThread::currentThread() == qApp->thread()) {
+            return askSshPassword(parent, user, host, password);
+        }
+        bool result = false;
+        QMetaObject::invokeMethod(
+            qApp,
+            [&]() { result = askSshPassword(parent, user, host, password); },
+            Qt::BlockingQueuedConnection);
+        return result;
+    };
+    Sftp::setPromptCallbacks(std::move(cbs));
 }
