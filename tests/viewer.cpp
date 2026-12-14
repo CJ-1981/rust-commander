@@ -16,7 +16,13 @@
 #include "app/Theme.h"
 #include "helpers.h"
 #include "viewer/Highlighter.h"
+#include "viewer/NumberedTextEdit.h"
 #include "viewer/ViewerWindow.h"
+
+#include <QFileSystemWatcher>
+#include <QImage>
+#include <QLineEdit>
+#include <QToolButton>
 
 namespace {
 
@@ -138,6 +144,20 @@ private slots:
     void aLargeFileOpensAndIsColoredInTime();
     void aHighlightedFileSavesTheSameBytes();
     void aFileThatIsNotTextGetsNoHighlighter();
+
+    // ---- SPEC-EDIT-001: line numbers, find/replace, reload ----
+    void lineNumbersShowInViewAndEdit();
+    void theCursorLinesNumberIsBrighter();
+    void aFileThatIsNotTextShowsNoNumbersAndNoBar();
+    void findOpensAndEscapeGivesTheKeyboardBack();
+    void typingHighlightsEveryMatchAndClearingClearsThem();
+    void nextAndPreviousMoveAndWrap();
+    void caseAndWholeWordsChoicesNarrowTheMatches();
+    void replaceKeepsTheEncodingAndTheEndings();
+    void aFileChangedOutsideReloadsAndKeepsThePlace();
+    void aChangeOutsideAsksWhenThereAreUnsavedChanges();
+    void theWindowsOwnSaveAsksNothing();
+    void theViewerProtectionsHold();
 };
 
 void TestViewer::escapeClosesTheViewer()
@@ -804,6 +824,494 @@ void TestViewer::aFileThatIsNotTextGetsNoHighlighter()
     QFile file(path);
     QVERIFY(file.open(QIODevice::ReadOnly));
     QCOMPARE(file.readAll(), bytes);
+}
+
+namespace {
+
+void rewrite(const QString &path, const QByteArray &bytes)
+{
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    QCOMPARE(file.write(bytes), bytes.size());
+    file.close();
+}
+
+}  // namespace
+
+void TestViewer::lineNumbersShowInViewAndEdit()
+{
+    Fixture f;
+    const QString path10 = f.root.path() + QStringLiteral("/small.cpp");
+    QByteArray smallBytes;
+    for (int i = 1; i <= 10; ++i) {
+        smallBytes += QByteArray("int line") + QByteArray::number(i) + " = 0;\n";
+    }
+    writeFile(path10, smallBytes);
+
+    const QString path1000 = f.root.path() + QStringLiteral("/large.cpp");
+    QByteArray largeBytes;
+    for (int i = 1; i <= 1000; ++i) {
+        largeBytes += QByteArray("int line") + QByteArray::number(i) + " = 0;\n";
+    }
+    writeFile(path1000, largeBytes);
+
+    for (ViewerWindow::Mode mode : {ViewerWindow::Mode::View, ViewerWindow::Mode::Edit}) {
+        ViewerWindow w10(path10, mode, f.dialogs);
+        w10.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w10));
+        auto *ed10 = static_cast<NumberedTextEdit *>(w10.editor());
+        QVERIFY(ed10->lineNumberAreaWidth() > 0);
+        auto *area = ed10->findChild<QWidget *>(QStringLiteral("lineNumberArea"));
+        QVERIFY(area != nullptr);
+        QVERIFY(area->isVisible());
+        QVERIFY(!w10.isModified());
+        QCOMPARE(ed10->toPlainText(), QString::fromUtf8(smallBytes));
+
+        const QImage img = area->grab().toImage();
+        QVERIFY(!img.isNull());
+        const QRgb firstPixel = img.pixel(0, 0);
+        bool hasDifferentPixel = false;
+        for (int y = 0; y < img.height() && !hasDifferentPixel; ++y) {
+            for (int x = 0; x < img.width(); ++x) {
+                if (img.pixel(x, y) != firstPixel) {
+                    hasDifferentPixel = true;
+                    break;
+                }
+            }
+        }
+        QVERIFY(hasDifferentPixel);
+
+        ViewerWindow w1000(path1000, mode, f.dialogs);
+        w1000.show();
+        auto *ed1000 = static_cast<NumberedTextEdit *>(w1000.editor());
+        QVERIFY(ed1000->lineNumberAreaWidth() > ed10->lineNumberAreaWidth());
+    }
+}
+
+void TestViewer::theCursorLinesNumberIsBrighter()
+{
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/lines.cpp");
+    writeFile(path, "line0\nline1\nline2\nline3\n");
+
+    ViewerWindow w(path, ViewerWindow::Mode::Edit, f.dialogs);
+    auto *ed = static_cast<NumberedTextEdit *>(w.editor());
+
+    QCOMPARE(ed->numberColorForLine(0), Theme::accent());
+    QCOMPARE(ed->numberColorForLine(1), Theme::muted());
+    QCOMPARE(ed->numberColorForLine(2), Theme::muted());
+
+    QTextCursor c = ed->textCursor();
+    c.movePosition(QTextCursor::Down);
+    c.movePosition(QTextCursor::Down);
+    ed->setTextCursor(c);
+
+    QCOMPARE(ed->numberColorForLine(0), Theme::muted());
+    QCOMPARE(ed->numberColorForLine(2), Theme::accent());
+
+    {
+        TempTheme light(Theme::Mode::Light, QStringLiteral("default"));
+        QCOMPARE(ed->numberColorForLine(2), Theme::accent());
+        QCOMPARE(ed->numberColorForLine(0), Theme::muted());
+    }
+    {
+        TempTheme dark(Theme::Mode::Dark, QStringLiteral("default-dark"));
+        QCOMPARE(ed->numberColorForLine(2), Theme::accent());
+        QCOMPARE(ed->numberColorForLine(0), Theme::muted());
+    }
+}
+
+void TestViewer::aFileThatIsNotTextShowsNoNumbersAndNoBar()
+{
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/photo.cpp");
+    const QByteArray bytes("text first\x00 then not", 20);
+    writeFile(path, bytes);
+
+    ViewerWindow w(path, ViewerWindow::Mode::Edit, f.dialogs);
+    w.show();
+    QVERIFY(!w.isText());
+    QVERIFY(w.editor()->toPlainText().contains(QStringLiteral("Not a text file")));
+    auto *ed = static_cast<NumberedTextEdit *>(w.editor());
+    QCOMPARE(ed->lineNumberAreaWidth(), 0);
+    auto *area = ed->findChild<QWidget *>(QStringLiteral("lineNumberArea"));
+    QVERIFY(!area || !area->isVisible());
+    QVERIFY(w.findChildren<QFileSystemWatcher *>().isEmpty());
+
+    QTest::keyClick(&w, Qt::Key_F, Qt::ControlModifier);
+    auto *bar = w.findChild<QWidget *>(QStringLiteral("findBar"));
+    QVERIFY(!bar || !bar->isVisible());
+}
+
+void TestViewer::findOpensAndEscapeGivesTheKeyboardBack()
+{
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/code.txt");
+    writeFile(path, "hello world\nsecond line\n");
+
+    {
+        ViewerWindow viewer(path, ViewerWindow::Mode::View, f.dialogs);
+        viewer.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&viewer));
+        QTest::keyClick(viewer.editor(), Qt::Key_F, Qt::ControlModifier);
+        auto *bar = viewer.findChild<QWidget *>(QStringLiteral("findBar"));
+        auto *field = viewer.findChild<QLineEdit *>(QStringLiteral("findField"));
+        QVERIFY(bar && bar->isVisible());
+        QVERIFY(field && field->hasFocus());
+
+        QTest::keyClicks(field, QStringLiteral("hello"));
+        QCOMPARE(field->text(), QStringLiteral("hello"));
+
+        QTest::keyClick(field, Qt::Key_Escape);
+        QVERIFY(!bar->isVisible());
+        QVERIFY(viewer.editor()->hasFocus());
+        QVERIFY(f.dialogs.questions.isEmpty());
+    }
+
+    {
+        ViewerWindow editor(path, ViewerWindow::Mode::Edit, f.dialogs);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        QTest::keyClick(editor.editor(), Qt::Key_F, Qt::ControlModifier);
+        auto *bar = editor.findChild<QWidget *>(QStringLiteral("findBar"));
+        auto *field = editor.findChild<QLineEdit *>(QStringLiteral("findField"));
+        QVERIFY(bar && bar->isVisible());
+        QVERIFY(field && field->hasFocus());
+
+        QTest::keyClick(field, Qt::Key_Escape);
+        QVERIFY(!bar->isVisible());
+        QVERIFY(editor.editor()->hasFocus());
+
+        editor.editor()->insertPlainText(QStringLiteral("x"));
+        QVERIFY(editor.isModified());
+        f.dialogs.answer = Dialogs::Answer::Cancel;
+        QTest::keyClick(editor.editor(), Qt::Key_Escape);
+        QCOMPARE(f.dialogs.questions.size(), 1);
+    }
+}
+
+void TestViewer::typingHighlightsEveryMatchAndClearingClearsThem()
+{
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/matches.txt");
+    writeFile(path, "needle NEEDLE needles a.c abc\n");
+
+    ViewerWindow w(path, ViewerWindow::Mode::View, f.dialogs);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QTest::keyClick(w.editor(), Qt::Key_F, Qt::ControlModifier);
+    auto *field = w.findChild<QLineEdit *>(QStringLiteral("findField"));
+    QVERIFY(field != nullptr);
+
+    field->setText(QStringLiteral("needle"));
+    QCOMPARE(w.editor()->extraSelections().size(), 3);
+
+    field->setText(QStringLiteral("NEEDLE"));
+    QCOMPARE(w.editor()->extraSelections().size(), 3);
+
+    field->setText(QStringLiteral("a.c"));
+    const auto dotMatches = w.editor()->extraSelections();
+    QCOMPARE(dotMatches.size(), 1);
+    QCOMPARE(dotMatches.first().cursor.selectedText(), QStringLiteral("a.c"));
+
+    field->clear();
+    QCOMPARE(w.editor()->extraSelections().size(), 0);
+    const int posBefore = w.editor()->textCursor().position();
+    QTest::keyClick(field, Qt::Key_Return);
+    QCOMPARE(w.editor()->textCursor().position(), posBefore);
+
+    field->setText(QStringLiteral("zzzz"));
+    QCOMPARE(w.editor()->extraSelections().size(), 0);
+    QTest::keyClick(field, Qt::Key_Return);
+    QCOMPARE(w.editor()->textCursor().position(), posBefore);
+
+    QVERIFY(!w.isModified());
+    QCOMPARE(w.editor()->toPlainText(), QStringLiteral("needle NEEDLE needles a.c abc\n"));
+
+    const QString emptyPath = f.root.path() + QStringLiteral("/empty.txt");
+    writeFile(emptyPath, "");
+    ViewerWindow emptyWin(emptyPath, ViewerWindow::Mode::View, f.dialogs);
+    emptyWin.show();
+    QTest::keyClick(emptyWin.editor(), Qt::Key_F, Qt::ControlModifier);
+    auto *emptyField = emptyWin.findChild<QLineEdit *>(QStringLiteral("findField"));
+    emptyField->setText(QStringLiteral("a"));
+    QCOMPARE(emptyWin.editor()->extraSelections().size(), 0);
+    QTest::keyClick(emptyField, Qt::Key_Return);
+    QCOMPARE(emptyWin.editor()->textCursor().position(), 0);
+}
+
+void TestViewer::nextAndPreviousMoveAndWrap()
+{
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/wrap.txt");
+    writeFile(path, "go one go two go three\n");
+
+    ViewerWindow w(path, ViewerWindow::Mode::View, f.dialogs);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QTest::keyClick(w.editor(), Qt::Key_F, Qt::ControlModifier);
+    auto *field = w.findChild<QLineEdit *>(QStringLiteral("findField"));
+    field->setText(QStringLiteral("go"));
+
+    QTest::keyClick(field, Qt::Key_Return);
+    QCOMPARE(w.editor()->textCursor().selectionStart(), 0);
+    QTest::keyClick(field, Qt::Key_Return);
+    QCOMPARE(w.editor()->textCursor().selectionStart(), 7);
+    QTest::keyClick(field, Qt::Key_Return);
+    QCOMPARE(w.editor()->textCursor().selectionStart(), 14);
+    QTest::keyClick(field, Qt::Key_Return);
+    QCOMPARE(w.editor()->textCursor().selectionStart(), 0);
+
+    const auto sels = w.editor()->extraSelections();
+    QCOMPARE(sels.size(), 3);
+    QCOMPARE(sels[0].format.background().color(), Theme::accent());
+    QCOMPARE(sels[1].format.background().color(), Theme::hover());
+    QCOMPARE(sels[2].format.background().color(), Theme::hover());
+
+    QTest::keyClick(field, Qt::Key_Return, Qt::ShiftModifier);
+    QCOMPARE(w.editor()->textCursor().selectionStart(), 14);
+    QTest::keyClick(field, Qt::Key_Return, Qt::ShiftModifier);
+    QCOMPARE(w.editor()->textCursor().selectionStart(), 7);
+}
+
+void TestViewer::caseAndWholeWordsChoicesNarrowTheMatches()
+{
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/choices.txt");
+    writeFile(path, "Word word wordy\n");
+
+    ViewerWindow w(path, ViewerWindow::Mode::View, f.dialogs);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QTest::keyClick(w.editor(), Qt::Key_F, Qt::ControlModifier);
+    auto *field = w.findChild<QLineEdit *>(QStringLiteral("findField"));
+    auto *caseBtn = w.findChild<QToolButton *>(QStringLiteral("findCase"));
+    auto *wordsBtn = w.findChild<QToolButton *>(QStringLiteral("findWords"));
+    QVERIFY(field && caseBtn && wordsBtn);
+
+    field->setText(QStringLiteral("word"));
+    QCOMPARE(w.editor()->extraSelections().size(), 3);
+
+    caseBtn->setChecked(true);
+    QCOMPARE(w.editor()->extraSelections().size(), 2);
+
+    wordsBtn->setChecked(true);
+    QCOMPARE(w.editor()->extraSelections().size(), 1);
+    QCOMPARE(w.editor()->extraSelections().first().cursor.selectionStart(), 5);
+
+    caseBtn->setChecked(false);
+    QCOMPARE(w.editor()->extraSelections().size(), 2);
+
+    wordsBtn->setChecked(false);
+    QCOMPARE(w.editor()->extraSelections().size(), 3);
+
+    caseBtn->setChecked(true);
+    field->setText(QStringLiteral("wor"));
+    QCOMPARE(w.editor()->extraSelections().size(), 2);
+}
+
+void TestViewer::replaceKeepsTheEncodingAndTheEndings()
+{
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/code.txt");
+    writeFile(path, "a go\r\nb go\r\nc\r\n");
+
+    ViewerWindow w(path, ViewerWindow::Mode::Edit, f.dialogs);
+    w.show();
+    QTest::keyClick(w.editor(), Qt::Key_F, Qt::ControlModifier);
+    auto *field = w.findChild<QLineEdit *>(QStringLiteral("findField"));
+    auto *replaceField = w.findChild<QLineEdit *>(QStringLiteral("findReplace"));
+    auto *replaceBtn = w.findChild<QToolButton *>(QStringLiteral("findReplaceOne"));
+    auto *replaceAllBtn = w.findChild<QToolButton *>(QStringLiteral("findReplaceAll"));
+    QVERIFY(field && replaceField && replaceBtn && replaceAllBtn);
+
+    field->setText(QStringLiteral("go"));
+    replaceField->setText(QStringLiteral("went"));
+    replaceBtn->click();
+    QCOMPARE(w.editor()->toPlainText(), QStringLiteral("a went\nb go\nc\n"));
+    QVERIFY(w.isModified());
+
+    field->setText(QStringLiteral("went"));
+    replaceField->setText(QStringLiteral("go"));
+    replaceBtn->click();
+    QCOMPARE(w.editor()->toPlainText(), QStringLiteral("a go\nb go\nc\n"));
+
+    field->setText(QStringLiteral("go"));
+    replaceField->setText(QStringLiteral("gogo"));
+    replaceAllBtn->click();
+    QCOMPARE(w.editor()->toPlainText(), QStringLiteral("a gogo\nb gogo\nc\n"));
+
+    w.editor()->undo();
+    QCOMPARE(w.editor()->toPlainText(), QStringLiteral("a go\nb go\nc\n"));
+
+    replaceField->setText(QStringLiteral("went"));
+    replaceAllBtn->click();
+    QVERIFY(w.save());
+    QFile savedFile(path);
+    QVERIFY(savedFile.open(QIODevice::ReadOnly));
+    QCOMPARE(savedFile.readAll(), QByteArray("a went\r\nb went\r\nc\r\n"));
+
+    const QString latinPath = f.root.path() + QStringLiteral("/latin.txt");
+    writeFile(latinPath, "caf\xE9\r\ngo\r\ngo");
+    ViewerWindow latinWin(latinPath, ViewerWindow::Mode::Edit, f.dialogs);
+    latinWin.show();
+    QTest::keyClick(latinWin.editor(), Qt::Key_F, Qt::ControlModifier);
+    latinWin.findChild<QLineEdit *>(QStringLiteral("findField"))->setText(QStringLiteral("go"));
+    latinWin.findChild<QLineEdit *>(QStringLiteral("findReplace"))->setText(QStringLiteral("x"));
+    latinWin.findChild<QToolButton *>(QStringLiteral("findReplaceAll"))->click();
+    QVERIFY(latinWin.save());
+    QFile latinSaved(latinPath);
+    QVERIFY(latinSaved.open(QIODevice::ReadOnly));
+    const QByteArray latinBytes = latinSaved.readAll();
+    QCOMPARE(latinBytes, QByteArray("caf\xE9\r\nx\r\nx"));
+    QVERIFY(latinBytes.contains('\xE9'));
+    QVERIFY(!latinBytes.contains('\xEF'));
+
+    ViewerWindow viewer(path, ViewerWindow::Mode::View, f.dialogs);
+    viewer.show();
+    QTest::keyClick(viewer.editor(), Qt::Key_F, Qt::ControlModifier);
+    QVERIFY(!viewer.findChild<QLineEdit *>(QStringLiteral("findReplace")));
+    QVERIFY(!viewer.findChild<QToolButton *>(QStringLiteral("findReplaceOne")));
+    QVERIFY(!viewer.findChild<QToolButton *>(QStringLiteral("findReplaceAll")));
+}
+
+void TestViewer::aFileChangedOutsideReloadsAndKeepsThePlace()
+{
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/reload.txt");
+    writeFile(path, "line0\nline1\nline2\n");
+
+    ViewerWindow editor(path, ViewerWindow::Mode::Edit, f.dialogs);
+    ViewerWindow viewer(path, ViewerWindow::Mode::View, f.dialogs);
+
+    QTextCursor c = editor.editor()->textCursor();
+    c.movePosition(QTextCursor::Down);
+    editor.editor()->setTextCursor(c);
+    QCOMPARE(editor.editor()->textCursor().blockNumber(), 1);
+
+    rewrite(path, "new0\nnew1\nnew2\nnew3\nnew4\n");
+    QTRY_VERIFY_WITH_TIMEOUT(editor.editor()->toPlainText().startsWith(QStringLiteral("new0")), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(viewer.editor()->toPlainText().startsWith(QStringLiteral("new0")), 3000);
+    QVERIFY(f.dialogs.questions.isEmpty());
+    QVERIFY(!editor.isModified());
+    QCOMPARE(editor.editor()->textCursor().blockNumber(), 1);
+
+    c = editor.editor()->textCursor();
+    c.movePosition(QTextCursor::Down);
+    editor.editor()->setTextCursor(c);
+    QCOMPARE(editor.editor()->textCursor().blockNumber(), 2);
+
+    rewrite(path, "onlyone");
+    QTRY_COMPARE_WITH_TIMEOUT(editor.editor()->toPlainText(), QStringLiteral("onlyone"), 3000);
+    QCOMPARE(editor.editor()->textCursor().blockNumber(), 0);
+}
+
+void TestViewer::aChangeOutsideAsksWhenThereAreUnsavedChanges()
+{
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/ask.txt");
+    writeFile(path, "initial\n");
+
+    ViewerWindow w(path, ViewerWindow::Mode::Edit, f.dialogs);
+    w.editor()->insertPlainText(QStringLiteral("edited "));
+    QVERIFY(w.isModified());
+
+    f.dialogs.answer = Dialogs::Answer::No;
+    rewrite(path, "outside1\n");
+    QTRY_COMPARE_WITH_TIMEOUT(f.dialogs.questions.size(), 1, 3000);
+    QVERIFY(w.isModified());
+    QVERIFY(w.editor()->toPlainText().startsWith(QStringLiteral("edited ")));
+
+    f.dialogs.answer = Dialogs::Answer::Cancel;
+    rewrite(path, "outside2\n");
+    QTRY_COMPARE_WITH_TIMEOUT(f.dialogs.questions.size(), 2, 3000);
+    QVERIFY(w.isModified());
+    QVERIFY(w.editor()->toPlainText().startsWith(QStringLiteral("edited ")));
+
+    f.dialogs.answer = Dialogs::Answer::Yes;
+    rewrite(path, "outside3\n");
+    rewrite(path, "outside4\n");
+    QTRY_COMPARE_WITH_TIMEOUT(f.dialogs.questions.size(), 3, 3000);
+    QCOMPARE(w.editor()->toPlainText(), QStringLiteral("outside4\n"));
+    QVERIFY(!w.isModified());
+}
+
+void TestViewer::theWindowsOwnSaveAsksNothing()
+{
+    Fixture f;
+    const QString lfPath = f.root.path() + QStringLiteral("/lf.txt");
+    const QString crlfPath = f.root.path() + QStringLiteral("/crlf.txt");
+    const QString latinPath = f.root.path() + QStringLiteral("/latin.txt");
+    writeFile(lfPath, "one\n");
+    writeFile(crlfPath, "two\r\n");
+    writeFile(latinPath, "caf\xE9\r\n");
+
+    ViewerWindow wLf(lfPath, ViewerWindow::Mode::Edit, f.dialogs);
+    ViewerWindow wCrlf(crlfPath, ViewerWindow::Mode::Edit, f.dialogs);
+    ViewerWindow wLatin(latinPath, ViewerWindow::Mode::Edit, f.dialogs);
+
+    wLf.editor()->insertPlainText(QStringLiteral("a "));
+    wCrlf.editor()->insertPlainText(QStringLiteral("b "));
+    wLatin.editor()->insertPlainText(QStringLiteral("c "));
+
+    QVERIFY(wLf.save());
+    QVERIFY(wCrlf.save());
+    QVERIFY(wLatin.save());
+
+    QTest::qWait(300);
+    QVERIFY(f.dialogs.questions.isEmpty());
+    QVERIFY(!wLf.isModified());
+    QVERIFY(!wCrlf.isModified());
+    QVERIFY(!wLatin.isModified());
+
+    QFile crlfFile(crlfPath);
+    QVERIFY(crlfFile.open(QIODevice::ReadOnly));
+    QCOMPARE(crlfFile.readAll(), QByteArray("b two\r\n"));
+
+    QFile latinFile(latinPath);
+    QVERIFY(latinFile.open(QIODevice::ReadOnly));
+    const QByteArray latinBytes = latinFile.readAll();
+    QCOMPARE(latinBytes, QByteArray("c caf\xE9\r\n"));
+    QVERIFY(latinBytes.contains('\xE9'));
+    QVERIFY(!latinBytes.contains('\xEF'));
+
+    rewrite(lfPath, "a one\n");
+    QTest::qWait(300);
+    QVERIFY(f.dialogs.questions.isEmpty());
+
+    wLf.editor()->undo();
+    QCOMPARE(wLf.editor()->toPlainText(), QStringLiteral("one\n"));
+}
+
+void TestViewer::theViewerProtectionsHold()
+{
+    Fixture f;
+    const QString path = f.root.path() + QStringLiteral("/code.cpp");
+    writeFile(path, "int a;\nint b;\n");
+
+    ViewerWindow w(path, ViewerWindow::Mode::Edit, f.dialogs);
+    w.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&w));
+    QCOMPARE(w.editor()->toPlainText(), QStringLiteral("int a;\nint b;\n"));
+    QVERIFY(!w.isModified());
+
+    QTest::keyClick(w.editor(), Qt::Key_F, Qt::ControlModifier);
+    w.findChild<QLineEdit *>(QStringLiteral("findField"))->setText(QStringLiteral("int"));
+    QCOMPARE(w.editor()->extraSelections().size(), 2);
+
+    QTextCursor c = w.editor()->textCursor();
+    c.setPosition(5);
+    c.insertText(QStringLiteral("x"));
+    QVERIFY(w.save());
+
+    QFile saved(path);
+    QVERIFY(saved.open(QIODevice::ReadOnly));
+    QCOMPARE(saved.readAll(), QByteArray("int ax;\nint b;\n"));
+
+    rewrite(path, "return 42;\n");
+    QTRY_COMPARE_WITH_TIMEOUT(w.editor()->toPlainText(), QStringLiteral("return 42;\n"), 3000);
+    QCOMPARE(w.editor()->extraSelections().size(), 0);
+    QVERIFY(!w.editor()->document()->findBlockByNumber(0).layout()->formats().isEmpty());
 }
 
 QTEST_MAIN(TestViewer)
