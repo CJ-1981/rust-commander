@@ -433,6 +433,7 @@ class TestPaneWidget : public QObject {
 
 private slots:
     void initTestCase();
+    void showBasketEntersBasketModeAndFormatsStatus();
     void showsTheFolder();
     void spaceMarksAFolderAndTellsHowBigItIs();
     void theFolderTreeFollowsAndClicksNavigate();
@@ -2883,6 +2884,23 @@ void TestPaneWidget::bigFilesListsTheBiggestFirst()
     QVERIFY(QTest::qWaitFor([&f]() { return f.pane.files()->model()->rowCount() == 1; }, 5000));
     QCOMPARE(f.pane.files()->model()->index(0, FileModel::NameColumn).data().toString(),
              QStringLiteral("big.bin"));
+}
+
+void TestPaneWidget::showBasketEntersBasketModeAndFormatsStatus()
+{
+    Fixture f;
+    f.pane.showBasket({});
+    QVERIFY(f.pane.showsBasket());
+    QCOMPARE(f.pane.files()->model()->rowCount(), 0);
+    QCOMPARE(f.pane.statusLabel()->text(), QStringLiteral("Basket: empty"));
+
+    f.pane.showBasket({f.path("a/one.txt"), f.path("b/three.txt")});
+    QVERIFY(f.pane.showsBasket());
+    QCOMPARE(f.pane.files()->model()->rowCount(), 2);
+    QTRY_VERIFY(f.pane.statusLabel()->text().contains(QStringLiteral("Basket: 2 items")));
+
+    QTest::keyClick(f.pane.files(), Qt::Key_Escape);
+    QVERIFY(!f.pane.showsBasket());
 }
 
 QTEST_MAIN(TestPaneWidget)

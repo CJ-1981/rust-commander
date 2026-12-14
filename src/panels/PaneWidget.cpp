@@ -39,6 +39,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMimeData>
+#include <QMimeDatabase>
 #include <QPainter>
 #include <QSortFilterProxyModel>
 #include <QStyle>
@@ -283,7 +284,13 @@ PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *paren
         updateStatus();
     });
     connect(m_flat, &FileModel::listingFailed, this, [this](const QString &, const QString &) {
-        if (m_flatKind != FlatKind::None) {
+        if (m_flatKind == FlatKind::Basket) {
+        m_flatCursor = m_view->currentPath();
+        m_flatMarks = m_view->selectedPaths();
+        emit basketRefreshRequested();
+        return;
+    }
+    if (m_flatKind != FlatKind::None) {
             updateStatus();
         }
     });
@@ -463,7 +470,13 @@ void PaneWidget::buildUi()
     connect(m_view, &FileView::upRequested, this, &PaneWidget::goUp);
     // Esc in the list ends a cut; a copy is left for the next paste.
     connect(m_view, &FileView::escapePressed, this, [this] {
-        if (m_flatKind != FlatKind::None) {
+        if (m_flatKind == FlatKind::Basket) {
+        m_flatCursor = m_view->currentPath();
+        m_flatMarks = m_view->selectedPaths();
+        emit basketRefreshRequested();
+        return;
+    }
+    if (m_flatKind != FlatKind::None) {
             endFlat();
             return;
         }
@@ -1315,6 +1328,12 @@ void PaneWidget::showFolder(const QString &folder)
 
 void PaneWidget::loadTab()
 {
+    if (m_flatKind == FlatKind::Basket) {
+        m_flatCursor = m_view->currentPath();
+        m_flatMarks = m_view->selectedPaths();
+        emit basketRefreshRequested();
+        return;
+    }
     if (m_flatKind != FlatKind::None) {
         endFlat();
     }
@@ -1419,6 +1438,12 @@ void PaneWidget::refresh()
     m_lastCursorPath = m_view->currentPath();
     m_lastCursorRow = m_view->currentIndex().row();
     m_reloading = true;
+    if (m_flatKind == FlatKind::Basket) {
+        m_flatCursor = m_view->currentPath();
+        m_flatMarks = m_view->selectedPaths();
+        emit basketRefreshRequested();
+        return;
+    }
     if (m_flatKind != FlatKind::None) {
         m_flatCursor = m_view->currentPath();
         m_flatMarks = m_view->selectedPaths();
@@ -1431,6 +1456,12 @@ void PaneWidget::refresh()
 
 void PaneWidget::rememberSelection(bool keepMarks)
 {
+    if (m_flatKind == FlatKind::Basket) {
+        m_flatCursor = m_view->currentPath();
+        m_flatMarks = m_view->selectedPaths();
+        emit basketRefreshRequested();
+        return;
+    }
     if (m_flatKind != FlatKind::None) {
         return;
     }
@@ -2143,9 +2174,21 @@ void PaneWidget::updateStatus()
     const int files = rows - folders;
 
     QStringList parts;
+    if (m_flatKind == FlatKind::Basket) {
+        m_flatCursor = m_view->currentPath();
+        m_flatMarks = m_view->selectedPaths();
+        emit basketRefreshRequested();
+        return;
+    }
     if (m_flatKind != FlatKind::None) {
         const QString countText = counted(rows, tr("file"), tr("files"));
-        if (m_flat->isLoading()) {
+        if (m_flatKind == FlatKind::Basket) {
+            if (rows == 0) {
+                parts << tr("Basket: empty");
+            } else {
+                parts << tr("Basket: %1").arg(counted(rows, tr("item"), tr("items")));
+            }
+        } else if (m_flat->isLoading()) {
             parts << tr("Flat: %1 so far \u2014 walking").arg(countText);
         } else if (m_flat->isCapped()) {
             parts << tr("Flat: %1 (stopped at %2 limit)").arg(countText).arg(FlatModel::kMaxResults);
@@ -2308,6 +2351,56 @@ void PaneWidget::enterFlat(FlatKind kind, qint64 minBytes)
         m_view->sortByColumn(FileModel::NameColumn, Qt::AscendingOrder);
     }
     m_flat->setPath(directory());
+    updateStatus();
+}
+
+void PaneWidget::showBasket(const QStringList &paths)
+{
+    if (m_flatKind == FlatKind::Basket) {
+        m_flatCursor = m_view->currentPath();
+        m_flatMarks = m_view->selectedPaths();
+    } else {
+        m_flatCursor.clear();
+        m_flatMarks.clear();
+    }
+    m_flat->stop();
+#ifdef Q_OS_MACOS
+    if (m_spotlight) {
+        m_spotlight->stop();
+    }
+#endif
+    m_flatKind = FlatKind::Basket;
+    m_proxy->setSourceModel(m_flat);
+    m_view->setShowsLocationColumn(true);
+    m_view->sortByColumn(FileModel::NameColumn, Qt::AscendingOrder);
+
+    QList<FileEntry> entries;
+    entries.reserve(paths.size());
+    QMimeDatabase mimeDb;
+    for (const QString &path : paths) {
+        QFileInfo info(path);
+        if (!info.exists()) {
+            continue;
+        }
+        FileEntry entry;
+        entry.name = info.fileName();
+        entry.path = info.absoluteFilePath();
+        entry.isDir = info.isDir();
+        entry.isSymLink = info.isSymLink();
+        entry.isHidden = info.isHidden();
+        entry.location = info.absolutePath();
+        entry.size = entry.isDir ? 0 : info.size();
+        entry.modified = info.lastModified();
+        entry.created = info.birthTime();
+        entry.suffix = entry.isDir ? QString() : fileExtension(entry.name).toLower();
+        entry.type = entry.isDir ? tr("Folder")
+                                 : mimeDb.mimeTypeForFile(info, QMimeDatabase::MatchExtension).comment();
+        entries.append(entry);
+    }
+
+    m_flat->beginExternalListing();
+    m_flat->appendExternalEntries(entries);
+    m_flat->finishExternalListing(false, false);
     updateStatus();
 }
 

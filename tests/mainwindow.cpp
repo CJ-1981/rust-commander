@@ -1,4 +1,5 @@
 #include <QAction>
+#include "ops/FileBasket.h"
 #include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
@@ -213,6 +214,8 @@ private slots:
     void theGoMenuAndTheContextMenuOfferFlatAndBigFiles();
     void bigFilesAsksForTheSizeAndRemembersIt();
     void initTestCase();
+    void basketActionsAddRemoveClearAndLiveSync();
+    void basketEscNavigationRefreshAndFileOps();
     void init();
     void quickPreviewTogglesAndFollowsCursor();
     void quickPreviewStateIsStored();
@@ -3035,6 +3038,99 @@ void TestMainWindow::escapingOrNavigatingExitsSpotlightView()
     QVERIFY(!f.left()->showsSpotlight());
 }
 #endif
+
+void TestMainWindow::basketActionsAddRemoveClearAndLiveSync()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    const QString leftA = f.left()->directory() + QStringLiteral("/a.txt");
+    const QString leftB = f.left()->directory() + QStringLiteral("/b.txt");
+    const QString rightC = f.right()->directory() + QStringLiteral("/c.txt");
+    const QString rightD = f.right()->directory() + QStringLiteral("/d.txt");
+    writeFile(leftA, "a");
+    writeFile(leftB, "b");
+    writeFile(rightC, "c");
+    writeFile(rightD, "d");
+    f.left()->refresh();
+    f.right()->refresh();
+    QTRY_COMPARE(f.left()->files()->model()->rowCount(), 5);
+    QTRY_COMPARE(f.right()->files()->model()->rowCount(), 3);
+
+    // AC-001: Add to basket deduplicates and preserves insertion order.
+    f.left()->files()->setMarkedPaths({leftA, leftB});
+    f.window->actions().addToBasket->trigger();
+    QCOMPARE(f.window->basket()->paths(), (QStringList{leftA, leftB}));
+
+    f.right()->files()->setFocus();
+    QTest::mouseClick(f.right()->files()->viewport(), Qt::LeftButton);
+    f.right()->files()->setMarkedPaths({rightC});
+    f.window->actions().addToBasket->trigger();
+    // Adding an already-present path does not duplicate it.
+    f.window->basket()->addPaths({leftB});
+    QCOMPARE(f.window->basket()->paths(), (QStringList{leftA, leftB, rightC}));
+
+    // AC-003: Show basket enters FlatKind::Basket and updates status.
+    f.left()->files()->setFocus();
+    QTest::mouseClick(f.left()->files()->viewport(), Qt::LeftButton);
+    f.window->actions().showBasket->trigger();
+    QVERIFY(f.left()->showsBasket());
+    QCOMPARE(f.left()->files()->model()->rowCount(), 3);
+    QVERIFY(f.left()->statusLabel()->text().contains(QStringLiteral("Basket: 3 items")));
+
+    // AC-004: Live sync across panes — adding from right updates left's basket.
+    f.right()->files()->setFocus();
+    QTest::mouseClick(f.right()->files()->viewport(), Qt::LeftButton);
+    f.right()->files()->setMarkedPaths({rightD});
+    f.window->actions().addToBasket->trigger();
+    QCOMPARE(f.left()->files()->model()->rowCount(), 4);
+
+    // AC-002: Remove from basket and Clear basket.
+    f.left()->files()->setFocus();
+    QTest::mouseClick(f.left()->files()->viewport(), Qt::LeftButton);
+    f.left()->files()->setMarkedPaths({leftB});
+    f.window->actions().removeFromBasket->trigger();
+    QCOMPARE(f.window->basket()->paths(), (QStringList{leftA, rightC, rightD}));
+    QCOMPARE(f.left()->files()->model()->rowCount(), 3);
+
+    f.window->actions().clearBasket->trigger();
+    QVERIFY(f.window->basket()->isEmpty());
+    QCOMPARE(f.left()->files()->model()->rowCount(), 0);
+    QVERIFY(f.left()->statusLabel()->text().contains(QStringLiteral("Basket: empty")));
+}
+
+void TestMainWindow::basketEscNavigationRefreshAndFileOps()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    const QString leftA = f.left()->directory() + QStringLiteral("/a.txt");
+    const QString rightC = f.right()->directory() + QStringLiteral("/c.txt");
+    writeFile(leftA, "a");
+    writeFile(rightC, "c");
+
+    f.window->basket()->addPaths({leftA, rightC});
+    f.window->actions().showBasket->trigger();
+    QVERIFY(f.left()->showsBasket());
+    QCOMPARE(f.left()->files()->model()->rowCount(), 2);
+
+    // AC-005: Deleting a file externally and refreshing prunes it from the basket.
+    QVERIFY(QFile::remove(rightC));
+    f.left()->refresh();
+    QCOMPARE(f.window->basket()->paths(), (QStringList{leftA}));
+    QCOMPARE(f.left()->files()->model()->rowCount(), 1);
+
+    // AC-006: File operations on basket rows (copy to other pane).
+    f.left()->files()->setMarkedPaths({leftA});
+    f.dialogs.answer = Dialogs::Answer::Yes;
+    f.window->actions().copy->trigger();
+    QTRY_VERIFY(QFileInfo::exists(f.right()->directory() + QStringLiteral("/a.txt")));
+    QTRY_VERIFY(!f.window->actions().operations->isEnabled());
+
+    // AC-005: Esc exits basket mode.
+    QTest::keyClick(f.left()->files(), Qt::Key_Escape);
+    QVERIFY(!f.left()->showsBasket());
+}
 
 QTEST_MAIN(TestMainWindow)
 #include "mainwindow.moc"

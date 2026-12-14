@@ -10,6 +10,7 @@
 #include "Theme.h"
 #include "Updater.h"
 #include "ops/Clipboard.h"
+#include "ops/FileBasket.h"
 #include "ops/OperationRunner.h"
 #include "ops/Shell.h"
 #include "ops/UndoJournal.h"
@@ -260,8 +261,33 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
 
     // The Paste button and menu entry follow the clipboard; the Undo and
     // Redo texts and enabled states follow the history.
+    m_basket = new FileBasket(this);
     connect(m_clipboard, &FileClipboard::changed, this, &MainWindow::refreshActions);
     connect(m_undoJournal, &UndoJournal::changed, this, &MainWindow::refreshActions);
+    connect(m_basket, &FileBasket::changed, this, [this] {
+        if (m_left->showsBasket())
+            m_left->showBasket(m_basket->paths());
+        if (m_right->showsBasket())
+            m_right->showBasket(m_basket->paths());
+        refreshActions();
+    });
+    auto pruneBasket = [this] {
+        QStringList missing;
+        for (const QString &p : m_basket->paths()) {
+            if (!QFileInfo::exists(p))
+                missing.append(p);
+        }
+        if (!missing.isEmpty()) {
+            m_basket->removePaths(missing);
+        } else {
+            if (m_left->showsBasket())
+                m_left->showBasket(m_basket->paths());
+            if (m_right->showsBasket())
+                m_right->showBasket(m_basket->paths());
+        }
+    };
+    connect(m_left, &PaneWidget::basketRefreshRequested, this, pruneBasket);
+    connect(m_right, &PaneWidget::basketRefreshRequested, this, pruneBasket);
 
     // Every finished job's records become one step of the history, before
     // anything hears of the job's end.
@@ -525,6 +551,14 @@ void MainWindow::createActions()
     make(&a.bigFiles, "arrow-down-wide-narrow", tr("Find big files"), {},
          [this, pane] { pane()->setShowsBigFiles(m_actions.bigFiles->isChecked()); });
     a.bigFiles->setCheckable(true);
+    make(&a.addToBasket, "", tr("Add to basket"), {},
+         [this, pane] { m_basket->addPaths(pane()->selectedPaths()); });
+    make(&a.showBasket, "", tr("Show basket"), {},
+         [this, pane] { pane()->showBasket(m_basket->paths()); });
+    make(&a.removeFromBasket, "", tr("Remove from basket"), {},
+         [this, pane] { m_basket->removePaths(pane()->selectedPaths()); });
+    make(&a.clearBasket, "", tr("Clear basket"), {},
+         [this] { m_basket->clear(); });
 #ifdef Q_OS_MACOS
     make(&a.spotlightSearch, "search", tr("Spotlight &Search..."), {}, [this, pane] {
         bool ok = false;
@@ -732,7 +766,9 @@ void MainWindow::createActions()
                                           a.extractHere, a.extractOwnFolder, a.extractOtherPane,
                                           a.newFolder, a.newFile, a.cut,
                                           a.copyToClipboard, a.paste, m_copyTextMenu->menuAction(),
-                                          a.selectAll, a.properties, a.flat, a.bigFiles};
+                                          a.selectAll, a.properties, a.flat, a.bigFiles,
+                                          a.addToBasket, a.showBasket, a.removeFromBasket,
+                                          a.clearBasket};
     m_left->setMenuActions(menuActions);
     m_right->setMenuActions(menuActions);
 
@@ -827,6 +863,11 @@ void MainWindow::createMenus()
     go->addSeparator();
     go->addAction(a.flat);
     go->addAction(a.bigFiles);
+    go->addSeparator();
+    go->addAction(a.addToBasket);
+    go->addAction(a.showBasket);
+    go->addAction(a.removeFromBasket);
+    go->addAction(a.clearBasket);
 #ifdef Q_OS_MACOS
     go->addAction(a.spotlightSearch);
     go->addAction(a.recents);
@@ -1133,6 +1174,10 @@ void MainWindow::refreshActions()
     m_actions.tiles->setChecked(pane->showsTiles());
     m_actions.flat->setChecked(pane->showsFlat());
     m_actions.bigFiles->setChecked(pane->showsBigFiles());
+    const bool hasBasketTarget = !pane->selectedPaths().isEmpty();
+    m_actions.addToBasket->setEnabled(hasBasketTarget);
+    m_actions.removeFromBasket->setEnabled(pane->showsBasket() && hasBasketTarget);
+    m_actions.clearBasket->setEnabled(!m_basket->isEmpty());
     m_actions.folderTree->setChecked(pane->showsFolderTree());
     // An open eye over files that are shown, a closed one over files that are not.
     Icons::setIcon(m_actions.hidden, m_actions.hidden->isChecked() ? "eye" : "eye-off");

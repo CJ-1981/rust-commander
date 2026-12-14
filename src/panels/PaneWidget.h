@@ -210,9 +210,11 @@ public:
     void refresh();
     bool showsFlat() const { return m_flatKind == FlatKind::AllFiles; }
     bool showsBigFiles() const { return m_flatKind == FlatKind::BigFiles; }
+    bool showsBasket() const { return m_flatKind == FlatKind::Basket; }
     void setShowsFlat(bool on);
     void findBigFiles();
     void setShowsBigFiles(bool on);
+    void showBasket(const QStringList &paths);
 #ifdef Q_OS_MACOS
     bool showsSpotlight() const { return m_flatKind == FlatKind::Spotlight; }
     bool showsRecents() const { return m_flatKind == FlatKind::Recents; }
@@ -278,6 +280,7 @@ signals:
     void editRequested(const QString &path);
     // The folder, the selection or the tabs changed.
     void stateChanged();
+    void basketRefreshRequested();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -374,7 +377,7 @@ private:
 
     Dialogs &m_dialogs;
     OperationRunner &m_runner;
-    enum class FlatKind { None, AllFiles, BigFiles, Spotlight, Recents };
+    enum class FlatKind { None, AllFiles, BigFiles, Spotlight, Recents, Basket };
     void enterFlat(FlatKind kind, qint64 minBytes = -1);
     void endFlat();
 #ifdef Q_OS_MACOS
