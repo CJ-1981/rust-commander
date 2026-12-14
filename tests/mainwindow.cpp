@@ -44,6 +44,7 @@
 #include "panels/FileView.h"
 #include "ops/Thumbnails.h"
 #include "panels/PaneWidget.h"
+#include "viewer/HexWindow.h"
 #include "viewer/ImageViewerWindow.h"
 #include "viewer/PreviewPane.h"
 #include "viewer/ViewerWindow.h"
@@ -158,6 +159,19 @@ struct Fixture {
         return found;
     }
 
+    // The hex viewer windows that are open for `path`.
+    QList<HexWindow *> hexViewsFor(const QString &path) const
+    {
+        QList<HexWindow *> found;
+        for (QWidget *widget : QApplication::topLevelWidgets()) {
+            if (auto *viewer = qobject_cast<HexWindow *>(widget);
+                    viewer && viewer->filePath() == path) {
+                found.append(viewer);
+            }
+        }
+        return found;
+    }
+
     // The image viewer windows that are open for `path`.
     QList<ImageViewerWindow *> imageViewsFor(const QString &path) const
     {
@@ -248,6 +262,9 @@ private slots:
 
     // ---- the image viewer (SPEC-THUMB-001, M3) ----
     void f3OpensAnImageInTheViewerEnterStillTheApp();
+    void aFileThatIsNotTextOpensAsHexOnF3();
+    void shiftF3OpensHexForAnyFile();
+    void theHexWindowsCloseWithTheWindow();
     void theViewerClosesWithTheWindow();
 
     // ---- the thumbnails switch (SPEC-THUMB-001, M4) ----
@@ -3035,6 +3052,90 @@ void TestMainWindow::escapingOrNavigatingExitsSpotlightView()
     QVERIFY(!f.left()->showsSpotlight());
 }
 #endif
+
+void TestMainWindow::aFileThatIsNotTextOpensAsHexOnF3()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    const QString binPath = f.a + QStringLiteral("/data.bin");
+    {
+        QFile file(binPath);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("text first\0 then not", 20);
+    }
+    f.left()->refresh();
+    QVERIFY(f.settle());
+
+    f.click(f.left(), QStringLiteral("data.bin"));
+    QTest::keyClick(f.window.get(), Qt::Key_F3);
+    QCOMPARE(f.hexViewsFor(binPath).size(), 1);
+    QCOMPARE(f.viewersFor(binPath).size(), 0);
+
+    HexWindow *hex = f.hexViewsFor(binPath).first();
+    bool hasOpenWith = false;
+    for (QPushButton *btn : hex->findChildren<QPushButton *>()) {
+        if (btn->text() == QStringLiteral("Open it with its application")) {
+            hasOpenWith = true;
+        }
+    }
+    QVERIFY(hasOpenWith);
+    qDeleteAll(f.hexViewsFor(binPath));
+
+    f.click(f.left(), QStringLiteral("one.txt"));
+    QTest::keyClick(f.window.get(), Qt::Key_F3);
+    QCOMPARE(f.viewersFor(f.a + QStringLiteral("/one.txt")).size(), 1);
+    QCOMPARE(f.hexViewsFor(f.a + QStringLiteral("/one.txt")).size(), 0);
+    qDeleteAll(f.viewersFor(f.a + QStringLiteral("/one.txt")));
+}
+
+void TestMainWindow::shiftF3OpensHexForAnyFile()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.writePicture(QStringLiteral("photo.png"), Qt::blue);
+    f.left()->refresh();
+    QVERIFY(f.settle());
+
+    // Text file: Shift+F3 opens HexWindow, not ViewerWindow.
+    f.click(f.left(), QStringLiteral("one.txt"));
+    QVERIFY(f.window->actions().hexView->isEnabled());
+    QTest::keyClick(f.window.get(), Qt::Key_F3, Qt::ShiftModifier);
+    QCOMPARE(f.hexViewsFor(f.a + QStringLiteral("/one.txt")).size(), 1);
+    QCOMPARE(f.viewersFor(f.a + QStringLiteral("/one.txt")).size(), 0);
+    qDeleteAll(f.hexViewsFor(f.a + QStringLiteral("/one.txt")));
+
+    // Picture: Shift+F3 opens HexWindow, not ImageViewerWindow.
+    f.click(f.left(), QStringLiteral("photo.png"));
+    QVERIFY(f.window->actions().hexView->isEnabled());
+    QTest::keyClick(f.window.get(), Qt::Key_F3, Qt::ShiftModifier);
+    QCOMPARE(f.hexViewsFor(f.a + QStringLiteral("/photo.png")).size(), 1);
+    QCOMPARE(f.imageViewsFor(f.a + QStringLiteral("/photo.png")).size(), 0);
+    qDeleteAll(f.hexViewsFor(f.a + QStringLiteral("/photo.png")));
+
+    // Folder under cursor: action disabled, Shift+F3 opens nothing.
+    f.click(f.left(), QStringLiteral("sub"));
+    QVERIFY(!f.window->actions().hexView->isEnabled());
+    QTest::keyClick(f.window.get(), Qt::Key_F3, Qt::ShiftModifier);
+    QCOMPARE(f.hexViewsFor(f.a + QStringLiteral("/sub")).size(), 0);
+}
+
+void TestMainWindow::theHexWindowsCloseWithTheWindow()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    QVERIFY(f.settle());
+
+    f.click(f.left(), QStringLiteral("one.txt"));
+    QTest::keyClick(f.window.get(), Qt::Key_F3, Qt::ShiftModifier);
+    QCOMPARE(f.hexViewsFor(f.a + QStringLiteral("/one.txt")).size(), 1);
+    QPointer<HexWindow> hex = f.hexViewsFor(f.a + QStringLiteral("/one.txt")).first();
+    QVERIFY(hex);
+
+    QVERIFY(f.window->close());
+    QTRY_VERIFY_WITH_TIMEOUT(hex.isNull(), 5000);
+    QVERIFY(f.dialogs.questions.isEmpty());
+}
 
 QTEST_MAIN(TestMainWindow)
 #include "mainwindow.moc"

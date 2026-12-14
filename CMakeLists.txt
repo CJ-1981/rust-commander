@@ -110,6 +110,10 @@ add_library(app_core STATIC
     src/ops/Thumbnails.h
     src/ops/UndoJournal.cpp
     src/ops/UndoJournal.h
+    src/viewer/HexModel.cpp
+    src/viewer/HexModel.h
+    src/viewer/HexWindow.cpp
+    src/viewer/HexWindow.h
     src/viewer/Highlighter.cpp
     src/viewer/Highlighter.h
     src/viewer/PreviewPane.cpp
@@ -211,7 +215,7 @@ if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     set(APP_TESTS filemodel flatmodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer previewpane
                   multirename duplicates checksum clipboard filesearch compare dialogs commandline archives
-                  operationswindow thumbnails imageviewer undojournal)
+                  operationswindow thumbnails imageviewer undojournal hex)
     if(APPLE)
         list(APPEND APP_TESTS spotlightsearch)
     endif()

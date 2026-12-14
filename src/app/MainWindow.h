@@ -28,6 +28,7 @@ public:
         QAction *open = nullptr;
         QAction *view = nullptr;
         QAction *edit = nullptr;
+        QAction *hexView = nullptr;
         QAction *newFolder = nullptr;
         QAction *newFile = nullptr;
         QAction *rename = nullptr;

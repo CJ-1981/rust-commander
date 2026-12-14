@@ -26,6 +26,7 @@
 #include "tools/MultiRenameWindow.h"
 #include "tools/PropertiesWindow.h"
 #include "ops/Thumbnails.h"
+#include "viewer/HexWindow.h"
 #include "viewer/ImageViewerWindow.h"
 #include "viewer/PreviewPane.h"
 #include "viewer/ViewerWindow.h"
@@ -383,6 +384,12 @@ void MainWindow::createActions()
     make(&a.open, "folder-open", tr("Open"), {}, [pane] { pane()->openCursor(); });
     make(&a.view, "eye", tr("View"), {key("F3")}, [this, pane] { showViewer(pane()->cursorPath(), false); });
     make(&a.edit, "square-pen", tr("Edit"), {key("F4")}, [this, pane] { showViewer(pane()->cursorPath(), true); });
+    make(&a.hexView, "binary", tr("Hex view"), {key("Shift+F3")}, [this, pane] {
+        const QFileInfo info(pane()->cursorPath());
+        if (info.exists() && info.isFile()) {
+            HexWindow::open(info.absoluteFilePath(), *m_dialogs, this);
+        }
+    });
     make(&a.newFolder, "folder-plus", tr("New folder"), {key("F7")}, [pane] { pane()->newFolder(); });
     make(&a.newFile, "file-plus", tr("New file"), {key("Ctrl+N")}, [pane] { pane()->newFile(); });
     make(&a.rename, "text-cursor-input", tr("Rename"), {key("Shift+F6"), key("F2")},
@@ -774,6 +781,7 @@ void MainWindow::createMenus()
     file->addAction(a.open);
     file->addAction(a.view);
     file->addAction(a.edit);
+    file->addAction(a.hexView);
     file->addSeparator();
     file->addAction(a.newFolder);
     file->addAction(a.newFile);
@@ -1122,6 +1130,8 @@ void MainWindow::refreshActions()
     for (QAction *action : {m_actions.open, m_actions.view, m_actions.edit, m_actions.rename}) {
         action->setEnabled(cursor);
     }
+    const QFileInfo cursorInfo(pane->cursorPath());
+    m_actions.hexView->setEnabled(cursor && cursorInfo.exists() && cursorInfo.isFile());
     m_actions.back->setEnabled(pane->canGoBack());
     m_actions.forward->setEnabled(pane->canGoForward());
     m_actions.hidden->setChecked(pane->files()->fileModel()->showHidden());
@@ -1225,6 +1235,10 @@ void MainWindow::showViewer(const QString &path, bool edit)
     const QString absolute = info.absoluteFilePath();
     if (Thumbnails::isImagePath(absolute)) {
         ImageViewerWindow::open(absolute, imageSiblings(absolute), this);
+        return;
+    }
+    if (!HexWindow::looksText(absolute)) {
+        HexWindow::open(absolute, *m_dialogs, this);
         return;
     }
     ViewerWindow::open(path, edit ? ViewerWindow::Mode::Edit : ViewerWindow::Mode::View,
@@ -1512,6 +1526,9 @@ void MainWindow::closeEvent(QCloseEvent *event)
     }
     // An image viewer holds nothing that could be lost: closed without a question.
     for (ImageViewerWindow *viewer : findChildren<ImageViewerWindow *>()) {
+        viewer->close();
+    }
+    for (HexWindow *viewer : findChildren<HexWindow *>()) {
         viewer->close();
     }
     Settings::setTabPaths(0, m_left->tabPaths());
