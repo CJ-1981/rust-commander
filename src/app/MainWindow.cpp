@@ -588,6 +588,20 @@ void MainWindow::createActions()
     a.folderTree = make(nullptr, "folder-tree", tr("Folder tree"), {key("Ctrl+Shift+T")},
                         [pane] { pane()->toggleFolderTree(); });
     a.folderTree->setCheckable(true);
+    a.naturalOrder = new QAction(tr("Natural sort order"), this);
+    a.naturalOrder->setCheckable(true);
+    connect(a.naturalOrder, &QAction::triggered, this, [this, pane](bool checked) {
+        pane()->files()->fileModel()->setNaturalOrder(checked);
+        Settings::setNaturalOrder(checked);
+        refreshActions();
+    });
+    a.foldersFirst = new QAction(tr("Folders before files"), this);
+    a.foldersFirst->setCheckable(true);
+    connect(a.foldersFirst, &QAction::triggered, this, [this, pane](bool checked) {
+        pane()->files()->fileModel()->setFoldersFirst(checked);
+        Settings::setFoldersFirst(checked);
+        refreshActions();
+    });
     a.quickPreview = make(&a.quickPreview, "eye", tr("Quick preview"), {key("Ctrl+Q")},
                           [this] {
                               const bool show = m_actions.quickPreview->isChecked();
@@ -858,6 +872,8 @@ void MainWindow::createMenus()
     view->addAction(a.hidden);
     view->addAction(a.folderSizes);
     view->addAction(a.folderTree);
+    view->addAction(a.naturalOrder);
+    view->addAction(a.foldersFirst);
     view->addAction(a.quickPreview);
     view->addAction(a.thumbnails);
     view->addAction(a.tiles);
@@ -1134,6 +1150,8 @@ void MainWindow::refreshActions()
     m_actions.flat->setChecked(pane->showsFlat());
     m_actions.bigFiles->setChecked(pane->showsBigFiles());
     m_actions.folderTree->setChecked(pane->showsFolderTree());
+    m_actions.naturalOrder->setChecked(pane->files()->fileModel()->naturalOrder());
+    m_actions.foldersFirst->setChecked(pane->files()->fileModel()->foldersFirst());
     // An open eye over files that are shown, a closed one over files that are not.
     Icons::setIcon(m_actions.hidden, m_actions.hidden->isChecked() ? "eye" : "eye-off");
 }

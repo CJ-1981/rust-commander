@@ -113,6 +113,26 @@ void Settings::setFolderTree(bool show)
     values().setValue("files/folderTree", show);
 }
 
+bool Settings::naturalOrder()
+{
+    return values().value("files/naturalOrder", true).toBool();
+}
+
+void Settings::setNaturalOrder(bool natural)
+{
+    values().setValue("files/naturalOrder", natural);
+}
+
+bool Settings::foldersFirst()
+{
+    return values().value("files/foldersFirst", true).toBool();
+}
+
+void Settings::setFoldersFirst(bool foldersFirst)
+{
+    values().setValue("files/foldersFirst", foldersFirst);
+}
+
 bool Settings::quickPreview()
 {
     return values().value("files/quickPreview", false).toBool();

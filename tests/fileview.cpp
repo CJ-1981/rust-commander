@@ -473,6 +473,8 @@ private slots:
     void narrowPanesDropColumns();
 
     void everythingWorksInTheTileView();
+    void anEmptyFolderSaysSoInTheList();
+    void aFolderHidingItsRowsIsNotCalledEmpty();
     void navigationRestoresInTheTileView();
     void liveFilterWorksInTheTileView();
 
@@ -2536,6 +2538,93 @@ void TestFileView::aFolderListNeverShowsTheLocationColumn()
     f.view.resize(400, 400);
     QVERIFY(f.view.isColumnHidden(FileModel::LocationColumn));
     f.view.setShowsLocationColumn(false);
+}
+
+void TestFileView::anEmptyFolderSaysSoInTheList()
+{
+    // Pure function checks for all branches.
+    QVERIFY(!FileView::emptyMessageFor(false, QString(), 0).isEmpty());
+    QVERIFY(FileView::emptyMessageFor(true, QString(), 0).isEmpty());
+    QVERIFY(FileView::emptyMessageFor(false, QStringLiteral("denied"), 0).isEmpty());
+    QVERIFY(FileView::emptyMessageFor(false, QString(), 3).isEmpty());
+
+    QTemporaryDir emptyDir;
+    FileModel emptyModel;
+    FileProxyModel emptyProxy;
+    emptyProxy.setSourceModel(&emptyModel);
+    emptyModel.setPath(emptyDir.path());
+    QVERIFY(waitListed(emptyModel));
+    QCOMPARE(emptyModel.rowCount(), 0);
+    QVERIFY(emptyModel.error().isEmpty());
+
+    FileView view;
+    view.setFileModel(&emptyProxy);
+    view.resize(400, 300);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+    const QImage emptyImg = view.grab().toImage();
+
+    // Missing folder produces an error, not an empty-folder message.
+    FileModel missingModel;
+    FileProxyModel missingProxy;
+    missingProxy.setSourceModel(&missingModel);
+    missingModel.setPath(emptyDir.path() + "/does-not-exist-xyz");
+    QVERIFY(waitListed(missingModel));
+    QVERIFY(!missingModel.error().isEmpty());
+    QVERIFY(FileView::emptyMessageFor(missingProxy.isLoading(), missingProxy.error(),
+                                      missingModel.rowCount()).isEmpty());
+
+    view.setFileModel(&missingProxy);
+    QTest::qWait(20);
+    const QImage missingImg = view.grab().toImage();
+    QVERIFY(emptyImg != missingImg);
+}
+
+void TestFileView::aFolderHidingItsRowsIsNotCalledEmpty()
+{
+    QTemporaryDir dir;
+    writeFile(dir.path() + "/visible.txt", "a");
+    writeFile(dir.path() + "/.hidden.txt", "b");
+#ifdef Q_OS_WIN
+    setHiddenAttribute(dir.path() + "/.hidden.txt");
+#endif
+
+    FileModel model;
+    FileProxyModel proxy;
+    proxy.setSourceModel(&model);
+    model.setPath(dir.path());
+    QVERIFY(waitListed(model));
+    QCOMPARE(model.rowCount(), 2);
+    QCOMPARE(proxy.rowCount(), 1);
+
+    // 1. Live filter hides all rows.
+    proxy.setFilterText(QStringLiteral("no-such-file-anywhere"));
+    QCOMPARE(proxy.rowCount(), 0);
+    QVERIFY(model.rowCount() > 0);
+    QVERIFY(FileView::emptyMessageFor(proxy.isLoading(), proxy.error(),
+                                      model.rowCount()).isEmpty());
+
+    // 2. Hidden-only folder with hidden files off.
+    QTemporaryDir hiddenOnlyDir;
+    writeFile(hiddenOnlyDir.path() + "/.onlyhidden.txt", "c");
+#ifdef Q_OS_WIN
+    setHiddenAttribute(hiddenOnlyDir.path() + "/.onlyhidden.txt");
+#endif
+    proxy.setFilterText(QString());
+    proxy.setShowHidden(false);
+    model.setPath(hiddenOnlyDir.path());
+    QVERIFY(waitListed(model));
+    QCOMPARE(model.rowCount(), 1);
+    QCOMPARE(proxy.rowCount(), 0);
+    QVERIFY(FileView::emptyMessageFor(proxy.isLoading(), proxy.error(),
+                                      model.rowCount()).isEmpty());
+
+    // 3. Clearing filter on first folder shows rows again.
+    model.setPath(dir.path());
+    QVERIFY(waitListed(model));
+    QCOMPARE(proxy.rowCount(), 1);
+    QVERIFY(FileView::emptyMessageFor(proxy.isLoading(), proxy.error(),
+                                      model.rowCount()).isEmpty());
 }
 
 QTEST_MAIN(TestFileView)

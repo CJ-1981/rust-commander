@@ -48,6 +48,8 @@ private slots:
 
     // ---- added by the reviewer ----
     void reviewListingIsNotHeldUpByFolderSizes();
+    void theNameOrderFollowsItsSetting();
+    void foldersFirstAndMixedFollowTheirSetting();
 };
 
 // Folder sizes are being worked out for folders with many files; the user
@@ -474,6 +476,92 @@ void TestFileModel::sizesStayThroughANavigationAndGoOnChange()
     QCOMPARE(proxy.index(subFresh, FileModel::SizeColumn).data(FileModel::FolderSizeRole)
                  .toLongLong(),
              -1);
+}
+
+void TestFileModel::theNameOrderFollowsItsSetting()
+{
+    QTemporaryDir root;
+    const QString dir = root.path();
+    QVERIFY(QDir(dir).mkdir("sub"));
+    writeFile(dir + "/file2.txt", "aa");
+    writeFile(dir + "/file10.txt", "aa");
+    writeFile(dir + "/Éclair.txt", "b");
+    writeFile(dir + "/zebra.txt", "c");
+    writeFile(dir + "/ABC.txt", "d");
+    writeFile(dir + "/abc.txt", "e");
+
+    FileModel model;
+    FileProxyModel proxy;
+    proxy.setSourceModel(&model);
+    model.setPath(dir);
+    QVERIFY(waitListed(model));
+
+    QVERIFY(proxy.naturalOrder());
+    QVERIFY(rowOfName(proxy, "file2.txt") < rowOfName(proxy, "file10.txt"));
+    QVERIFY(rowOfName(proxy, "Éclair.txt") < rowOfName(proxy, "zebra.txt"));
+
+    const bool abcBeforeLower = rowOfName(proxy, "ABC.txt") < rowOfName(proxy, "abc.txt");
+
+    proxy.setNaturalOrder(false);
+    QVERIFY(!proxy.naturalOrder());
+    QVERIFY(rowOfName(proxy, "file10.txt") < rowOfName(proxy, "file2.txt"));
+    QVERIFY(rowOfName(proxy, "Éclair.txt") < rowOfName(proxy, "zebra.txt"));
+    QCOMPARE(rowOfName(proxy, "ABC.txt") < rowOfName(proxy, "abc.txt"), abcBeforeLower);
+
+    proxy.setNaturalOrder(true);
+    QVERIFY(proxy.naturalOrder());
+    QVERIFY(rowOfName(proxy, "file2.txt") < rowOfName(proxy, "file10.txt"));
+    QCOMPARE(rowOfName(proxy, "ABC.txt") < rowOfName(proxy, "abc.txt"), abcBeforeLower);
+
+    // Equal-size files sorted by Size follow the name order as tie-break.
+    proxy.sort(FileModel::SizeColumn, Qt::AscendingOrder);
+    QVERIFY(rowOfName(proxy, "file2.txt") < rowOfName(proxy, "file10.txt"));
+    proxy.setNaturalOrder(false);
+    QVERIFY(rowOfName(proxy, "file10.txt") < rowOfName(proxy, "file2.txt"));
+}
+
+void TestFileModel::foldersFirstAndMixedFollowTheirSetting()
+{
+    QTemporaryDir root;
+    const QString dir = root.path();
+    QVERIFY(QDir(dir).mkdir("b_dir"));
+    QVERIFY(QDir(dir).mkdir("d_dir"));
+    writeFile(dir + "/a_small.txt", "a");
+    writeFile(dir + "/c_medium.txt", "aaaaaaaaaa");
+    writeFile(dir + "/e_large.txt", QByteArray(100, 'x'));
+
+    FileModel model;
+    FileProxyModel proxy;
+    proxy.setSourceModel(&model);
+    model.setPath(dir);
+    QVERIFY(waitListed(model));
+
+    QVERIFY(proxy.foldersFirst());
+    // Defaults: folders first in both ascending and descending Name sort.
+    proxy.sort(FileModel::NameColumn, Qt::AscendingOrder);
+    QVERIFY(rowOfName(proxy, "d_dir") < rowOfName(proxy, "a_small.txt"));
+    proxy.sort(FileModel::NameColumn, Qt::DescendingOrder);
+    QVERIFY(rowOfName(proxy, "b_dir") < rowOfName(proxy, "e_large.txt"));
+
+    // Mixed: folders and files interleave by Name.
+    proxy.setFoldersFirst(false);
+    QVERIFY(!proxy.foldersFirst());
+    proxy.sort(FileModel::NameColumn, Qt::AscendingOrder);
+    QVERIFY(rowOfName(proxy, "a_small.txt") < rowOfName(proxy, "b_dir"));
+    QVERIFY(rowOfName(proxy, "b_dir") < rowOfName(proxy, "c_medium.txt"));
+    QVERIFY(rowOfName(proxy, "c_medium.txt") < rowOfName(proxy, "d_dir"));
+    QVERIFY(rowOfName(proxy, "d_dir") < rowOfName(proxy, "e_large.txt"));
+
+    proxy.sort(FileModel::NameColumn, Qt::DescendingOrder);
+    QVERIFY(rowOfName(proxy, "e_large.txt") < rowOfName(proxy, "d_dir"));
+    QVERIFY(rowOfName(proxy, "d_dir") < rowOfName(proxy, "c_medium.txt"));
+    QVERIFY(rowOfName(proxy, "c_medium.txt") < rowOfName(proxy, "b_dir"));
+    QVERIFY(rowOfName(proxy, "b_dir") < rowOfName(proxy, "a_small.txt"));
+
+    // Fresh listing with mixed standing keeps mixed order without explicit sort.
+    model.reload();
+    QVERIFY(waitListed(model));
+    QVERIFY(rowOfName(proxy, "e_large.txt") < rowOfName(proxy, "d_dir"));
 }
 
 QTEST_MAIN(TestFileModel)

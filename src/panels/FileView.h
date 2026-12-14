@@ -82,6 +82,9 @@ public:
     // does not fit either.
     static QStringList tileNameLines(const QString &name, const QFontMetrics &metrics, int width);
 
+    // The message painted in the list when a listed folder is empty.
+    static QString emptyMessageFor(bool loading, const QString &error, int listedEntries);
+
     // The maker of the list's thumbnails. The store is the only cache: the
     // view holds no images of its own, the delegate asks through the view.
     void setThumbnailProvider(ThumbnailProvider *provider);
