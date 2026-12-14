@@ -3,6 +3,8 @@
 #include <QMainWindow>
 #include <QStringList>
 
+#include "CommandPalette.h"
+
 class QAction;
 class CommandLine;
 class QActionGroup;
@@ -91,6 +93,7 @@ public:
         QAction *properties = nullptr;
         QAction *operations = nullptr;  // shows the operations window (the Window menu)
         QAction *quickPreview = nullptr;
+        QAction *palette = nullptr;
     };
 
     QAction *biggerText() const { return m_biggerText; }
@@ -174,6 +177,9 @@ private:
     QMenu *m_copyTextMenu = nullptr;  // the three text copies, shown in the panes' context menus
     Updater *m_updater = nullptr;
     CommandLine *m_commandLine = nullptr;
+    CommandPalette *m_palette = nullptr;
+    void createPalette();
+    QVector<CommandPalette::Command> gatherCommands() const;
     QAction *m_biggerText = nullptr;
     QAction *m_smallerText = nullptr;
     QAction *m_normalText = nullptr;

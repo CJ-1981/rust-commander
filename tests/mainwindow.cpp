@@ -10,9 +10,11 @@
 #include <QFileInfo>
 #include <QDialogButtonBox>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QLabel>
 #include <QWheelEvent>
 #include <QMenuBar>
+#include "app/CommandPalette.h"
 #include <QMenu>
 #include <QTimer>
 #include <QPointer>
@@ -321,6 +323,17 @@ private slots:
     void redoAppliesTheStepAgainAndANewStepClearsIt();
     void theEditorKeepsItsOwnUndo();
     void deleteForGoodLeavesNoStep();
+
+    // ---- command palette (SPEC-PALETTE-001) ----
+    void typingShowsTheCommandsThatCarryEveryWord();
+    void theRowsShowTheShortcutAsTheKeyRowDoes();
+    void upDownAndEscapeMoveAndClose();
+    void thePaletteOpensOverTheWindowWithItsKey();
+    void thePaletteListsEveryCommandWithoutAHandList();
+    void returnRunsTheChosenCommandAndClosesThePalette();
+    void returnOnNothingAndOnADisabledRowDoesNothing();
+    void commandsRunFromThePaletteComeFirstNextTime();
+    void theClosedPaletteTakesNoKeystrokeAndFocusComesBack();
 
 private:
     QTemporaryDir m_settings;
@@ -3035,6 +3048,340 @@ void TestMainWindow::escapingOrNavigatingExitsSpotlightView()
     QVERIFY(!f.left()->showsSpotlight());
 }
 #endif
+
+// ---- command palette (SPEC-PALETTE-001) ----
+
+void TestMainWindow::typingShowsTheCommandsThatCarryEveryWord()
+{
+    QAction aNewFolder(QStringLiteral("New folder"));
+    QAction aCopy(QStringLiteral("Copy"));
+    aCopy.setShortcut(QKeySequence(Qt::Key_F5));
+    QAction aCopyClip(QStringLiteral("Copy"));
+    aCopyClip.setShortcut(QKeySequence(QStringLiteral("Ctrl+C")));
+    QAction aCopyPathName(QStringLiteral("Copy path and name"));
+    QAction aCopyName(QStringLiteral("Copy name"));
+
+    QVector<CommandPalette::Command> cmds = {
+        {&aNewFolder, QStringLiteral("New folder"), QString()},
+        {&aCopy, QStringLiteral("Copy"), QStringLiteral("F5")},
+        {&aCopyClip, QStringLiteral("Copy"), QStringLiteral("Ctrl+C")},
+        {&aCopyPathName, QStringLiteral("Copy path and name"), QString()},
+        {&aCopyName, QStringLiteral("Copy name"), QString()},
+    };
+
+    CommandPalette pal;
+    pal.setCommands(cmds);
+    pal.open(nullptr);
+    QCOMPARE(pal.list()->count(), 5);
+
+    QTest::keyClicks(pal.field(), QStringLiteral("new fo"));
+    QCOMPARE(pal.list()->count(), 1);
+    QCOMPARE(pal.list()->item(0)->data(Qt::UserRole).toString(), QStringLiteral("New folder"));
+
+    pal.field()->clear();
+    QTest::keyClicks(pal.field(), QStringLiteral("COPY"));
+    QCOMPARE(pal.list()->count(), 4);
+
+    pal.field()->clear();
+    QTest::keyClicks(pal.field(), QStringLiteral("copy na"));
+    QCOMPARE(pal.list()->count(), 2);
+    QCOMPARE(pal.list()->item(0)->data(Qt::UserRole).toString(), QStringLiteral("Copy path and name"));
+    QCOMPARE(pal.list()->item(1)->data(Qt::UserRole).toString(), QStringLiteral("Copy name"));
+
+    pal.field()->clear();
+    QTest::keyClicks(pal.field(), QStringLiteral("zzzz"));
+    QCOMPARE(pal.list()->count(), 0);
+
+    pal.field()->clear();
+    QCOMPARE(pal.list()->count(), 5);
+    pal.close();
+}
+
+void TestMainWindow::theRowsShowTheShortcutAsTheKeyRowDoes()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const MainWindow::Actions &actions = f.window->actions();
+    pressSequence(f.window.get(), qPrintable(actions.palette->shortcut().toString()));
+
+    auto *pal = f.window->findChild<CommandPalette *>();
+    QVERIFY(pal && pal->isVisible());
+
+    QString renameKey;
+    QString swapKey;
+    QString aboutKey = QStringLiteral("SENTINEL");
+    QStringList copyKeys;
+    for (int i = 0; i < pal->list()->count(); ++i) {
+        QListWidgetItem *item = pal->list()->item(i);
+        const QString text = item->data(Qt::UserRole).toString();
+        const QString keys = item->data(Qt::UserRole + 1).toString();
+        if (text == QStringLiteral("Rename"))
+            renameKey = keys;
+        else if (text == QStringLiteral("Swap panes"))
+            swapKey = keys;
+        else if (text == QStringLiteral("About Rust Commander"))
+            aboutKey = keys;
+        else if (text == QStringLiteral("Copy"))
+            copyKeys.append(keys);
+    }
+
+    QCOMPARE(renameKey, actions.rename->shortcuts().first().toString());
+    QCOMPARE(swapKey, actions.swapPanes->shortcuts().first().toString());
+    QCOMPARE(aboutKey, QString());
+    QCOMPARE(copyKeys.size(), 2);
+    QVERIFY(copyKeys.at(0) != copyKeys.at(1));
+    pal->close();
+}
+
+void TestMainWindow::upDownAndEscapeMoveAndClose()
+{
+    QAction a1(QStringLiteral("First"));
+    QAction a2(QStringLiteral("Second"));
+    QAction a3(QStringLiteral("Third"));
+    int triggered = 0;
+    QObject::connect(&a1, &QAction::triggered, [&] { ++triggered; });
+    QObject::connect(&a2, &QAction::triggered, [&] { ++triggered; });
+    QObject::connect(&a3, &QAction::triggered, [&] { ++triggered; });
+
+    CommandPalette pal;
+    pal.setCommands({
+        {&a1, QStringLiteral("First"), QString()},
+        {&a2, QStringLiteral("Second"), QString()},
+        {&a3, QStringLiteral("Third"), QString()},
+    });
+    int finishedCount = 0;
+    QObject::connect(&pal, &CommandPalette::finished, [&] { ++finishedCount; });
+
+    pal.open(nullptr);
+    QCOMPARE(pal.list()->currentRow(), 0);
+    QTest::keyClick(pal.field(), Qt::Key_Down);
+    QCOMPARE(pal.list()->currentRow(), 1);
+    QTest::keyClick(pal.field(), Qt::Key_Down);
+    QCOMPARE(pal.list()->currentRow(), 2);
+    QTest::keyClick(pal.field(), Qt::Key_Up);
+    QCOMPARE(pal.list()->currentRow(), 1);
+    QCOMPARE(triggered, 0);
+
+    QTest::keyClick(pal.field(), Qt::Key_Escape);
+    QVERIFY(!pal.isVisible());
+    QCOMPARE(finishedCount, 1);
+    QCOMPARE(triggered, 0);
+}
+
+void TestMainWindow::thePaletteOpensOverTheWindowWithItsKey()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    auto *splitter = f.window->findChild<QSplitter *>();
+    QVERIFY(splitter);
+    const QList<int> sizesBefore = splitter->sizes();
+
+    pressSequence(f.window.get(), qPrintable(f.window->actions().palette->shortcut().toString()));
+    auto *pal = f.window->findChild<CommandPalette *>();
+    QVERIFY(pal && pal->isVisible());
+    QCOMPARE(QApplication::activePopupWidget(), pal);
+    QVERIFY(pal->field()->hasFocus());
+    QVERIFY(pal->field()->text().isEmpty());
+    QVERIFY(pal->list()->count() > 0);
+    QCOMPARE(splitter->sizes(), sizesBefore);
+
+    QTest::keyClick(pal->field(), Qt::Key_Escape);
+    QVERIFY(!pal->isVisible());
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(f.left()->files()));
+
+    f.window->actions().palette->trigger();
+    QVERIFY(pal->isVisible());
+    QTest::keyClick(pal->field(), Qt::Key_Escape);
+    QVERIFY(!pal->isVisible());
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(f.left()->files()));
+}
+
+void TestMainWindow::thePaletteListsEveryCommandWithoutAHandList()
+{
+    Settings::setBookmarks({{QStringLiteral("The B"), QDir::tempPath()}});
+    Settings::Workspace ws;
+    ws.name = QStringLiteral("Project");
+    ws.left = {{QDir::tempPath()}};
+    ws.right = {{QDir::tempPath()}};
+    Settings::setWorkspaces({ws});
+
+    Fixture f;
+    QVERIFY(f.ready);
+    pressSequence(f.window.get(), qPrintable(f.window->actions().palette->shortcut().toString()));
+    auto *pal = f.window->findChild<CommandPalette *>();
+    QVERIFY(pal && pal->isVisible());
+
+    QStringList texts;
+    for (int i = 0; i < pal->list()->count(); ++i)
+        texts.append(pal->list()->item(i)->data(Qt::UserRole).toString());
+
+    QVERIFY(texts.contains(QStringLiteral("Rename")));
+    QVERIFY(texts.contains(QStringLiteral("Copy path")));
+    QVERIFY(texts.contains(QStringLiteral("Swap panes")));
+    QVERIFY(texts.contains(QStringLiteral("Check for updates…")));
+    QVERIFY(texts.contains(QStringLiteral("Monokai")));
+    QVERIFY(texts.contains(QStringLiteral("The B")));
+    QVERIFY(texts.contains(QStringLiteral("Project")));
+    QVERIFY(texts.contains(QStringLiteral("Terminal")));
+
+    for (const QString &t : texts) {
+        QVERIFY(!t.isEmpty());
+        QVERIFY(!t.contains(QLatin1Char('&')));
+    }
+    QVERIFY(!texts.contains(QStringLiteral("Theme")));
+    QVERIFY(!texts.contains(QStringLiteral("Volumes")));
+    QVERIFY(!texts.contains(QStringLiteral("Favorites")));
+    QVERIFY(!texts.contains(QStringLiteral("Workspaces")));
+    QVERIFY(!texts.contains(QStringLiteral("Copy to clipboard")));
+    QVERIFY(!texts.contains(QStringLiteral("Remove")));
+    QVERIFY(!texts.contains(QStringLiteral("(nothing yet)")));
+    QCOMPARE(texts.count(QStringLiteral("Open")), 1);
+    QCOMPARE(texts.count(QStringLiteral("Copy")), 2);
+
+    pal->close();
+
+    // Add a second bookmark and reopen: the new entry appears without any code change.
+    Settings::setBookmarks({
+        {QStringLiteral("The B"), QDir::tempPath()},
+        {QStringLiteral("Second B"), QDir::tempPath()},
+    });
+    pressSequence(f.window.get(), qPrintable(f.window->actions().palette->shortcut().toString()));
+    QStringList texts2;
+    for (int i = 0; i < pal->list()->count(); ++i)
+        texts2.append(pal->list()->item(i)->data(Qt::UserRole).toString());
+    QVERIFY(texts2.contains(QStringLiteral("Second B")));
+    pal->close();
+}
+
+void TestMainWindow::returnRunsTheChosenCommandAndClosesThePalette()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const QString leftBefore = f.left()->directory();
+    const QString rightBefore = f.right()->directory();
+
+    pressSequence(f.window.get(), qPrintable(f.window->actions().palette->shortcut().toString()));
+    auto *pal = f.window->findChild<CommandPalette *>();
+    QVERIFY(pal && pal->isVisible());
+
+    QTest::keyClicks(pal->field(), QStringLiteral("swap"));
+    QCOMPARE(pal->list()->item(0)->data(Qt::UserRole).toString(), QStringLiteral("Swap panes"));
+    QTest::keyClick(pal->field(), Qt::Key_Return);
+
+    QVERIFY(!pal->isVisible());
+    auto *splitter = f.window->findChild<QSplitter *>();
+    QVERIFY(splitter);
+    QCOMPARE(qobject_cast<PaneWidget *>(splitter->widget(0))->directory(), rightBefore);
+    QCOMPARE(qobject_cast<PaneWidget *>(splitter->widget(1))->directory(), leftBefore);
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(f.left()->files()));
+    QVERIFY(f.dialogs.told.isEmpty());
+}
+
+void TestMainWindow::returnOnNothingAndOnADisabledRowDoesNothing()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    QApplication::clipboard()->clear();
+
+    // Switch to an empty right pane so Cut, Copy and Paste are disabled.
+    QTemporaryDir empty;
+    QVERIFY(empty.isValid());
+    f.right()->navigateTo(empty.path());
+    QTest::keyClick(f.left()->files(), Qt::Key_Tab);
+    QCOMPARE(f.window->activePane(), f.right());
+
+    pressSequence(f.window.get(), qPrintable(f.window->actions().palette->shortcut().toString()));
+    auto *pal = f.window->findChild<CommandPalette *>();
+    QVERIFY(pal && pal->isVisible());
+
+    int pasteRow = -1;
+    bool cutDisabled = false;
+    bool copyDisabled = false;
+    bool pasteDisabled = false;
+    for (int i = 0; i < pal->list()->count(); ++i) {
+        QListWidgetItem *item = pal->list()->item(i);
+        const QString t = item->data(Qt::UserRole).toString();
+        if (t == QStringLiteral("Cut"))
+            cutDisabled = !(item->flags() & Qt::ItemIsEnabled);
+        else if (t == QStringLiteral("Copy") && item->data(Qt::UserRole + 1).toString() == QStringLiteral("Ctrl+C"))
+            copyDisabled = !(item->flags() & Qt::ItemIsEnabled);
+        else if (t == QStringLiteral("Paste")) {
+            pasteDisabled = !(item->flags() & Qt::ItemIsEnabled);
+            pasteRow = i;
+        }
+    }
+    QVERIFY(cutDisabled);
+    QVERIFY(copyDisabled);
+    QVERIFY(pasteDisabled);
+    QVERIFY(pasteRow >= 0);
+
+    pal->list()->setCurrentRow(pasteRow);
+    QTest::keyClick(pal->field(), Qt::Key_Return);
+    QVERIFY(pal->isVisible());
+    QVERIFY(QApplication::clipboard()->text().isEmpty());
+
+    QTest::keyClicks(pal->field(), QStringLiteral("zzzz"));
+    QCOMPARE(pal->list()->count(), 0);
+    QTest::keyClick(pal->field(), Qt::Key_Return);
+    QVERIFY(pal->isVisible());
+    pal->close();
+}
+
+void TestMainWindow::commandsRunFromThePaletteComeFirstNextTime()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    pressSequence(f.window.get(), qPrintable(f.window->actions().palette->shortcut().toString()));
+    auto *pal = f.window->findChild<CommandPalette *>();
+    QVERIFY(pal && pal->isVisible());
+    QTest::keyClicks(pal->field(), QStringLiteral("Swap panes"));
+    QTest::keyClick(pal->field(), Qt::Key_Return);
+    QVERIFY(!pal->isVisible());
+
+    pressSequence(f.window.get(), qPrintable(f.window->actions().palette->shortcut().toString()));
+    QTest::keyClicks(pal->field(), QStringLiteral("Filter"));
+    QTest::keyClick(pal->field(), Qt::Key_Return);
+    QVERIFY(!pal->isVisible());
+
+    pressSequence(f.window.get(), qPrintable(f.window->actions().palette->shortcut().toString()));
+    QVERIFY(pal->list()->count() >= 2);
+    QCOMPARE(pal->list()->item(0)->data(Qt::UserRole).toString(), QStringLiteral("Filter"));
+    QCOMPARE(pal->list()->item(1)->data(Qt::UserRole).toString(), QStringLiteral("Swap panes"));
+    pal->close();
+
+    for (const QString &k : Settings::values().allKeys())
+        QVERIFY(!k.startsWith(QStringLiteral("palette/")));
+}
+
+void TestMainWindow::theClosedPaletteTakesNoKeystrokeAndFocusComesBack()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    auto *pal = f.window->findChild<CommandPalette *>();
+    QVERIFY(pal && !pal->isVisible());
+
+    // A letter on the file list opens quick search, not the palette.
+    QTest::keyClick(f.left()->files(), Qt::Key_A);
+    QVERIFY(!pal->isVisible());
+    QTest::keyClick(f.left()->files(), Qt::Key_Escape);
+
+    // Focus the filter field and type letters: edits the text, no palette.
+    f.left()->showFilter();
+    auto *filterEdit = f.left()->findChild<QLineEdit *>();
+    QVERIFY(filterEdit && filterEdit->hasFocus());
+    QTest::keyClicks(filterEdit, QStringLiteral("abc"));
+    QCOMPARE(filterEdit->text(), QStringLiteral("abc"));
+    QVERIFY(!pal->isVisible());
+
+    // Open and close the palette with Esc: no popup active, focus back on file list.
+    pressSequence(f.window.get(), qPrintable(f.window->actions().palette->shortcut().toString()));
+    QVERIFY(pal->isVisible());
+    QTest::keyClick(pal->field(), Qt::Key_Escape);
+    QVERIFY(!pal->isVisible());
+    QCOMPARE(QApplication::activePopupWidget(), nullptr);
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(f.left()->files()));
+}
 
 QTEST_MAIN(TestMainWindow)
 #include "mainwindow.moc"

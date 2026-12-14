@@ -177,6 +177,10 @@ QMenu { background: @menu@; border: 1px solid @border@; border-radius: 6px; padd
 QMenu::item { padding: 5px 24px 5px 12px; border-radius: 4px; }
 QMenu::item:selected { background: @accent@; color: #ffffff; }
 QMenu::separator { height: 1px; background: @border@; margin: 4px 8px; }
+QFrame#commandPalette { background: @menu@; border: 1px solid @border@; border-radius: 6px; }
+QFrame#commandPalette QListWidget { background: transparent; border: none; outline: none; }
+QFrame#commandPalette QListWidget::item { padding: 2px 4px; border-radius: 4px; }
+QFrame#commandPalette QListWidget::item:selected { background: @accent@; color: #ffffff; }
 
 #keyRow { border-top: 1px solid @border@; }
 #keyRow QToolButton { padding: 4px 8px; color: @text@; }
