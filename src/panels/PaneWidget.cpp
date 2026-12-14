@@ -231,6 +231,8 @@ PaneWidget::PaneWidget(Dialogs &dialogs, OperationRunner &runner, QWidget *paren
     , m_themeMenu(themeMenu)
 {
     m_proxy->setSourceModel(m_model);
+    m_proxy->setNaturalOrder(Settings::naturalOrder());
+    m_proxy->setFoldersFirst(Settings::foldersFirst());
     m_tabs = tabs;
     buildUi();
 
@@ -2328,6 +2330,8 @@ void PaneWidget::endFlat()
     m_view->setShowsLocationColumn(false);
     m_view->sortByColumn(FileModel::NameColumn, Qt::AscendingOrder);
     m_proxy->setSourceModel(m_model);
+    m_proxy->setNaturalOrder(Settings::naturalOrder());
+    m_proxy->setFoldersFirst(Settings::foldersFirst());
     restoreSelection(directory());
     syncTree(directory());
     updateStatus();

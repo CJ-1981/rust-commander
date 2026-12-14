@@ -66,6 +66,12 @@ public:
     // Whether the tree of folders stands beside the file list.
     static bool folderTree();
     static void setFolderTree(bool show);
+    // Whether file names sort in natural order (digits as numbers).
+    static bool naturalOrder();
+    static void setNaturalOrder(bool natural);
+    // Whether folders always sort before files.
+    static bool foldersFirst();
+    static void setFoldersFirst(bool foldersFirst);
     // The named color scheme: "default", or one of the famous ones.
     static QString scheme();
     static void setScheme(const QString &scheme);

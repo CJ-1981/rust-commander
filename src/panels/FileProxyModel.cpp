@@ -30,6 +30,25 @@ void FileProxyModel::setShowHidden(bool show)
     refilter();
 }
 
+void FileProxyModel::setNaturalOrder(bool natural)
+{
+    if (m_naturalOrder == natural) {
+        return;
+    }
+    m_naturalOrder = natural;
+    m_collator.setNumericMode(natural);
+    sort(sortColumn(), sortOrder());
+}
+
+void FileProxyModel::setFoldersFirst(bool foldersFirst)
+{
+    if (m_foldersFirst == foldersFirst) {
+        return;
+    }
+    m_foldersFirst = foldersFirst;
+    sort(sortColumn(), sortOrder());
+}
+
 void FileProxyModel::refilter()
 {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
@@ -116,7 +135,7 @@ bool FileProxyModel::lessThan(const QModelIndex &left, const QModelIndex &right)
     // Everything below answers "does `a` come before `b` when ascending". The
     // proxy swaps its two arguments for a descending sort, which would also
     // swap the folders to the bottom, so that one rule flips with the order.
-    if (a->isDir != b->isDir) {
+    if (m_foldersFirst && a->isDir != b->isDir) {
         return a->isDir == (sortOrder() == Qt::AscendingOrder);
     }
 

@@ -253,6 +253,10 @@ private slots:
     // ---- the thumbnails switch (SPEC-THUMB-001, M4) ----
     void theThumbnailsSwitchFollowsTheActivePane();
 
+    // ---- sort switches (SPEC-SORT-001) ----
+    void theSortSwitchesAreViewMenuEntries();
+    void theSortChoicesAreStoredAndRestored();
+
     // ---- the tile view (SPEC-THUMB-001, M5) ----
     void theTileEdgeIsRemembered();
     void ctrl1SwapsTheActivePaneAndTheViewMenuHoldsTiles();
@@ -3035,6 +3039,115 @@ void TestMainWindow::escapingOrNavigatingExitsSpotlightView()
     QVERIFY(!f.left()->showsSpotlight());
 }
 #endif
+
+void TestMainWindow::theSortSwitchesAreViewMenuEntries()
+{
+    Settings::values().remove("files/naturalOrder");
+    Settings::values().remove("files/foldersFirst");
+
+    Fixture f;
+    writeFile(f.a + "/file2.txt", "a");
+    writeFile(f.a + "/file10.txt", "b");
+    f.left()->refresh();
+    QTRY_VERIFY(f.left()->files()->fileModel()->rowCount() >= 2);
+
+    auto findViewAction = [](MainWindow *win, const QString &text) -> QAction * {
+        for (QAction *ma : win->menuBar()->actions()) {
+            if (ma->menu() && ma->text().remove('&') == QLatin1String("View")) {
+                for (QAction *a : ma->menu()->actions()) {
+                    if (a->text().remove('&') == text) {
+                        return a;
+                    }
+                }
+            }
+        }
+        return nullptr;
+    };
+
+    QAction *naturalAction = findViewAction(f.window.get(), "Natural sort order");
+    QAction *foldersAction = findViewAction(f.window.get(), "Folders before files");
+    QVERIFY(naturalAction);
+    QVERIFY(foldersAction);
+    QVERIFY(naturalAction->isCheckable());
+    QVERIFY(foldersAction->isCheckable());
+    QVERIFY(naturalAction->isChecked());
+    QVERIFY(foldersAction->isChecked());
+
+    naturalAction->trigger();
+    QVERIFY(!f.left()->files()->fileModel()->naturalOrder());
+    QVERIFY(f.right()->files()->fileModel()->naturalOrder());
+    QVERIFY(!Settings::naturalOrder());
+
+    auto rowOf = [](FileProxyModel *proxy, const QString &name) {
+        for (int i = 0; i < proxy->rowCount(); ++i) {
+            if (proxy->index(i, 0).data(Qt::DisplayRole).toString() == name) {
+                return i;
+            }
+        }
+        return -1;
+    };
+    QTRY_VERIFY(rowOf(f.left()->files()->fileModel(), "file10.txt") >= 0);
+    QVERIFY(rowOf(f.left()->files()->fileModel(), "file10.txt") <
+            rowOf(f.left()->files()->fileModel(), "file2.txt"));
+
+    emit f.right()->activated(f.right());
+    QVERIFY(naturalAction->isChecked());
+    emit f.left()->activated(f.left());
+    QVERIFY(!naturalAction->isChecked());
+
+    Settings::values().remove("files/naturalOrder");
+    Settings::values().remove("files/foldersFirst");
+}
+
+void TestMainWindow::theSortChoicesAreStoredAndRestored()
+{
+    Settings::values().remove("files/naturalOrder");
+    Settings::values().remove("files/foldersFirst");
+
+    auto findViewAction = [](MainWindow *win, const QString &text) -> QAction * {
+        for (QAction *ma : win->menuBar()->actions()) {
+            if (ma->menu() && ma->text().remove('&') == QLatin1String("View")) {
+                for (QAction *a : ma->menu()->actions()) {
+                    if (a->text().remove('&') == text) {
+                        return a;
+                    }
+                }
+            }
+        }
+        return nullptr;
+    };
+
+    {
+        Fixture f;
+        QAction *naturalAction = findViewAction(f.window.get(), "Natural sort order");
+        QAction *foldersAction = findViewAction(f.window.get(), "Folders before files");
+        QVERIFY(naturalAction);
+        QVERIFY(foldersAction);
+        naturalAction->trigger();
+        foldersAction->trigger();
+        QVERIFY(!Settings::naturalOrder());
+        QVERIFY(!Settings::foldersFirst());
+    }
+
+    {
+        Fixture f2;
+        QVERIFY(!f2.left()->files()->fileModel()->naturalOrder());
+        QVERIFY(!f2.left()->files()->fileModel()->foldersFirst());
+        QVERIFY(!f2.right()->files()->fileModel()->naturalOrder());
+        QVERIFY(!f2.right()->files()->fileModel()->foldersFirst());
+    }
+
+    Settings::values().remove("files/naturalOrder");
+    Settings::values().remove("files/foldersFirst");
+
+    {
+        Fixture f3;
+        QVERIFY(f3.left()->files()->fileModel()->naturalOrder());
+        QVERIFY(f3.left()->files()->fileModel()->foldersFirst());
+        QVERIFY(f3.right()->files()->fileModel()->naturalOrder());
+        QVERIFY(f3.right()->files()->fileModel()->foldersFirst());
+    }
+}
 
 QTEST_MAIN(TestMainWindow)
 #include "mainwindow.moc"

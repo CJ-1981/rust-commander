@@ -1144,12 +1144,31 @@ QRect FileView::rowRect(const QModelIndex &index) const
                  rowHeight(index.row()));
 }
 
+QString FileView::emptyMessageFor(bool loading, const QString &error, int listedEntries)
+{
+    if (!loading && error.isEmpty() && listedEntries == 0) {
+        return tr("This folder is empty");
+    }
+    return QString();
+}
+
 void FileView::paintEvent(QPaintEvent *event)
 {
     if (qEnvironmentVariableIsSet("RC_PAINT_PROBE")) {
         qWarning() << "PROBE paint rect" << event->rect();
     }
     QTableView::paintEvent(event);
+
+    if (m_model) {
+        const auto *source = qobject_cast<FileModel *>(m_model->sourceModel());
+        const int listedEntries = source ? source->rowCount() : 0;
+        const QString emptyMsg = emptyMessageFor(m_model->isLoading(), m_model->error(), listedEntries);
+        if (!emptyMsg.isEmpty()) {
+            QPainter emptyPainter(viewport());
+            emptyPainter.setPen(palette().color(QPalette::Disabled, QPalette::Text));
+            emptyPainter.drawText(viewport()->rect(), Qt::AlignCenter, emptyMsg);
+        }
+    }
 
     const bool dropOnRow = m_dropRow >= 0;
     const bool rubber = m_press == Press::Rubber && !m_rubber.isNull();

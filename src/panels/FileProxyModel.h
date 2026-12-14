@@ -21,6 +21,12 @@ public:
     bool showHidden() const { return m_showHidden; }
     void setShowHidden(bool show);
 
+    bool naturalOrder() const { return m_naturalOrder; }
+    void setNaturalOrder(bool natural);
+
+    bool foldersFirst() const { return m_foldersFirst; }
+    void setFoldersFirst(bool foldersFirst);
+
     // Words the names must contain; "*" and "?" act as wildcards.
     QString filterText() const { return m_filterText; }
     void setFilterText(const QString &text);
@@ -48,6 +54,8 @@ private:
     void refilter();
 
     bool m_showHidden = false;
+    bool m_naturalOrder = true;
+    bool m_foldersFirst = true;
     QString m_filterText;
     QList<QRegularExpression> m_terms;
     QCollator m_collator;
