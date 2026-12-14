@@ -308,11 +308,25 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     }
     m_right->setTabFlags(paneFlagsOf(Settings::tabFlags(1)));
     const QByteArray divider = Settings::restoreLayout(this);
+    const bool stacked = Settings::stackedLayout();
     if (!divider.isEmpty()) {
         m_splitter->restoreState(divider);
     } else {
         m_splitter->setSizes({1, 1});
     }
+    m_splitter->setOrientation(stacked ? Qt::Vertical : Qt::Horizontal);
+    if (!divider.isEmpty()) {
+        if (stacked) {
+            m_dividerVertical = divider;
+        } else {
+            m_dividerHorizontal = divider;
+        }
+    }
+    {
+        const QSignalBlocker blocker(m_actions.stackPanes);
+        m_actions.stackPanes->setChecked(stacked);
+    }
+    connect(m_splitter, &QSplitter::splitterMoved, this, [this](int, int) { captureDivider(); });
     // Each pane's column choice comes back beside its tabs; a pane that
     // never chose anything reads as today's four, extensions shown.
     m_left->files()->setColumnsShown(Settings::columns(0));
@@ -331,8 +345,17 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
         });
     }
     // The keys go to the file list, not to a button.
-    m_left->setFocusToFiles();
-    setActivePane(m_left);
+    const int hidden = Settings::hiddenPane();
+    PaneWidget *shown = m_left;
+    if (hidden == 0 || hidden == 1) {
+        PaneWidget *toHide = hidden == 0 ? m_left : m_right;
+        shown = hidden == 0 ? m_right : m_left;
+        toHide->hide();
+        const QSignalBlocker blocker(m_actions.secondPane);
+        m_actions.secondPane->setChecked(false);
+    }
+    shown->setFocusToFiles();
+    setActivePane(shown);
     // The remembered text size, said on every widget there is.
     Theme::applyTextScale(qBound(0.5, Settings::textScale(), 3.0));
 }
@@ -651,8 +674,23 @@ void MainWindow::createActions()
     make(&a.reopenTab, "refresh-cw", tr("Reopen closed tab"), {key("Ctrl+Shift+W")},
          [pane] { pane()->reopenClosedTab(); });
     make(&a.swapPanes, "arrow-left-right", tr("Swap panes"), {key("Ctrl+U")}, [this] {
-        // The first pane goes to the end, which makes it the right one.
-        m_splitter->insertWidget(1, m_splitter->widget(0));
+        const int leftIdx = m_splitter->indexOf(m_left);
+        const int rightIdx = m_splitter->indexOf(m_right);
+        if (leftIdx >= 0 && rightIdx >= 0) {
+            m_splitter->insertWidget(leftIdx, m_right);
+            m_splitter->insertWidget(rightIdx, m_left);
+        }
+        const bool leftHidden = !m_left->isVisible();
+        const bool rightHidden = !m_right->isVisible();
+        if (leftHidden || rightHidden) {
+            PaneWidget *wasHidden = leftHidden ? m_left : m_right;
+            PaneWidget *wasShown = leftHidden ? m_right : m_left;
+            wasShown->hide();
+            wasHidden->show();
+            Settings::setHiddenPane(wasShown == m_left ? 0 : 1);
+            setActivePane(wasHidden);
+            wasHidden->setFocusToFiles();
+        }
     });
     // Ctrl+D is Total Commander's hotlist: the list of folders, from where
     // the active pane jumps to one. Adding a folder is in the list itself.
@@ -764,6 +802,19 @@ void MainWindow::createActions()
     a.operations->setMenuRole(QAction::NoRole);
     a.operations->setEnabled(false);  // it exists while operations do
     connect(a.operations, &QAction::triggered, this, [this] { m_runner->showOperationsWindow(); });
+
+    a.secondPane = new QAction(tr("Second pane"), this);
+    a.secondPane->setMenuRole(QAction::NoRole);
+    a.secondPane->setCheckable(true);
+    a.secondPane->setChecked(true);
+    a.secondPane->setShortcut(key("Ctrl+Shift+U"));
+    connect(a.secondPane, &QAction::toggled, this, &MainWindow::setSecondPaneVisible);
+
+    a.stackPanes = new QAction(tr("One under the other"), this);
+    a.stackPanes->setMenuRole(QAction::NoRole);
+    a.stackPanes->setCheckable(true);
+    a.stackPanes->setChecked(false);
+    connect(a.stackPanes, &QAction::toggled, this, &MainWindow::setStacked);
 
     // What the panes' context menus offer, besides their own.
     const QList<QAction *> menuActions = {a.view,    a.edit,     a.rename,  a.copy,    a.move,
@@ -909,6 +960,8 @@ void MainWindow::createMenus()
     view->addAction(a.nextTab);
     view->addAction(a.previousTab);
     view->addAction(a.swapPanes);
+    view->addAction(a.secondPane);
+    view->addAction(a.stackPanes);
     view->addMenu(m_themeMenu);
 
 
@@ -1179,6 +1232,9 @@ void MainWindow::updatePreview()
 
 void MainWindow::switchPane(bool backwards)
 {
+    if (!m_left->isVisible() || !m_right->isVisible()) {
+        return;
+    }
     setActivePane(m_active == m_left ? m_right : m_left);
     m_active->setFocusToFiles();
 }
@@ -1522,6 +1578,56 @@ void MainWindow::removeWorkspace(const QString &name)
     Settings::setWorkspaces(kept);
 }
 
+// @MX:ANCHOR: [SPEC-PANELS-001] captures the two-pane divider only while both panes are shown.
+void MainWindow::captureDivider()
+{
+    if (!m_left->isVisible() || !m_right->isVisible()) {
+        return;
+    }
+    if (m_splitter->orientation() == Qt::Vertical) {
+        m_dividerVertical = m_splitter->saveState();
+    } else {
+        m_dividerHorizontal = m_splitter->saveState();
+    }
+}
+
+void MainWindow::setSecondPaneVisible(bool show)
+{
+    if (!show) {
+        captureDivider();
+        PaneWidget *toHide = m_active == m_left ? m_right : m_left;
+        toHide->hide();
+        Settings::setHiddenPane(toHide == m_left ? 0 : 1);
+    } else {
+        m_left->show();
+        m_right->show();
+        const QByteArray &state = m_splitter->orientation() == Qt::Vertical
+            ? m_dividerVertical
+            : m_dividerHorizontal;
+        if (!state.isEmpty()) {
+            m_splitter->restoreState(state);
+        } else {
+            m_splitter->setSizes({1, 1});
+        }
+        Settings::setHiddenPane(-1);
+    }
+}
+
+void MainWindow::setStacked(bool stacked)
+{
+    captureDivider();
+    m_splitter->setOrientation(stacked ? Qt::Vertical : Qt::Horizontal);
+    if (m_left->isVisible() && m_right->isVisible()) {
+        const QByteArray &state = stacked ? m_dividerVertical : m_dividerHorizontal;
+        if (!state.isEmpty()) {
+            m_splitter->restoreState(state);
+        } else {
+            m_splitter->setSizes({1, 1});
+        }
+    }
+    Settings::setStackedLayout(stacked);
+}
+
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == m_splitter->handle(1)) {
@@ -1648,6 +1754,10 @@ void MainWindow::closeEvent(QCloseEvent *event)
     Settings::setTabNames(1, tabNamesOf(m_right->tabStates()));
     Settings::setTabFlags(0, tabFlagsOf(m_left->tabFlags()));
     Settings::setTabFlags(1, tabFlagsOf(m_right->tabFlags()));
-    Settings::saveLayout(this, m_splitter->saveState());
+    captureDivider();
+    const QByteArray &divider = m_splitter->orientation() == Qt::Vertical
+        ? m_dividerVertical
+        : m_dividerHorizontal;
+    Settings::saveLayout(this, divider.isEmpty() ? m_splitter->saveState() : divider);
     event->accept();
 }

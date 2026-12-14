@@ -343,6 +343,23 @@ private slots:
     // ---- the pane's column choice is remembered (SPEC-COLS-001) ----
     void selectGroupAndRenameKeepTheWholeName();
     void theColumnChoiceIsStoredAndRestored();
+
+    // ---- single panel and stacked layout (SPEC-PANELS-001) ----
+    void theSinglePaneChoiceIsRememberedBetweenStarts();
+    void anOldStoreStartsSideBySideWithBothPanes();
+    void theStackedChoiceAndItsDividerAreRememberedBetweenStarts();
+    void theSecondPaneHidesAndTheActivePaneStays();
+    void theSecondPaneHasItsKey();
+    void bringingTheSecondPaneBackRestoresTheDividerItHad();
+    void stackedPutsOneUnderTheOtherAndBackKeepsThePanes();
+    void theDividerDoubleClickGivesEqualSizesStacked();
+    void hideFlipShowFlipBackKeepsBothDividers();
+    void tabWithOnePanelShownStaysWhereItIs();
+    void theHiddenPaneKeepsItsTabsAndStillReceivesTheCopies();
+    void theStoreKeepsTheTwoPaneDividerWhileOnePaneIsHidden();
+    void paneCommandsActTheSameStacked();
+    void swappingInASinglePanelBringsTheOtherPaneIn();
+    void applyingAWorkspaceChangesNoLayout();
     void aHandEditedColumnListCannotPutNameSecond();
     // ---- undo and redo: the actions and their contexts (SPEC-UNDO-001) ----
     void theEditMenuOpensWithUndoAndRedo();
@@ -3744,6 +3761,367 @@ void TestMainWindow::theHexWindowsCloseWithTheWindow()
     QVERIFY(f.window->close());
     QTRY_VERIFY_WITH_TIMEOUT(hex.isNull(), 5000);
     QVERIFY(f.dialogs.questions.isEmpty());
+}
+
+// ---- single panel and stacked layout (SPEC-PANELS-001) ----
+
+void TestMainWindow::theSinglePaneChoiceIsRememberedBetweenStarts()
+{
+    Fixture f;
+    f.left()->addTab(f.a);
+    f.right()->addTab(f.b);
+    const QStringList leftTabs = f.left()->tabPaths();
+    const QStringList rightTabs = f.right()->tabPaths();
+    Settings::setTabPaths(0, leftTabs);
+    Settings::setTabPaths(1, rightTabs);
+    Settings::setHiddenPane(0);
+    Settings::setStackedLayout(false);
+
+    MainWindow second(nullptr, &f.dialogs);
+    second.resize(1100, 700);
+    second.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&second));
+
+    QVERIFY(!second.leftPane()->isVisible());
+    QVERIFY(second.rightPane()->isVisible());
+    QCOMPARE(second.activePane(), second.rightPane());
+    QCOMPARE(QApplication::focusWidget(), second.rightPane()->files());
+    QCOMPARE(second.leftPane()->tabPaths(), leftTabs);
+    QCOMPARE(second.rightPane()->tabPaths(), rightTabs);
+
+    second.close();
+    QCOMPARE(Settings::tabPaths(0), leftTabs);
+    QCOMPARE(Settings::tabPaths(1), rightTabs);
+}
+
+void TestMainWindow::anOldStoreStartsSideBySideWithBothPanes()
+{
+    Fixture f;
+    QVERIFY(f.left()->isVisible());
+    QVERIFY(f.right()->isVisible());
+    QCOMPARE(f.window->splitter()->orientation(), Qt::Horizontal);
+    QCOMPARE(f.window->activePane(), f.left());
+    QCOMPARE(QApplication::focusWidget(), f.left()->files());
+}
+
+void TestMainWindow::theStackedChoiceAndItsDividerAreRememberedBetweenStarts()
+{
+    Fixture f;
+    Settings::setStackedLayout(true);
+    {
+        MainWindow first(nullptr, &f.dialogs);
+        first.resize(900, 900);
+        first.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&first));
+        QCOMPARE(first.splitter()->orientation(), Qt::Vertical);
+        first.splitter()->setSizes({250, 600});
+        QCoreApplication::processEvents();
+        first.close();
+    }
+
+    MainWindow second(nullptr, &f.dialogs);
+    second.resize(900, 900);
+    second.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&second));
+    QCOMPARE(second.splitter()->orientation(), Qt::Vertical);
+    QVERIFY(second.leftPane()->isVisible());
+    QVERIFY(second.rightPane()->isVisible());
+    const QList<int> sizes = second.splitter()->sizes();
+    QVERIFY(sizes.at(0) < sizes.at(1));
+}
+
+void TestMainWindow::theSecondPaneHidesAndTheActivePaneStays()
+{
+    Fixture f;
+    f.click(f.right(), QStringLiteral("note.txt"));
+    QCOMPARE(f.window->activePane(), f.right());
+    f.window->splitter()->setSizes({200, 900});
+    const QString rightFolder = f.right()->directory();
+    const QStringList rightTabs = f.right()->tabPaths();
+
+    f.window->actions().secondPane->trigger();
+
+    QVERIFY(!f.left()->isVisible());
+    QVERIFY(f.right()->isVisible());
+    QCOMPARE(f.window->activePane(), f.right());
+    QCOMPARE(f.right()->directory(), rightFolder);
+    QCOMPARE(f.right()->tabPaths(), rightTabs);
+    QCOMPARE(Settings::hiddenPane(), 0);
+}
+
+void TestMainWindow::theSecondPaneHasItsKey()
+{
+    Fixture f;
+    const QList<QKeySequence> keys = f.window->actions().secondPane->shortcuts();
+    QVERIFY(!keys.isEmpty());
+    QCOMPARE(keys.first(), QKeySequence(QStringLiteral("Ctrl+Shift+U")));
+    QVERIFY(f.window->actions().stackPanes->shortcuts().isEmpty());
+
+    QVERIFY(f.right()->isVisible());
+    const QByteArray portable = keys.first().toString(QKeySequence::PortableText).toUtf8();
+    pressSequence(f.window.get(), portable.constData());
+    QVERIFY(!f.right()->isVisible());
+    pressSequence(f.window.get(), portable.constData());
+    QVERIFY(f.right()->isVisible());
+}
+
+void TestMainWindow::bringingTheSecondPaneBackRestoresTheDividerItHad()
+{
+    Fixture f;
+    f.click(f.right(), QStringLiteral("note.txt"));
+    f.window->splitter()->setSizes({200, 900});
+    QCoreApplication::processEvents();
+    const QList<int> before = f.window->splitter()->sizes();
+
+    f.window->actions().secondPane->trigger();
+    QVERIFY(!f.left()->isVisible());
+
+    f.window->actions().secondPane->trigger();
+    QVERIFY(f.left()->isVisible());
+    QVERIFY(f.right()->isVisible());
+    const QList<int> after = f.window->splitter()->sizes();
+    QVERIFY(qAbs(after.at(0) - before.at(0)) <= 2);
+    QVERIFY(qAbs(after.at(1) - before.at(1)) <= 2);
+    QCOMPARE(f.window->activePane(), f.right());
+    QCOMPARE(Settings::hiddenPane(), -1);
+}
+
+void TestMainWindow::stackedPutsOneUnderTheOtherAndBackKeepsThePanes()
+{
+    Fixture f;
+    f.window->splitter()->setSizes({900, 200});
+    QCoreApplication::processEvents();
+    const QList<int> horizBefore = f.window->splitter()->sizes();
+    const QString leftFolder = f.left()->directory();
+    const QString rightFolder = f.right()->directory();
+    f.click(f.left(), QStringLiteral("one.txt"));
+    QTest::keyClick(f.left()->files(), Qt::Key_Space);
+
+    f.window->actions().stackPanes->trigger();
+    QCOMPARE(f.window->splitter()->orientation(), Qt::Vertical);
+    QVERIFY(f.left()->isVisible());
+    QVERIFY(f.right()->isVisible());
+    QCOMPARE(f.left()->directory(), leftFolder);
+    QCOMPARE(f.right()->directory(), rightFolder);
+    QCOMPARE(f.window->activePane(), f.left());
+    QVERIFY(!f.left()->selectedPaths().isEmpty());
+
+    f.window->actions().stackPanes->trigger();
+    QCOMPARE(f.window->splitter()->orientation(), Qt::Horizontal);
+    const QList<int> horizAfter = f.window->splitter()->sizes();
+    QVERIFY(qAbs(horizAfter.at(0) - horizBefore.at(0)) <= 2);
+    QVERIFY(qAbs(horizAfter.at(1) - horizBefore.at(1)) <= 2);
+}
+
+void TestMainWindow::theDividerDoubleClickGivesEqualSizesStacked()
+{
+    Fixture f;
+    f.window->resize(900, 900);
+    f.window->actions().stackPanes->trigger();
+    f.window->splitter()->setSizes({200, 650});
+    QCoreApplication::processEvents();
+
+    QWidget *handle = f.window->splitter()->handle(1);
+    QTest::mouseDClick(handle, Qt::LeftButton);
+    QCoreApplication::processEvents();
+
+    const QList<int> sizes = f.window->splitter()->sizes();
+    QVERIFY(qAbs(sizes.at(0) - sizes.at(1)) <= 1);
+}
+
+void TestMainWindow::hideFlipShowFlipBackKeepsBothDividers()
+{
+    Fixture f;
+    f.window->resize(1100, 900);
+    f.window->splitter()->setSizes({200, 900});
+    QCoreApplication::processEvents();
+    const QList<int> horizExpected = f.window->splitter()->sizes();
+
+    // Hide right pane, flip to vertical, show right pane
+    f.window->actions().secondPane->trigger();
+    QVERIFY(!f.right()->isVisible());
+    f.window->actions().stackPanes->trigger();
+    QCOMPARE(f.window->splitter()->orientation(), Qt::Vertical);
+    QVERIFY(!f.right()->isVisible());
+    f.window->actions().secondPane->trigger();
+    QVERIFY(f.right()->isVisible());
+
+    // Set vertical divider while both panes are shown
+    f.window->splitter()->setSizes({300, 600});
+    QCoreApplication::processEvents();
+    const QList<int> vertExpected = f.window->splitter()->sizes();
+
+    // Flip back to horizontal, then back to vertical
+    f.window->actions().stackPanes->trigger();
+    QCOMPARE(f.window->splitter()->orientation(), Qt::Horizontal);
+    const QList<int> horizActual = f.window->splitter()->sizes();
+    QVERIFY(qAbs(horizActual.at(0) - horizExpected.at(0)) <= 2);
+    QVERIFY(qAbs(horizActual.at(1) - horizExpected.at(1)) <= 2);
+
+    f.window->actions().stackPanes->trigger();
+    QCOMPARE(f.window->splitter()->orientation(), Qt::Vertical);
+    const QList<int> vertActual = f.window->splitter()->sizes();
+    QVERIFY(qAbs(vertActual.at(0) - vertExpected.at(0)) <= 2);
+    QVERIFY(qAbs(vertActual.at(1) - vertExpected.at(1)) <= 2);
+}
+
+void TestMainWindow::tabWithOnePanelShownStaysWhereItIs()
+{
+    Fixture f;
+    f.window->actions().secondPane->trigger();
+    QVERIFY(!f.right()->isVisible());
+    QCOMPARE(f.window->activePane(), f.left());
+
+    QTest::keyClick(f.window.get(), Qt::Key_Tab);
+    QCOMPARE(f.window->activePane(), f.left());
+    QCOMPARE(QApplication::focusWidget(), f.left()->files());
+    QVERIFY(!f.right()->isVisible());
+    QCOMPARE(Settings::hiddenPane(), 1);
+
+    QTest::keyClick(f.window.get(), Qt::Key_Tab, Qt::ShiftModifier);
+    QCOMPARE(f.window->activePane(), f.left());
+    QCOMPARE(QApplication::focusWidget(), f.left()->files());
+    QVERIFY(!f.right()->isVisible());
+    QCOMPARE(Settings::hiddenPane(), 1);
+}
+
+void TestMainWindow::theHiddenPaneKeepsItsTabsAndStillReceivesTheCopies()
+{
+    Fixture f;
+    f.right()->addTab(f.b);
+    const QStringList rightTabs = f.right()->tabPaths();
+
+    f.window->actions().secondPane->trigger();
+    QVERIFY(!f.right()->isVisible());
+    QCOMPARE(f.right()->tabPaths(), rightTabs);
+
+    // Copy one.txt to hidden right pane with F5
+    f.click(f.left(), QStringLiteral("one.txt"));
+    QTest::keyClick(f.left()->files(), Qt::Key_F5);
+    QTRY_VERIFY(QFileInfo::exists(f.b + QStringLiteral("/one.txt")));
+    QVERIFY(QFileInfo::exists(f.a + QStringLiteral("/one.txt")));
+    QCOMPARE(f.right()->tabPaths(), rightTabs);
+
+    // Move two.txt to hidden right pane with F6
+    f.click(f.left(), QStringLiteral("two.txt"));
+    QTest::keyClick(f.left()->files(), Qt::Key_F6);
+    QTRY_VERIFY(QFileInfo::exists(f.b + QStringLiteral("/two.txt")));
+    QVERIFY(!QFileInfo::exists(f.a + QStringLiteral("/two.txt")));
+
+    // Same-folder F5 notice
+    f.left()->addTab(f.b);
+    QTRY_COMPARE(f.left()->directory(), f.b);
+    QVERIFY(f.settle());
+    f.click(f.left(), QStringLiteral("one.txt"));
+    f.dialogs.told.clear();
+    QTest::keyClick(f.left()->files(), Qt::Key_F5);
+    QVERIFY(!f.dialogs.told.isEmpty());
+
+    // Bring back right pane
+    f.window->actions().secondPane->trigger();
+    QVERIFY(f.right()->isVisible());
+    QCOMPARE(f.right()->tabPaths(), rightTabs);
+}
+
+void TestMainWindow::theStoreKeepsTheTwoPaneDividerWhileOnePaneIsHidden()
+{
+    Fixture f;
+    f.window->splitter()->setSizes({300, 800});
+    QCoreApplication::processEvents();
+    const QList<int> expected = f.window->splitter()->sizes();
+
+    f.window->actions().secondPane->trigger();
+    QVERIFY(!f.right()->isVisible());
+    f.window->close();
+
+    QMainWindow probe;
+    probe.resize(f.window->size());
+    auto *checker = new QSplitter(&probe);
+    checker->addWidget(new QWidget);
+    checker->addWidget(new QWidget);
+    probe.setCentralWidget(checker);
+    probe.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&probe));
+    const QByteArray saved = Settings::restoreLayout(&probe);
+    QVERIFY(!saved.isEmpty());
+    checker->restoreState(saved);
+    const QList<int> actual = checker->sizes();
+    const double expectedRatio = double(expected.at(0)) / (expected.at(0) + expected.at(1));
+    const double actualRatio = double(actual.at(0)) / (actual.at(0) + actual.at(1));
+    QVERIFY(qAbs(actualRatio - expectedRatio) <= 0.01);
+}
+
+void TestMainWindow::paneCommandsActTheSameStacked()
+{
+    Fixture f;
+    f.window->actions().stackPanes->trigger();
+    QCOMPARE(f.window->splitter()->orientation(), Qt::Vertical);
+
+    // F5 copies into the other pane's folder
+    f.click(f.left(), QStringLiteral("one.txt"));
+    QTest::keyClick(f.left()->files(), Qt::Key_F5);
+    QTRY_VERIFY(QFileInfo::exists(f.b + QStringLiteral("/one.txt")));
+
+    // F7 makes a folder in the active pane
+    f.dialogs.text = QStringLiteral("stacked_dir");
+    QTest::keyClick(f.left()->files(), Qt::Key_F7);
+    QTRY_VERIFY(QFileInfo::exists(f.a + QStringLiteral("/stacked_dir")));
+
+    // Swap panes exchanges widget order
+    const int leftIdxBefore = f.window->splitter()->indexOf(f.left());
+    const int rightIdxBefore = f.window->splitter()->indexOf(f.right());
+    f.window->actions().swapPanes->trigger();
+    QCOMPARE(f.window->splitter()->indexOf(f.left()), rightIdxBefore);
+    QCOMPARE(f.window->splitter()->indexOf(f.right()), leftIdxBefore);
+}
+
+void TestMainWindow::swappingInASinglePanelBringsTheOtherPaneIn()
+{
+    Fixture f;
+    const QString rightFolder = f.right()->directory();
+    const QStringList rightTabs = f.right()->tabPaths();
+    f.window->actions().secondPane->trigger();
+    QVERIFY(!f.right()->isVisible());
+
+    f.window->actions().swapPanes->trigger();
+    QVERIFY(!f.left()->isVisible());
+    QVERIFY(f.right()->isVisible());
+    QCOMPARE(f.right()->directory(), rightFolder);
+    QCOMPARE(f.right()->tabPaths(), rightTabs);
+    QCOMPARE(Settings::hiddenPane(), 0);
+    QCOMPARE(f.window->activePane(), f.right());
+    QCOMPARE(QApplication::focusWidget(), f.right()->files());
+}
+
+void TestMainWindow::applyingAWorkspaceChangesNoLayout()
+{
+    Fixture f;
+    f.window->actions().stackPanes->trigger();
+    f.window->actions().secondPane->trigger();
+    QCOMPARE(f.window->splitter()->orientation(), Qt::Vertical);
+    QVERIFY(!f.right()->isVisible());
+
+    Settings::Workspace ws;
+    ws.name = QStringLiteral("LayoutKeep");
+    ws.left = {Settings::WorkspaceTab{f.a, QString()}};
+    ws.right = {Settings::WorkspaceTab{f.b, QString()}};
+    Settings::setWorkspaces({ws});
+
+    f.left()->goHome();
+    f.right()->goHome();
+    f.window->workspacesMenu()->aboutToShow();
+    for (QAction *act : f.window->workspacesMenu()->actions()) {
+        if (act->text() == QStringLiteral("LayoutKeep")) {
+            act->trigger();
+            break;
+        }
+    }
+
+    QCOMPARE(f.left()->directory(), f.a);
+    QCOMPARE(f.right()->directory(), f.b);
+    QCOMPARE(f.window->splitter()->orientation(), Qt::Vertical);
+    QVERIFY(!f.right()->isVisible());
+    QCOMPARE(f.window->activePane(), f.left());
 }
 
 QTEST_MAIN(TestMainWindow)

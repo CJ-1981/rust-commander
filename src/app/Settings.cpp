@@ -346,6 +346,26 @@ void Settings::setWorkspaces(const QVector<Workspace> &workspaces)
     s.endGroup();
 }
 
+bool Settings::stackedLayout()
+{
+    return values().value("layout/stacked", false).toBool();
+}
+
+void Settings::setStackedLayout(bool stacked)
+{
+    values().setValue("layout/stacked", stacked);
+}
+
+int Settings::hiddenPane()
+{
+    return values().value("layout/hiddenPane", -1).toInt();
+}
+
+void Settings::setHiddenPane(int pane)
+{
+    values().setValue("layout/hiddenPane", pane);
+}
+
 void Settings::saveLayout(QMainWindow *window, const QByteArray &splitterState)
 {
     QSettings &s = values();
