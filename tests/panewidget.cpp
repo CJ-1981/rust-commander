@@ -434,6 +434,7 @@ class TestPaneWidget : public QObject {
 
 private slots:
     void initTestCase();
+    void showBasketEntersBasketModeAndFormatsStatus();
     void showsTheFolder();
     void spaceMarksAFolderAndTellsHowBigItIs();
     void theFolderTreeFollowsAndClicksNavigate();
@@ -3087,6 +3088,23 @@ void TestPaneWidget::theToolBarMenuOffersCustomize()
     f.pane.fillToolBarMenu(&menu);
     QCOMPARE(menu.actions().size(), 1);
     QCOMPARE(menu.actions()[0]->text(), QStringLiteral("Customize tool bar…"));
+}
+
+void TestPaneWidget::showBasketEntersBasketModeAndFormatsStatus()
+{
+    Fixture f;
+    f.pane.showBasket({});
+    QVERIFY(f.pane.showsBasket());
+    QCOMPARE(f.pane.files()->model()->rowCount(), 0);
+    QCOMPARE(f.pane.statusLabel()->text(), QStringLiteral("Basket: empty"));
+
+    f.pane.showBasket({f.path("a/one.txt"), f.path("b/three.txt")});
+    QVERIFY(f.pane.showsBasket());
+    QCOMPARE(f.pane.files()->model()->rowCount(), 2);
+    QTRY_VERIFY(f.pane.statusLabel()->text().contains(QStringLiteral("Basket: 2 items")));
+
+    QTest::keyClick(f.pane.files(), Qt::Key_Escape);
+    QVERIFY(!f.pane.showsBasket());
 }
 
 QTEST_MAIN(TestPaneWidget)

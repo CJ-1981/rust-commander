@@ -125,6 +125,8 @@ add_library(app_core STATIC
     src/ops/Clipboard.h
     src/ops/ClipboardHistory.cpp
     src/ops/ClipboardHistory.h
+    src/ops/FileBasket.cpp
+    src/ops/FileBasket.h
     src/ops/FileOps.cpp
     src/ops/FileOps.h
     src/ops/OperationRunner.cpp
@@ -250,7 +252,7 @@ if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     set(APP_TESTS filemodel flatmodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer previewpane
                   multirename duplicates checksum clipboard cliphist filesearch compare dialogs commandline archives
-                  operationswindow thumbnails imageviewer undojournal foldercompare hex sftp)
+                  operationswindow thumbnails imageviewer undojournal foldercompare hex sftp filebasket)
     if(APPLE)
         list(APPEND APP_TESTS spotlightsearch)
     endif()

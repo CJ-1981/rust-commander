@@ -17,6 +17,7 @@ class QMenu;
 class Updater;
 class QSplitter;
 class Dialogs;
+class FileBasket;
 class FileClipboard;
 class ClipboardHistory;
 class ClipboardHistoryWindow;
@@ -62,6 +63,10 @@ public:
         QAction *typePath = nullptr;
         QAction *flat = nullptr;
         QAction *bigFiles = nullptr;
+        QAction *addToBasket = nullptr;
+        QAction *showBasket = nullptr;
+        QAction *removeFromBasket = nullptr;
+        QAction *clearBasket = nullptr;
 #ifdef Q_OS_MACOS
         QAction *spotlightSearch = nullptr;
         QAction *recents = nullptr;
@@ -135,6 +140,7 @@ public:
     // The pane the shortcuts act on: the one that was used last.
     PaneWidget *activePane() const { return m_active; }
     const Actions &actions() const { return m_actions; }
+    FileBasket *basket() const { return m_basket; }
     // What Copy and Cut put aside, for Paste in either pane.
     FileClipboard *fileClipboard() const { return m_clipboard; }
     ClipboardHistory *clipboardHistory() const { return m_history; }
@@ -204,6 +210,7 @@ private:
     ClipboardHistory *m_history = nullptr;
     ClipboardHistoryWindow *m_historyWindow = nullptr;
     UndoJournal *m_undoJournal = nullptr;
+    FileBasket *m_basket = nullptr;
     Actions m_actions;
     QMenu *m_volumes = nullptr;
     QMenu *m_favorites = nullptr;
