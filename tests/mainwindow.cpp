@@ -38,6 +38,11 @@
 #include "app/MainWindow.h"
 #include "ops/Archives.h"
 #include "app/Settings.h"
+#include "app/SettingsDialog.h"
+#include <QCheckBox>
+#include <QComboBox>
+#include <QRadioButton>
+#include <QStackedWidget>
 #include "app/Theme.h"
 #include "ops/Clipboard.h"
 #include "ops/OperationRunner.h"
@@ -345,6 +350,17 @@ private slots:
     void returnOnNothingAndOnADisabledRowDoesNothing();
     void commandsRunFromThePaletteComeFirstNextTime();
     void theClosedPaletteTakesNoKeystrokeAndFocusComesBack();
+    void settingsOpenFromMenuAndKeyAndLeaveThePanesAlone();
+    void typingFindsARowOnAnotherPageAndSaysWhenNothingMatches();
+    void aDialogRowDoesWhatTheMenuCommandDoes();
+    void theShortcutPageListsEveryMenuCommandWithoutAHandList();
+    void aChangedKeyRunsTheCommandFromTheNewKeyAndShowsEverywhere();
+    void noToolTipOrPlaceholderKeepsAnOldKey();
+    void aKeyAnotherCommandCarriesIsRefusedAndNamed();
+    void theFixedKeysAreRefusedAndTheClipboardTrioKeepsItsContext();
+    void oneDefaultComesBackAndResetAllBringsEveryOneBack();
+    void aChangedKeySurvivesARestartAndAnOldStoreChangesNothing();
+    void aWindowBuiltOverAStoreStillKnowsTheBornKeysAndResetsToThem();
 
 private:
     QTemporaryDir m_settings;
@@ -3177,7 +3193,6 @@ void TestMainWindow::compareFoldersOpensWithBothPaneFolders()
     const auto &a = f.window->actions();
     QVERIFY(a.compareFolders != nullptr);
     QCOMPARE(a.compareFolders->text(), QStringLiteral("Compare folders"));
-{
     QAction aNewFolder(QStringLiteral("New folder"));
     QAction aCopy(QStringLiteral("Copy"));
     aCopy.setShortcut(QKeySequence(Qt::Key_F5));
@@ -3453,12 +3468,10 @@ void TestMainWindow::returnOnNothingAndOnADisabledRowDoesNothing()
 }
 
 void TestMainWindow::commandsRunFromThePaletteComeFirstNextTime()
->>>>>>> subagent-PALETTE-001-Implementer-self-6f428e99
 {
     Fixture f;
     QVERIFY(f.ready);
 
-<<<<<<< HEAD
     const auto &a = f.window->actions();
     QVERIFY(a.compareFolders != nullptr);
     QCOMPARE(a.compareFolders->text(), QStringLiteral("Compare folders"));
@@ -3599,7 +3612,10 @@ void TestMainWindow::typingShowsTheCommandsThatCarryEveryWord()
     Fixture f;
     QVERIFY(f.ready);
 
-    QStringList names;
+    auto *pal = f.window->findChild<CommandPalette *>();
+    QVERIFY(pal != nullptr);
+    pressSequence(f.window.get(), qPrintable(f.window->actions().palette->shortcut().toString()));
+    QTest::keyClicks(pal->field(), QStringLiteral("Swap panes"));
     QTest::keyClick(pal->field(), Qt::Key_Return);
     QVERIFY(!pal->isVisible());
 
@@ -3645,7 +3661,351 @@ void TestMainWindow::theClosedPaletteTakesNoKeystrokeAndFocusComesBack()
     QVERIFY(!pal->isVisible());
     QCOMPARE(QApplication::activePopupWidget(), nullptr);
     QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(f.left()->files()));
->>>>>>> subagent-PALETTE-001-Implementer-self-6f428e99
+}
+
+// ---- settings dialog (SPEC-SETTINGS-001) ----
+
+void TestMainWindow::settingsOpenFromMenuAndKeyAndLeaveThePanesAlone()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const QList<int> sizesBefore = f.window->splitter()->sizes();
+    const auto &a = f.window->actions();
+    QVERIFY(a.settings != nullptr);
+
+    pressSequence(f.window.get(), qPrintable(a.settings->shortcut().toString()));
+    QApplication::processEvents();
+    auto *dlg = f.window->findChild<SettingsDialog *>();
+    QVERIFY(dlg != nullptr && dlg->isVisible());
+    QVERIFY(dlg->searchField()->text().isEmpty());
+    QCOMPARE(f.window->splitter()->sizes(), sizesBefore);
+
+    // Window still reacts while dialog is open.
+    a.swapPanes->trigger();
+    QApplication::processEvents();
+    QVERIFY(f.window->splitter()->widget(0) == f.right());
+
+    QTest::keyClick(dlg->searchField(), Qt::Key_Escape);
+    QVERIFY(!dlg->isVisible());
+    f.window->activateWindow();
+    QApplication::processEvents();
+    QCOMPARE(QApplication::focusWidget(), static_cast<QWidget *>(f.window->activePane()->files()));
+
+    a.settings->trigger();
+    QApplication::processEvents();
+    QVERIFY(dlg->isVisible());
+
+    a.settings->trigger();
+    QApplication::processEvents();
+    QCOMPARE(f.window->findChildren<SettingsDialog *>().size(), 1);
+    dlg->close();
+}
+
+void TestMainWindow::typingFindsARowOnAnotherPageAndSaysWhenNothingMatches()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.window->actions().settings->trigger();
+    QApplication::processEvents();
+    auto *dlg = f.window->findChild<SettingsDialog *>();
+    QVERIFY(dlg != nullptr && dlg->isVisible());
+
+    QTest::keyClicks(dlg->searchField(), QStringLiteral("term"));
+    QCOMPARE(dlg->pageStack()->currentIndex(), static_cast<int>(SettingsDialog::Terminal));
+    QVERIFY(!dlg->nothingMatchesLabel()->isVisible());
+
+    dlg->searchField()->clear();
+    QTest::keyClicks(dlg->searchField(), QStringLiteral("font"));
+    QCOMPARE(dlg->pageStack()->currentIndex(), static_cast<int>(SettingsDialog::Appearance));
+
+    dlg->searchField()->clear();
+    QTest::keyClicks(dlg->searchField(), QStringLiteral("zzzz"));
+    QVERIFY(dlg->nothingMatchesLabel()->isVisible());
+
+    dlg->searchField()->clear();
+    QVERIFY(!dlg->nothingMatchesLabel()->isVisible());
+    for (const auto &r : dlg->rows()) {
+        const auto m = SettingsDialog::matches(dlg->rows(), r.label);
+        QVERIFY(!m.isEmpty());
+    }
+    dlg->close();
+}
+
+void TestMainWindow::aDialogRowDoesWhatTheMenuCommandDoes()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.window->actions().settings->trigger();
+    QApplication::processEvents();
+    auto *dlg = f.window->findChild<SettingsDialog *>();
+    QVERIFY(dlg != nullptr && dlg->isVisible());
+    QCOMPARE(dlg->rows().size(), 8);
+
+    // Theme mode -> Dark
+    for (auto *rb : dlg->findChildren<QRadioButton *>()) {
+        if (rb->text() == QStringLiteral("Dark")) {
+            rb->setChecked(true);
+            break;
+        }
+    }
+    QCOMPARE(Settings::themeMode(), Theme::Mode::Dark);
+
+    // Scheme -> monokai
+    QComboBox *schemeCombo = nullptr;
+    for (auto *c : dlg->findChildren<QComboBox *>()) {
+        if (c->findData(QStringLiteral("monokai")) >= 0) {
+            schemeCombo = c;
+            break;
+        }
+    }
+    QVERIFY(schemeCombo != nullptr);
+    schemeCombo->setCurrentIndex(schemeCombo->findData(QStringLiteral("monokai")));
+    QCOMPARE(Settings::scheme(), QStringLiteral("monokai"));
+
+    // Text size +
+    const double scaleBefore = Settings::textScale();
+    for (auto *btn : dlg->findChildren<QPushButton *>()) {
+        if (btn->text() == QStringLiteral("+")) {
+            btn->click();
+            break;
+        }
+    }
+    QVERIFY(Settings::textScale() > scaleBefore);
+
+    // Hidden files, folder tree, updates
+    const bool hiddenBefore = f.window->activePane()->showsHidden();
+    const bool treeBefore = Settings::folderTree();
+    const bool updatesBefore = Settings::updatesAtStart();
+    for (auto *cb : dlg->findChildren<QCheckBox *>()) {
+        if (cb->text().contains(QStringLiteral("hidden"), Qt::CaseInsensitive)
+            || cb->text().contains(QStringLiteral("tree"), Qt::CaseInsensitive)
+            || cb->text().contains(QStringLiteral("updates"), Qt::CaseInsensitive)) {
+            cb->toggle();
+        }
+    }
+    QCOMPARE(f.window->activePane()->showsHidden(), !hiddenBefore);
+    QCOMPARE(Settings::folderTree(), !treeBefore);
+    QCOMPARE(Settings::updatesAtStart(), !updatesBefore);
+
+    QVERIFY(dlg->isVisible());
+    dlg->close();
+}
+
+void TestMainWindow::theShortcutPageListsEveryMenuCommandWithoutAHandList()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.window->actions().settings->trigger();
+    QApplication::processEvents();
+    auto *dlg = f.window->findChild<SettingsDialog *>();
+    QVERIFY(dlg != nullptr);
+    dlg->pageStack()->setCurrentIndex(SettingsDialog::Shortcuts);
+
+    const auto gathered = f.window->gatherCommands();
+    int expectedCount = 0;
+    for (const auto &c : gathered) {
+        if (!c.keys.isEmpty())
+            ++expectedCount;
+    }
+    QVERIFY(expectedCount > 30);
+
+    // Menuless commandLine is absent from the shortcut page.
+    QVERIFY(dlg->findChild<QPushButton *>(QStringLiteral("shortcutKey_commandLine")) == nullptr);
+    QVERIFY(dlg->findChild<QPushButton *>(QStringLiteral("shortcutKey_rename")) != nullptr);
+    dlg->close();
+}
+
+void TestMainWindow::aChangedKeyRunsTheCommandFromTheNewKeyAndShowsEverywhere()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.window->actions().settings->trigger();
+    QApplication::processEvents();
+    auto *dlg = f.window->findChild<SettingsDialog *>();
+    QVERIFY(dlg != nullptr);
+
+    QAction *rename = f.window->actions().rename;
+    QVERIFY(dlg->applyShortcutOverride(rename, QKeySequence(QStringLiteral("Ctrl+J"))));
+    QCOMPARE(rename->shortcut(), QKeySequence(QStringLiteral("Ctrl+J")));
+    QVERIFY(rename->toolTip().endsWith(QStringLiteral("(Ctrl+J)")));
+    dlg->close();
+    f.window->activateWindow();
+    QApplication::processEvents();
+
+    QSignalSpy triggeredSpy(rename, &QAction::triggered);
+    pressSequence(f.window.get(), "Ctrl+J");
+    QCOMPARE(triggeredSpy.count(), 1);
+
+    triggeredSpy.clear();
+    pressSequence(f.window.get(), "Shift+F6");
+    QCOMPARE(triggeredSpy.count(), 0);
+}
+
+void TestMainWindow::noToolTipOrPlaceholderKeepsAnOldKey()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.window->actions().settings->trigger();
+    QApplication::processEvents();
+    auto *dlg = f.window->findChild<SettingsDialog *>();
+    QVERIFY(dlg != nullptr);
+
+    QVERIFY(dlg->applyShortcutOverride(f.window->actions().newTab, QKeySequence(QStringLiteral("Ctrl+Shift+N"))));
+    QVERIFY(dlg->applyShortcutOverride(f.window->actions().closeTab, QKeySequence(QStringLiteral("Ctrl+Shift+G"))));
+    QVERIFY(dlg->applyShortcutOverride(f.window->actions().filter, QKeySequence(QStringLiteral("Ctrl+Shift+F"))));
+
+    for (auto *btn : f.window->findChildren<QToolButton *>()) {
+        QVERIFY(!btn->toolTip().contains(QStringLiteral("(Ctrl+T)")));
+        QVERIFY(!btn->toolTip().contains(QStringLiteral("(Ctrl+W)")));
+    }
+    for (auto *le : f.window->findChildren<QLineEdit *>()) {
+        QVERIFY(!le->placeholderText().contains(QStringLiteral("(Ctrl+F)")));
+    }
+    dlg->close();
+}
+
+void TestMainWindow::aKeyAnotherCommandCarriesIsRefusedAndNamed()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.window->actions().settings->trigger();
+    QApplication::processEvents();
+    auto *dlg = f.window->findChild<SettingsDialog *>();
+    QVERIFY(dlg != nullptr);
+
+    QAction *filter = f.window->actions().filter;
+    f.dialogs.told.clear();
+    QVERIFY(!dlg->applyShortcutOverride(filter, f.window->actions().swapPanes->shortcut()));
+    QCOMPARE(f.dialogs.told.size(), 1);
+    QVERIFY(f.dialogs.told.first().contains(QStringLiteral("Swap panes")));
+
+    // Re-capturing own key is a no-op commit.
+    QVERIFY(dlg->applyShortcutOverride(filter, filter->shortcut()));
+
+    // Menuless commandLine key is refused.
+    f.dialogs.told.clear();
+    QVERIFY(!dlg->applyShortcutOverride(filter, f.window->actions().commandLine->shortcut()));
+    QCOMPARE(f.dialogs.told.size(), 1);
+
+    // Cross-context collision: Rename takes Ctrl+J, Paste cannot take Ctrl+J.
+    QVERIFY(dlg->applyShortcutOverride(f.window->actions().rename, QKeySequence(QStringLiteral("Ctrl+J"))));
+    f.dialogs.told.clear();
+    QVERIFY(!dlg->applyShortcutOverride(f.window->actions().paste, QKeySequence(QStringLiteral("Ctrl+J"))));
+    QCOMPARE(f.dialogs.told.size(), 1);
+    QVERIFY(f.dialogs.told.first().contains(QStringLiteral("Rename")));
+    dlg->close();
+}
+
+void TestMainWindow::theFixedKeysAreRefusedAndTheClipboardTrioKeepsItsContext()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.window->actions().settings->trigger();
+    QApplication::processEvents();
+    auto *dlg = f.window->findChild<SettingsDialog *>();
+    QVERIFY(dlg != nullptr);
+
+    QAction *filter = f.window->actions().filter;
+    QVERIFY(!dlg->applyShortcutOverride(filter, QKeySequence(Qt::Key_Tab)));
+    QVERIFY(!dlg->applyShortcutOverride(filter, QKeySequence(Qt::Key_G)));
+#ifdef Q_OS_MACOS
+    QVERIFY(!dlg->applyShortcutOverride(filter, QKeySequence(QStringLiteral("Ctrl+H"))));
+#endif
+#ifdef Q_OS_WIN
+    QVERIFY(!dlg->applyShortcutOverride(filter, QKeySequence(QStringLiteral("Alt+F4"))));
+    QVERIFY(!dlg->applyShortcutOverride(filter, QKeySequence(Qt::Key_F10)));
+#endif
+
+    QVERIFY(dlg->applyShortcutOverride(f.window->actions().paste, QKeySequence(QStringLiteral("Ctrl+E"))));
+    QCOMPARE(f.window->actions().paste->shortcutContext(), Qt::WidgetWithChildrenShortcut);
+    dlg->close();
+}
+
+void TestMainWindow::oneDefaultComesBackAndResetAllBringsEveryOneBack()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    f.window->actions().settings->trigger();
+    QApplication::processEvents();
+    auto *dlg = f.window->findChild<SettingsDialog *>();
+    QVERIFY(dlg != nullptr);
+
+    const QList<QKeySequence> bornRename = f.window->actions().rename->shortcuts();
+    const QList<QKeySequence> bornPaste = f.window->actions().paste->shortcuts();
+
+    QVERIFY(dlg->applyShortcutOverride(f.window->actions().rename, QKeySequence(QStringLiteral("Ctrl+J"))));
+    QVERIFY(dlg->applyShortcutOverride(f.window->actions().paste, QKeySequence(QStringLiteral("Ctrl+E"))));
+
+    dlg->resetShortcut(f.window->actions().rename);
+    QCOMPARE(f.window->actions().rename->shortcuts(), bornRename);
+    QVERIFY(Settings::shortcutOverride(QStringLiteral("rename")).isEmpty());
+    QCOMPARE(f.window->actions().paste->shortcut(), QKeySequence(QStringLiteral("Ctrl+E")));
+
+    dlg->resetAllShortcuts();
+    QCOMPARE(f.window->actions().paste->shortcuts(), bornPaste);
+    for (const QString &k : Settings::values().allKeys())
+        QVERIFY(!k.startsWith(QStringLiteral("shortcuts/")));
+    dlg->close();
+}
+
+void TestMainWindow::aChangedKeySurvivesARestartAndAnOldStoreChangesNothing()
+{
+    {
+        Fixture f;
+        QVERIFY(f.ready);
+        f.window->actions().settings->trigger();
+        QApplication::processEvents();
+        auto *dlg = f.window->findChild<SettingsDialog *>();
+        QVERIFY(dlg != nullptr);
+        QVERIFY(dlg->applyShortcutOverride(f.window->actions().rename, QKeySequence(QStringLiteral("Ctrl+J"))));
+        dlg->close();
+    }
+
+    Fixture f2;
+    QVERIFY(f2.ready);
+    QCOMPARE(f2.window->actions().rename->shortcut(), QKeySequence(QStringLiteral("Ctrl+J")));
+    QVERIFY(f2.window->actions().rename->toolTip().endsWith(QStringLiteral("(Ctrl+J)")));
+
+    Settings::values().clear();
+    Fixture f3;
+    QVERIFY(f3.ready);
+    QVERIFY(f3.window->actions().rename->shortcut() != QKeySequence(QStringLiteral("Ctrl+J")));
+}
+
+void TestMainWindow::aWindowBuiltOverAStoreStillKnowsTheBornKeysAndResetsToThem()
+{
+    QList<QKeySequence> bornRename;
+    {
+        Fixture f;
+        QVERIFY(f.ready);
+        bornRename = f.window->actions().rename->shortcuts();
+        f.window->actions().settings->trigger();
+        QApplication::processEvents();
+        auto *dlg = f.window->findChild<SettingsDialog *>();
+        QVERIFY(dlg != nullptr);
+        QVERIFY(dlg->applyShortcutOverride(f.window->actions().rename, QKeySequence(QStringLiteral("Ctrl+J"))));
+        dlg->close();
+    }
+
+    Fixture f2;
+    QVERIFY(f2.ready);
+    QCOMPARE(f2.window->actions().rename->shortcut(), QKeySequence(QStringLiteral("Ctrl+J")));
+    f2.window->actions().settings->trigger();
+    QApplication::processEvents();
+    auto *dlg2 = f2.window->findChild<SettingsDialog *>();
+    QVERIFY(dlg2 != nullptr);
+    dlg2->resetShortcut(f2.window->actions().rename);
+    QCOMPARE(f2.window->actions().rename->shortcuts(), bornRename);
+    QVERIFY(Settings::shortcutOverride(QStringLiteral("rename")).isEmpty());
+    dlg2->close();
+
+    // Unknown stored id is ignored and left untouched.
+    Settings::values().clear();
+    Settings::setShortcutOverride(QStringLiteral("noSuchCommand"), QKeySequence(QStringLiteral("Ctrl+J")));
+    Fixture f3;
+    QVERIFY(f3.ready);
+    QCOMPARE(f3.window->actions().rename->shortcuts(), bornRename);
+    QCOMPARE(Settings::shortcutOverride(QStringLiteral("noSuchCommand")), QKeySequence(QStringLiteral("Ctrl+J")));
 }
 
 QTEST_MAIN(TestMainWindow)

@@ -24,6 +24,14 @@ bool open(const QString &path);
 // none could be started.
 bool openTerminal(const QString &folder);
 
+struct TerminalChoice {
+    QString id;
+    QString name;
+};
+
+// Terminals installed on this machine that openTerminal() can launch.
+QList<TerminalChoice> terminalChoices();
+
 // The terminal openTerminal() would start; false when there is none.
 bool terminalCommand(const QString &folder, QString *program, QStringList *arguments);
 

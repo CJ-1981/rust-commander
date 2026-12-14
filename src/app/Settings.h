@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QKeySequence>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
@@ -78,6 +79,15 @@ public:
     // Whether the app asks GitHub for a newer version at startup.
     static bool updatesAtStart();
     static void setUpdatesAtStart(bool check);
+
+    // The chosen terminal application id (bundle id on macOS, "wt"/"cmd" on Windows; empty = default).
+    static QString terminalApp();
+    static void setTerminalApp(const QString &id);
+
+    // Per-command shortcut overrides, keyed by command objectName.
+    static QKeySequence shortcutOverride(const QString &id);
+    static void setShortcutOverride(const QString &id, const QKeySequence &keys);
+    static void clearShortcutOverrides();
 
     // The folders open in each pane's tabs, left to right.
     static QStringList tabPaths(int pane);

@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "SettingsDialog.h"
 
 #include "ops/Archives.h"
 
@@ -245,6 +246,7 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     layout->addWidget(m_splitter, 1);
     createActions();
     createMenus();
+    applyStoredShortcuts();
     createCommandLine();
     createPalette();
     createKeyRow();
@@ -365,9 +367,12 @@ void MainWindow::createActions()
     Actions &a = m_actions;
     // An action is made with the name of its icon, which stays with it: that
     // is how the icons find their way when the theme changes.
-    const auto make = [this](QAction **slot, const char *icon, const QString &text,
+    const auto make = [this](const QString &id, QAction **slot, const char *icon, const QString &text,
                              const QList<QKeySequence> &keys, auto handler) {
         QAction *action = new QAction(text, this);
+        // @MX:ANCHOR: [SPEC-SETTINGS-001]
+        // @MX:REASON: The storage identity of every keyed command; a new command without an id is invisible to the override store.
+        action->setObjectName(id);
         Icons::setIcon(action, QLatin1String(icon));
         action->setShortcuts(keys);
         action->setToolTip(keys.isEmpty()
@@ -382,19 +387,19 @@ void MainWindow::createActions()
     const auto pane = [this]() -> PaneWidget * { return m_active; };
 
     // The Total Commander keys; the function keys are shown along the bottom.
-    make(&a.open, "folder-open", tr("Open"), {}, [pane] { pane()->openCursor(); });
-    make(&a.view, "eye", tr("View"), {key("F3")}, [this, pane] { showViewer(pane()->cursorPath(), false); });
-    make(&a.edit, "square-pen", tr("Edit"), {key("F4")}, [this, pane] { showViewer(pane()->cursorPath(), true); });
-    make(&a.newFolder, "folder-plus", tr("New folder"), {key("F7")}, [pane] { pane()->newFolder(); });
-    make(&a.newFile, "file-plus", tr("New file"), {key("Ctrl+N")}, [pane] { pane()->newFile(); });
-    make(&a.rename, "text-cursor-input", tr("Rename"), {key("Shift+F6"), key("F2")},
+    make(QStringLiteral("open"), &a.open, "folder-open", tr("Open"), {}, [pane] { pane()->openCursor(); });
+    make(QStringLiteral("view"), &a.view, "eye", tr("View"), {key("F3")}, [this, pane] { showViewer(pane()->cursorPath(), false); });
+    make(QStringLiteral("edit"), &a.edit, "square-pen", tr("Edit"), {key("F4")}, [this, pane] { showViewer(pane()->cursorPath(), true); });
+    make(QStringLiteral("newFolder"), &a.newFolder, "folder-plus", tr("New folder"), {key("F7")}, [pane] { pane()->newFolder(); });
+    make(QStringLiteral("newFile"), &a.newFile, "file-plus", tr("New file"), {key("Ctrl+N")}, [pane] { pane()->newFile(); });
+    make(QStringLiteral("rename"), &a.rename, "text-cursor-input", tr("Rename"), {key("Shift+F6"), key("F2")},
          [pane] { pane()->renameCursor(); });
-    make(&a.copy, "copy", tr("Copy"), {key("F5")}, [pane] { pane()->copyToOtherPane(); });
+    make(QStringLiteral("copy"), &a.copy, "copy", tr("Copy"), {key("F5")}, [pane] { pane()->copyToOtherPane(); });
     a.copy->setToolTip(tr("Copy the selected items to the other pane (F5)"));
     // @MX:NOTE: [SPEC-CLIP-001] NoRole keeps the macOS menu bar from merging or hiding "Cut", "Copy" and "Paste",
     // which Qt's text heuristic gives the system menu roles, and from taking this action, also called "Copy", out of File
     a.copy->setMenuRole(QAction::NoRole);
-    make(&a.move, "folder-input", tr("Move"), {key("F6")}, [pane] { pane()->moveToOtherPane(); });
+    make(QStringLiteral("move"), &a.move, "folder-input", tr("Move"), {key("F6")}, [pane] { pane()->moveToOtherPane(); });
     a.move->setToolTip(tr("Move the selected items to the other pane (F6)"));
     // @MX:NOTE: [SPEC-UNDO-001] NoRole keeps "Undo" and "Redo" in this window's own Edit menu,
     // beside the Cut, Copy and Paste they sit over, instead of merged into the macOS menu bar's
@@ -403,8 +408,10 @@ void MainWindow::createActions()
     // Made without `make` because they have no icon (the icon set has no undo
     // glyph for them yet), as the text copies are; the platform keys are theirs.
     a.undo = new QAction(tr("Undo"), this);
+    a.undo->setObjectName(QStringLiteral("undo"));
     a.undo->setShortcuts({QKeySequence(QKeySequence::Undo)});
     a.redo = new QAction(tr("Redo"), this);
+    a.redo->setObjectName(QStringLiteral("redo"));
     a.redo->setShortcuts({QKeySequence(QKeySequence::Redo)});
     connect(a.undo, &QAction::triggered, this, [this] { undoLast(); });
     connect(a.redo, &QAction::triggered, this, [this] { redoLast(); });
@@ -417,11 +424,11 @@ void MainWindow::createActions()
             widget->files()->addAction(action);
         }
     }
-    make(&a.cut, "scissors", tr("Cut"), {key("Ctrl+X")}, [pane] { pane()->cutSelected(); });
+    make(QStringLiteral("cut"), &a.cut, "scissors", tr("Cut"), {key("Ctrl+X")}, [pane] { pane()->cutSelected(); });
     a.cut->setToolTip(tr("Cut the selected items, to move them by a paste (Ctrl+X)"));
-    make(&a.copyToClipboard, "copy", tr("Copy"), {key("Ctrl+C")}, [pane] { pane()->copySelected(); });
+    make(QStringLiteral("copyToClipboard"), &a.copyToClipboard, "copy", tr("Copy"), {key("Ctrl+C")}, [pane] { pane()->copySelected(); });
     a.copyToClipboard->setToolTip(tr("Copy the selected items to the clipboard (Ctrl+C)"));
-    make(&a.paste, "clipboard-paste", tr("Paste"), {key("Ctrl+V")}, [pane] { pane()->paste(); });
+    make(QStringLiteral("paste"), &a.paste, "clipboard-paste", tr("Paste"), {key("Ctrl+V")}, [pane] { pane()->paste(); });
     a.paste->setToolTip(tr("Paste what was copied or cut into this folder (Ctrl+V)"));
     a.cut->setMenuRole(QAction::NoRole);
     a.copyToClipboard->setMenuRole(QAction::NoRole);
@@ -459,16 +466,16 @@ void MainWindow::createActions()
     trashKeys += {key("Ctrl+Backspace"), key("Alt+Backspace")};
     eraseKeys += {key("Ctrl+Shift+Backspace")};
 #endif
-    make(&a.trash, "trash", tr("Delete"), trashKeys, [pane] { pane()->deleteSelected(false); });
+    make(QStringLiteral("trash"), &a.trash, "trash", tr("Delete"), trashKeys, [pane] { pane()->deleteSelected(false); });
     a.trash->setToolTip(tr("Move the selected items to the Trash (F8)"));
-    make(&a.erase, "eraser", tr("Delete for good"), eraseKeys,
+    make(QStringLiteral("erase"), &a.erase, "eraser", tr("Delete for good"), eraseKeys,
          [pane] { pane()->deleteSelected(true); });
     a.erase->setToolTip(tr("Delete the selected items for good (Shift+F8)"));
-    make(&a.terminal, "terminal", tr("Open terminal here"), {key("Ctrl+Alt+T")},
+    make(QStringLiteral("terminal"), &a.terminal, "terminal", tr("Open terminal here"), {key("Ctrl+Alt+T")},
          [pane] { pane()->openTerminalHere(); });
 
     // The tools act on this pane's selection and folder.
-    make(&a.multiRename, "square-pen", tr("Multi-rename"), {key("Ctrl+M")}, [this, pane] {
+    make(QStringLiteral("multiRename"), &a.multiRename, "square-pen", tr("Multi-rename"), {key("Ctrl+M")}, [this, pane] {
         QStringList files = pane()->selectedPaths();
         if (files.isEmpty() && !pane()->cursorPath().isEmpty()) {
             files = {pane()->cursorPath()};
@@ -478,13 +485,13 @@ void MainWindow::createActions()
         // runs: one path, on the worker thread.
         window->setUndoTrigger([this] { undoLast(); });
     });
-    make(&a.duplicates, "copy", tr("Find duplicate files"), {key("Ctrl+Shift+D")}, [this, pane] {
+    make(QStringLiteral("duplicates"), &a.duplicates, "copy", tr("Find duplicate files"), {key("Ctrl+Shift+D")}, [this, pane] {
         DuplicatesWindow::open(pane()->directory(), *m_dialogs, this);
     });
-    make(&a.search, "search", tr("Search files"), {key("Ctrl+F3")}, [this, pane] {
+    make(QStringLiteral("search"), &a.search, "search", tr("Search files"), {key("Ctrl+F3")}, [this, pane] {
         SearchWindow::open(pane()->directory(), *m_dialogs, this);
     });
-    make(&a.checksum, "list-checks", tr("Checksums"), {}, [this, pane] {
+    make(QStringLiteral("checksum"), &a.checksum, "list-checks", tr("Checksums"), {}, [this, pane] {
         // The file under the cursor is hashed, or checked against a checksum
         // file when it is one.
         ChecksumWindow::open(pane()->cursorPath().isEmpty() ? pane()->directory()
@@ -493,11 +500,11 @@ void MainWindow::createActions()
     });
     // Two selected files are compared; with less chosen, the window opens
     // with what there is and the sides are filled in there.
-    make(&a.compare, "git-compare", tr("Compare files"), {key("Ctrl+Shift+C")}, [this, pane] {
+    make(QStringLiteral("compare"), &a.compare, "git-compare", tr("Compare files"), {key("Ctrl+Shift+C")}, [this, pane] {
         const QStringList files = pane()->selectedPaths();
         CompareWindow::open(files.value(0), files.value(1), *m_dialogs, this);
     });
-    make(&a.compareFolders, "arrow-left-right", tr("Compare folders"), {}, [this, pane] {
+    make(QStringLiteral("compareFolders"), &a.compareFolders, "arrow-left-right", tr("Compare folders"), {}, [this, pane] {
         PaneWidget *active = pane();
         PaneWidget *other = (active == m_left) ? m_right : m_left;
         FolderCompareWindow *w =
@@ -508,38 +515,38 @@ void MainWindow::createActions()
                     m_right->selectPaths(rightPaths);
                 });
     });
-    make(&a.compressZip, "file-archive", tr("Compress to .zip"), {},
+    make(QStringLiteral("compressZip"), &a.compressZip, "file-archive", tr("Compress to .zip"), {},
          [pane] { pane()->compressSelected(Archives::Format::Zip); });
-    make(&a.compressTar, "file-archive", tr("Compress to .tar"), {},
+    make(QStringLiteral("compressTar"), &a.compressTar, "file-archive", tr("Compress to .tar"), {},
          [pane] { pane()->compressSelected(Archives::Format::Tar); });
-    make(&a.extractHere, "folder-open", tr("Extract here"), {},
+    make(QStringLiteral("extractHere"), &a.extractHere, "folder-open", tr("Extract here"), {},
          [pane] { pane()->extractSelected(Archives::ExtractMode::Here); });
-    make(&a.extractOwnFolder, "folder-plus", tr("Extract to its own folder"), {},
+    make(QStringLiteral("extractOwnFolder"), &a.extractOwnFolder, "folder-plus", tr("Extract to its own folder"), {},
          [pane] { pane()->extractSelected(Archives::ExtractMode::OwnFolder); });
-    make(&a.extractOtherPane, "folder-input", tr("Extract to the other pane"), {},
+    make(QStringLiteral("extractOtherPane"), &a.extractOtherPane, "folder-input", tr("Extract to the other pane"), {},
          [this, pane] {
              PaneWidget *other = (pane() == m_left) ? m_right : m_left;
              pane()->extractSelected(Archives::ExtractMode::OtherPane, other->directory());
          });
 
-    a.commandLine = make(nullptr, "terminal", tr("Command line"), {key("Ctrl+K")},
+    a.commandLine = make(QString(), nullptr, "terminal", tr("Command line"), {key("Ctrl+K")},
                          [this] {
                              m_commandLine->setFocus(Qt::OtherFocusReason);
                              m_commandLine->setHistory(Settings::commandHistory());
                          });
-    make(&a.back, "arrow-left", tr("Back"), {key("Alt+Left")}, [pane] { pane()->goBack(); });
-    make(&a.forward, "arrow-right", tr("Forward"), {key("Alt+Right")}, [pane] { pane()->goForward(); });
-    make(&a.up, "arrow-up", tr("Up"), {key("Alt+Up")}, [pane] { pane()->goUp(); });
-    make(&a.home, "house", tr("Home"), {key("Alt+Home")}, [pane] { pane()->goHome(); });
-    make(&a.typePath, "corner-down-left", tr("Type a path"), {key("Ctrl+G")}, [pane] { pane()->typePath(); });
-    make(&a.flat, "list-tree", tr("Flat view"), {key("Ctrl+B")},
+    make(QStringLiteral("back"), &a.back, "arrow-left", tr("Back"), {key("Alt+Left")}, [pane] { pane()->goBack(); });
+    make(QStringLiteral("forward"), &a.forward, "arrow-right", tr("Forward"), {key("Alt+Right")}, [pane] { pane()->goForward(); });
+    make(QStringLiteral("up"), &a.up, "arrow-up", tr("Up"), {key("Alt+Up")}, [pane] { pane()->goUp(); });
+    make(QStringLiteral("home"), &a.home, "house", tr("Home"), {key("Alt+Home")}, [pane] { pane()->goHome(); });
+    make(QStringLiteral("typePath"), &a.typePath, "corner-down-left", tr("Type a path"), {key("Ctrl+G")}, [pane] { pane()->typePath(); });
+    make(QStringLiteral("flat"), &a.flat, "list-tree", tr("Flat view"), {key("Ctrl+B")},
          [this, pane] { pane()->setShowsFlat(m_actions.flat->isChecked()); });
     a.flat->setCheckable(true);
-    make(&a.bigFiles, "arrow-down-wide-narrow", tr("Find big files"), {},
+    make(QStringLiteral("bigFiles"), &a.bigFiles, "arrow-down-wide-narrow", tr("Find big files"), {},
          [this, pane] { pane()->setShowsBigFiles(m_actions.bigFiles->isChecked()); });
     a.bigFiles->setCheckable(true);
 #ifdef Q_OS_MACOS
-    make(&a.spotlightSearch, "search", tr("Spotlight &Search..."), {}, [this, pane] {
+    make(QStringLiteral("spotlightSearch"), &a.spotlightSearch, "search", tr("Spotlight &Search..."), {}, [this, pane] {
         bool ok = false;
         const QString query = QInputDialog::getText(
                 this, tr("Spotlight Search"), tr("Search Mac by name:"),
@@ -548,15 +555,15 @@ void MainWindow::createActions()
             pane()->showSpotlightSearch(query.trimmed());
         }
     });
-    make(&a.recents, "clock", tr("&Recents"), {}, [this, pane] {
+    make(QStringLiteral("recents"), &a.recents, "clock", tr("&Recents"), {}, [this, pane] {
         pane()->showRecents();
     });
 #endif
-    make(&a.selectGroup, "list-checks", tr("Select group"), {key("Ctrl++"), key("Ctrl+=")},
+    make(QStringLiteral("selectGroup"), &a.selectGroup, "list-checks", tr("Select group"), {key("Ctrl++"), key("Ctrl+=")},
          [this] { selectGroup(true); });
-    make(&a.unselectGroup, "list-checks", tr("Unselect group"), {key("Ctrl+-")},
+    make(QStringLiteral("unselectGroup"), &a.unselectGroup, "list-checks", tr("Unselect group"), {key("Ctrl+-")},
          [this] { selectGroup(false); });
-    make(&a.properties, "info", tr("Properties"),
+    make(QStringLiteral("properties"), &a.properties, "info", tr("Properties"),
          {key("Alt+Enter"),
 #ifdef Q_OS_MACOS
           key("Ctrl+I")
@@ -571,9 +578,9 @@ void MainWindow::createActions()
              properties->setAttribute(Qt::WA_DeleteOnClose);
              properties->show();
          });
-    make(&a.refresh, "refresh-cw", tr("Refresh"), {key("Ctrl+R")}, [pane] { pane()->refresh(); });
-    make(&a.filter, "list-filter", tr("Filter"), {key("Ctrl+F")}, [pane] { pane()->showFilter(); });
-    make(&a.selectAll, "list-checks", tr("Select all"), {key("Ctrl+A")}, [pane] { pane()->selectAll(); });
+    make(QStringLiteral("refresh"), &a.refresh, "refresh-cw", tr("Refresh"), {key("Ctrl+R")}, [pane] { pane()->refresh(); });
+    make(QStringLiteral("filter"), &a.filter, "list-filter", tr("Filter"), {key("Ctrl+F")}, [pane] { pane()->showFilter(); });
+    make(QStringLiteral("selectAll"), &a.selectAll, "list-checks", tr("Select all"), {key("Ctrl+A")}, [pane] { pane()->selectAll(); });
 
 #ifdef Q_OS_MACOS
     const char *hiddenKeys = "Ctrl+Shift+H";  // Cmd+H hides the app there
@@ -581,24 +588,24 @@ void MainWindow::createActions()
     const char *hiddenKeys = "Ctrl+H";
 #endif
     // An open eye once hidden files are shown; refreshActions() swaps them.
-    a.hidden = make(nullptr, "eye-off", tr("Show hidden files"), {key(hiddenKeys)},
+    a.hidden = make(QString(), nullptr, "eye-off", tr("Show hidden files"), {key(hiddenKeys)},
                     [pane] { pane()->toggleHidden(); });
     a.hidden->setCheckable(true);
-    a.folderSizes = make(nullptr, "list-filter", tr("Show folder sizes"), {key("Ctrl+L")},
+    a.folderSizes = make(QString(), nullptr, "list-filter", tr("Show folder sizes"), {key("Ctrl+L")},
                          [pane] { pane()->toggleFolderSizes(); });
     a.folderSizes->setCheckable(true);
     // The thumbnails: a switch per pane, for the session only. Ctrl+Shift+1
     // turns it, beside Ctrl+1 for the tiles.
-    a.thumbnails = make(nullptr, "image", tr("Thumbnails"), {key("Ctrl+Shift+1")},
+    a.thumbnails = make(QString(), nullptr, "image", tr("Thumbnails"), {key("Ctrl+Shift+1")},
                         [pane] { pane()->toggleThumbnails(); });
     a.thumbnails->setCheckable(true);
     // The tile view: Ctrl+1 swaps the active pane between the detailed list
     // and the tiles. It is enabled only while the pane's thumbnails switch
     // is on — while the switch is off, the key does nothing.
-    a.tiles = make(nullptr, "layout-grid", tr("Tiles"), {key("Ctrl+1")},
+    a.tiles = make(QString(), nullptr, "layout-grid", tr("Tiles"), {key("Ctrl+1")},
                    [pane] { pane()->toggleTiles(); });
     a.tiles->setCheckable(true);
-    a.folderTree = make(nullptr, "folder-tree", tr("Folder tree"), {key("Ctrl+Shift+T")},
+    a.folderTree = make(QString(), nullptr, "folder-tree", tr("Folder tree"), {key("Ctrl+Shift+T")},
                         [pane] { pane()->toggleFolderTree(); });
     a.folderTree->setCheckable(true);
     a.naturalOrder = new QAction(tr("Natural sort order"), this);
@@ -615,7 +622,7 @@ void MainWindow::createActions()
         Settings::setFoldersFirst(checked);
         refreshActions();
     });
-    a.quickPreview = make(&a.quickPreview, "eye", tr("Quick preview"), {key("Ctrl+Q")},
+    a.quickPreview = make(QStringLiteral("quickPreview"), &a.quickPreview, "eye", tr("Quick preview"), {key("Ctrl+Q")},
                           [this] {
                               const bool show = m_actions.quickPreview->isChecked();
                               Settings::setQuickPreview(show);
@@ -628,7 +635,7 @@ void MainWindow::createActions()
                           });
     a.quickPreview->setCheckable(true);
 
-    make(&a.newTab, "plus", tr("New tab"), {key("Ctrl+T")}, [pane] { pane()->addTab(); });
+    make(QStringLiteral("newTab"), &a.newTab, "plus", tr("New tab"), {key("Ctrl+T")}, [pane] { pane()->addTab(); });
 #ifdef Q_OS_MACOS
     // Cmd+Tab and Cmd+Shift+Tab switch applications and windows there.
     const char *nextTabKeys = "Ctrl+Alt+Right";
@@ -637,22 +644,22 @@ void MainWindow::createActions()
     const char *nextTabKeys = "Ctrl+Tab";
     const char *previousTabKeys = "Ctrl+Shift+Tab";
 #endif
-    make(&a.nextTab, "chevrons-right", tr("Next tab"), {key(nextTabKeys)}, [pane] { pane()->nextTab(); });
-    make(&a.previousTab, "chevrons-left", tr("Previous tab"), {key(previousTabKeys)},
+    make(QStringLiteral("nextTab"), &a.nextTab, "chevrons-right", tr("Next tab"), {key(nextTabKeys)}, [pane] { pane()->nextTab(); });
+    make(QStringLiteral("previousTab"), &a.previousTab, "chevrons-left", tr("Previous tab"), {key(previousTabKeys)},
          [pane] { pane()->previousTab(); });
-    make(&a.closeTab, "x", tr("Close tab"), {key("Ctrl+W")}, [pane] { pane()->closeCurrentTab(); });
-    make(&a.reopenTab, "refresh-cw", tr("Reopen closed tab"), {key("Ctrl+Shift+W")},
+    make(QStringLiteral("closeTab"), &a.closeTab, "x", tr("Close tab"), {key("Ctrl+W")}, [pane] { pane()->closeCurrentTab(); });
+    make(QStringLiteral("reopenTab"), &a.reopenTab, "refresh-cw", tr("Reopen closed tab"), {key("Ctrl+Shift+W")},
          [pane] { pane()->reopenClosedTab(); });
-    make(&a.swapPanes, "arrow-left-right", tr("Swap panes"), {key("Ctrl+U")}, [this] {
+    make(QStringLiteral("swapPanes"), &a.swapPanes, "arrow-left-right", tr("Swap panes"), {key("Ctrl+U")}, [this] {
         // The first pane goes to the end, which makes it the right one.
         m_splitter->insertWidget(1, m_splitter->widget(0));
     });
     // Ctrl+D is Total Commander's hotlist: the list of folders, from where
     // the active pane jumps to one. Adding a folder is in the list itself.
-    make(&a.hotlist, "star", tr("Directory hotlist"), {key("Ctrl+D")}, [this] {
+    make(QStringLiteral("hotlist"), &a.hotlist, "star", tr("Directory hotlist"), {key("Ctrl+D")}, [this] {
         m_favorites->popup(m_active->mapToGlobal(QPoint(6, 0)));
     });
-    make(&a.addFavorite, "star", tr("Add this folder to the favorites"), {}, [this] {
+    make(QStringLiteral("addFavorite"), &a.addFavorite, "star", tr("Add this folder to the favorites"), {}, [this] {
         const QString folder = m_active->directory();
         if (folder.isEmpty()) {
             return;
@@ -670,24 +677,38 @@ void MainWindow::createActions()
         updated.append(added);
         Settings::setBookmarks(updated);
     });
-    make(&a.saveWorkspace, "folder-plus", tr("Save tabs as workspace…"), {}, [this] {
+    make(QStringLiteral("saveWorkspace"), &a.saveWorkspace, "folder-plus", tr("Save tabs as workspace…"), {}, [this] {
         saveWorkspace();
     });
     m_biggerText = new QAction(tr("&Bigger text"), this);
+    m_biggerText->setObjectName(QStringLiteral("biggerText"));
     Icons::setIcon(m_biggerText, "a-arrow-up");
     m_biggerText->setShortcut(key("Ctrl+Alt+="));
     connect(m_biggerText, &QAction::triggered, this, [this] { zoomText(1.1); });
     m_smallerText = new QAction(tr("&Smaller text"), this);
+    m_smallerText->setObjectName(QStringLiteral("smallerText"));
     Icons::setIcon(m_smallerText, "a-arrow-down");
     m_smallerText->setShortcut(key("Ctrl+Alt+-"));
     connect(m_smallerText, &QAction::triggered, this, [this] { zoomText(1.0 / 1.1); });
     m_normalText = new QAction(tr("&Normal size"), this);
     connect(m_normalText, &QAction::triggered, this, [this] { zoomText(-1); });
 
-    make(&a.palette, "command", tr("Command palette"), {key("Ctrl+Shift+P")}, [this] {
+    make(QStringLiteral("palette"), &a.palette, "command", tr("Command palette"), {key("Ctrl+Shift+P")}, [this] {
         m_palette->setCommands(gatherCommands());
         m_palette->open(this);
     });
+
+    make(QStringLiteral("settings"), &a.settings, "settings", tr("Settings…"), {key("Ctrl+,")},
+         [this] { openSettings(); });
+    a.settings->setMenuRole(QAction::PreferencesRole);
+
+    for (PaneWidget *pane : {m_left, m_right}) {
+        pane->followKey(a.newTab, PaneWidget::KeyedSurface::NewTab);
+        pane->followKey(a.closeTab, PaneWidget::KeyedSurface::CloseTab);
+        pane->followKey(a.filter, PaneWidget::KeyedSurface::Filter);
+    }
+
+    captureBornShortcuts();
 
     m_updater = new Updater(this);
     m_updaterCheck = new QAction(tr("Check for &updates…"), this);
@@ -699,7 +720,7 @@ void MainWindow::createActions()
         Settings::setUpdatesAtStart(on);
     });
 
-    make(&a.about, "info", tr("About Rust Commander"), {}, [this] { AboutDialog(this).exec(); });
+    make(QStringLiteral("about"), &a.about, "info", tr("About Rust Commander"), {}, [this] { AboutDialog(this).exec(); });
 
     m_theme = new QActionGroup(this);
     for (Theme::Mode mode : {Theme::Mode::System, Theme::Mode::Light, Theme::Mode::Dark}) {
@@ -745,6 +766,7 @@ void MainWindow::createActions()
     });
 
     m_quit = new QAction(tr("Quit"), this);
+    m_quit->setObjectName(QStringLiteral("quit"));
     Icons::setIcon(m_quit, "log-out");
     m_quit->setMenuRole(QAction::QuitRole);
     m_quit->setShortcuts({QKeySequence(QKeySequence::Quit), key("Ctrl+Q")});
@@ -837,6 +859,9 @@ void MainWindow::createMenus()
     file->addSeparator();
     file->addAction(a.closeTab);
     file->addAction(a.reopenTab);
+    file->addSeparator();
+    file->addAction(a.settings);
+    file->addSeparator();
     file->addAction(m_quit);
 
     QMenu *edit = menuBar()->addMenu(tr("&Edit"));
@@ -947,6 +972,9 @@ void MainWindow::createKeyRow()
         const auto follow = [button, action] {
             button->setEnabled(action->isEnabled());
             button->setToolTip(action->toolTip());
+            button->setText(action->shortcuts().isEmpty()
+                                ? action->text()
+                                : action->shortcuts().first().toString() + QLatin1String("  ") + action->text());
         };
         connect(action, &QAction::changed, button, follow);
         follow();
@@ -1633,4 +1661,73 @@ void MainWindow::closeEvent(QCloseEvent *event)
     Settings::setTabFlags(1, tabFlagsOf(m_right->tabFlags()));
     Settings::saveLayout(this, m_splitter->saveState());
     event->accept();
+}
+
+// @MX:WARN: [SPEC-SETTINGS-001]
+// @MX:REASON: The born keys must be read before applyStoredShortcuts() runs; a capture taken afterwards stores the override as the "default", and Reset gives the stored key back.
+void MainWindow::captureBornShortcuts()
+{
+    m_bornShortcuts.clear();
+    for (QAction *action : findChildren<QAction *>()) {
+        const QString id = action->objectName();
+        if (!id.isEmpty() && !action->shortcuts().isEmpty())
+            m_bornShortcuts.insert(id, action->shortcuts());
+    }
+}
+
+void MainWindow::applyStoredShortcuts()
+{
+    for (auto it = m_bornShortcuts.cbegin(); it != m_bornShortcuts.cend(); ++it) {
+        const QKeySequence stored = Settings::shortcutOverride(it.key());
+        if (stored.isEmpty())
+            continue;
+        if (QAction *action = findChild<QAction *>(it.key())) {
+            action->setShortcuts({stored});
+            refreshKeyedSurfaces(action);
+        }
+    }
+}
+
+// @MX:NOTE: [SPEC-SETTINGS-001] Trailing-parenthesis rule: updates every action tooltip ending with " (key)"; a text that embeds a key elsewhere needs a follower of its own.
+void MainWindow::refreshKeyedSurfaces(QAction *action)
+{
+    if (!action)
+        return;
+    const QString tip = action->toolTip();
+    if (tip.endsWith(QLatin1Char(')'))) {
+        const int open = tip.lastIndexOf(QLatin1String(" ("));
+        if (open > 0) {
+            const QString base = tip.left(open);
+            if (action->shortcuts().isEmpty()) {
+                action->setToolTip(base);
+            } else {
+                action->setToolTip(QStringLiteral("%1 (%2)").arg(base, action->shortcuts().first().toString()));
+            }
+        }
+    }
+}
+
+QVector<MainWindow::ShortcutEntry> MainWindow::windowShortcuts() const
+{
+    QVector<ShortcutEntry> out;
+    for (QAction *action : findChildren<QAction *>()) {
+        if (action->shortcuts().isEmpty())
+            continue;
+        QString label = action->text();
+        label.remove(QLatin1Char('&'));
+        out.append({action, label, action->shortcuts(), action->shortcutContext()});
+    }
+    return out;
+}
+
+void MainWindow::openSettings()
+{
+    if (!m_settingsDialog) {
+        m_settingsDialog = new SettingsDialog(*this, m_dialogs, this);
+        connect(m_settingsDialog, &QDialog::finished, this, [this] {
+            if (m_active && m_active->files())
+                m_active->files()->setFocus(Qt::OtherFocusReason);
+        });
+    }
+    m_settingsDialog->openAndRaise();
 }
