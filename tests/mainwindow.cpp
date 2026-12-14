@@ -32,7 +32,9 @@
 #include "app/Updater.h"
 #include "panels/SelectGroupDialog.h"
 #include "tools/PropertiesWindow.h"
+#include "app/ClipboardHistoryWindow.h"
 #include "app/MainWindow.h"
+#include "ops/ClipboardHistory.h"
 #include "ops/Archives.h"
 #include "app/Settings.h"
 #include "app/Theme.h"
@@ -301,6 +303,10 @@ private slots:
     void copyPathPutsTheFolderShownInTheActivePaneOnTheClipboard();
     void withNothingToWorkOnTheTextCopiesAreDisabledButCopyPathIsNot();
     void theEditMenuAndTheContextMenuOfferTheThreeWithoutKeysOrButtons();
+
+    // ---- clipboard history (SPEC-CLIPHIST-001) ----
+    void copyingFilesIntoTheActivePaneFromTheHistory();
+    void theHistoryOpensByKeysMenuAndToolbarButton();
 
     // ---- archives (SPEC-ARCH-001) ----
     void compressActionsActOnTheSelectionAndSelectTheArchive();
@@ -2282,13 +2288,15 @@ void TestMainWindow::theEditMenuAndTheContextMenuOfferTheThreeWithoutKeysOrButto
     QMenu *edit = f.window->menuBar()->actions().at(1)->menu();
     QVERIFY(edit);
     const QList<QAction *> editActions = edit->actions();
-    QCOMPARE(editActions.size(), 10);
+    QCOMPARE(editActions.size(), 12);
     QCOMPARE(editActions.mid(0, 2), QList<QAction *>({actions.undo, actions.redo}));
     QVERIFY(editActions.at(2)->isSeparator());
     QCOMPARE(editActions.mid(3, 3), QList<QAction *>({actions.cut, actions.copyToClipboard, actions.paste}));
     QVERIFY(editActions.at(6)->isSeparator());
     QCOMPARE(editActions.mid(7, 3),
              QList<QAction *>({actions.copyPathAndName, actions.copyName, actions.copyPath}));
+    QVERIFY(editActions.at(10)->isSeparator());
+    QCOMPARE(editActions.at(11), actions.clipboardHistory);
 
     QMenu menu;
     f.left()->fillContextMenu(&menu);
@@ -2496,7 +2504,7 @@ void TestMainWindow::theEditMenuOpensWithUndoAndRedo()
     QVERIFY(edit);
     QCOMPARE(edit->title(), QStringLiteral("&Edit"));
     const QList<QAction *> editActions = edit->actions();
-    QCOMPARE(editActions.size(), 10);
+    QCOMPARE(editActions.size(), 12);
     QCOMPARE(editActions.mid(0, 2), QList<QAction *>({actions.undo, actions.redo}));
     QVERIFY(editActions.at(2)->isSeparator());
     QCOMPARE(editActions.mid(3, 3),
@@ -3035,6 +3043,93 @@ void TestMainWindow::escapingOrNavigatingExitsSpotlightView()
     QVERIFY(!f.left()->showsSpotlight());
 }
 #endif
+
+// AC-015
+void TestMainWindow::copyingFilesIntoTheActivePaneFromTheHistory()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    QGuiApplication::clipboard()->clear();
+
+    // A cut adds nothing to the clipboard history.
+    f.click(f.left(), QStringLiteral("one.txt"));
+    f.left()->cutSelected();
+    QVERIFY(f.window->fileClipboard()->isCut());
+    QCOMPARE(f.window->clipboardHistory()->count(), 0);
+    f.window->fileClipboard()->clear();
+
+    // Feed a files item holding a/one.txt and paste it into the right pane.
+    const QString srcPath = QDir(f.a).filePath(QStringLiteral("one.txt"));
+    f.window->clipboardHistory()->recordFileCopy({srcPath});
+    QCOMPARE(f.window->clipboardHistory()->count(), 1);
+
+    f.right()->files()->setFocus();
+    QCoreApplication::processEvents();
+    f.window->actions().clipboardHistory->trigger();
+
+    ClipboardHistoryWindow *win = nullptr;
+    for (QWidget *w : QApplication::topLevelWidgets()) {
+        if (auto *hw = qobject_cast<ClipboardHistoryWindow *>(w)) {
+            win = hw;
+            break;
+        }
+    }
+    QVERIFY(win);
+
+    QPushButton *pasteIntoBtn = nullptr;
+    for (QPushButton *btn : win->findChildren<QPushButton *>()) {
+        if (btn->text().contains(QStringLiteral("Copy into active pane"))) {
+            pasteIntoBtn = btn;
+            break;
+        }
+    }
+    QVERIFY(pasteIntoBtn);
+    QVERIFY(pasteIntoBtn->isEnabled());
+    pasteIntoBtn->click();
+
+    QTRY_VERIFY(QFileInfo::exists(QDir(f.b).filePath(QStringLiteral("one.txt"))));
+    QVERIFY(QFileInfo::exists(srcPath));
+    QVERIFY(!f.window->fileClipboard()->isCut());
+    QCOMPARE(f.window->fileClipboard()->paths(), QStringList{srcPath});
+}
+
+// AC-016
+void TestMainWindow::theHistoryOpensByKeysMenuAndToolbarButton()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const MainWindow::Actions &actions = f.window->actions();
+
+    QCOMPARE(actions.clipboardHistory->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+V")));
+    QVERIFY(f.left()->buttonFor(actions.clipboardHistory) != nullptr);
+    QVERIFY(f.right()->buttonFor(actions.clipboardHistory) != nullptr);
+
+    auto countHistoryWindows = [] {
+        int n = 0;
+        for (QWidget *w : QApplication::topLevelWidgets()) {
+            if (qobject_cast<ClipboardHistoryWindow *>(w)) {
+                ++n;
+            }
+        }
+        return n;
+    };
+
+    actions.clipboardHistory->trigger();
+    QCOMPARE(countHistoryWindows(), 1);
+    ClipboardHistoryWindow *win = nullptr;
+    for (QWidget *w : QApplication::topLevelWidgets()) {
+        if (auto *hw = qobject_cast<ClipboardHistoryWindow *>(w)) {
+            win = hw;
+            break;
+        }
+    }
+    QVERIFY(win);
+    QVERIFY(win->isVisible());
+    QVERIFY(!win->isModal());
+
+    actions.clipboardHistory->trigger();
+    QCOMPARE(countHistoryWindows(), 1);
+}
 
 QTEST_MAIN(TestMainWindow)
 #include "mainwindow.moc"

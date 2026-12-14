@@ -10,6 +10,7 @@
         <file>icons/arrow-up.svg</file>
         <file>icons/chevrons-left.svg</file>
         <file>icons/chevrons-right.svg</file>
+        <file>icons/clipboard-list.svg</file>
         <file>icons/clipboard-paste.svg</file>
         <file>icons/copy.svg</file>
         <file>icons/corner-down-left.svg</file>
@@ -36,6 +37,7 @@
              https://raw.githubusercontent.com/lucide-icons/lucide/main/icons/
              on 2026-12-05 (SPEC-TABS-001). ISC, as LICENSE.lucide says. -->
         <file>icons/lock.svg</file>
+        <file>icons/pause.svg</file>
         <file>icons/pin.svg</file>
         <file>icons/plus.svg</file>
         <file>icons/refresh-cw.svg</file>

@@ -12,6 +12,8 @@ class Updater;
 class QSplitter;
 class Dialogs;
 class FileClipboard;
+class ClipboardHistory;
+class ClipboardHistoryWindow;
 class OperationRunner;
 class PaneWidget;
 class PreviewPane;
@@ -36,6 +38,7 @@ public:
         QAction *cut = nullptr;             // to the clipboard, for a move
         QAction *copyToClipboard = nullptr;  // to the clipboard, for a copy
         QAction *paste = nullptr;
+        QAction *clipboardHistory = nullptr;
         QAction *undo = nullptr;  // the history's newest step, back
         QAction *redo = nullptr;  // and forward again
         QAction *copyPathAndName = nullptr;  // the paths of the marks, as text
@@ -108,6 +111,7 @@ public:
     const Actions &actions() const { return m_actions; }
     // What Copy and Cut put aside, for Paste in either pane.
     FileClipboard *fileClipboard() const { return m_clipboard; }
+    ClipboardHistory *clipboardHistory() const { return m_history; }
     // The app's one undo history, for both panes and the multi-rename tool.
     UndoJournal *undoJournal() const { return m_undoJournal; }
     QMenu *volumesMenu() const { return m_volumes; }
@@ -132,6 +136,7 @@ private:
     void transfer(PaneWidget *from, const QStringList &paths, bool move);
     // Enables what the active pane can do, and marks what is on there.
     void refreshActions();
+    void showClipboardHistory();
     // The Undo and Redo commands' work: the newest step reversed or
     // re-applied as an operation, on the runner's worker thread.
     void undoLast();
@@ -164,6 +169,8 @@ private:
     bool m_ownsDialogs = false;
     OperationRunner *m_runner = nullptr;
     FileClipboard *m_clipboard = nullptr;
+    ClipboardHistory *m_history = nullptr;
+    ClipboardHistoryWindow *m_historyWindow = nullptr;
     UndoJournal *m_undoJournal = nullptr;
     Actions m_actions;
     QMenu *m_volumes = nullptr;

@@ -83,6 +83,36 @@ void Settings::setCommandHistory(const QStringList &history)
     values().setValue("cmdline/history", history);
 }
 
+bool Settings::clipboardHistoryOn()
+{
+    return values().value("clipboardHistory/on", true).toBool();
+}
+
+void Settings::setClipboardHistoryOn(bool on)
+{
+    values().setValue("clipboardHistory/on", on);
+}
+
+bool Settings::clipboardHistoryOnlyThisApp()
+{
+    return values().value("clipboardHistory/onlyThisApp", false).toBool();
+}
+
+void Settings::setClipboardHistoryOnlyThisApp(bool only)
+{
+    values().setValue("clipboardHistory/onlyThisApp", only);
+}
+
+bool Settings::clipboardHistoryPaused()
+{
+    return values().value("clipboardHistory/paused", false).toBool();
+}
+
+void Settings::setClipboardHistoryPaused(bool paused)
+{
+    values().setValue("clipboardHistory/paused", paused);
+}
+
 double Settings::textScale()
 {
     return values().value("appearance/textScale", 1.0).toDouble();

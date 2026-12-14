@@ -55,6 +55,13 @@ public:
     // What was run from the command line, oldest first.
     static QStringList commandHistory();
     static void setCommandHistory(const QStringList &history);
+    // Clipboard history switches (content is never stored in Settings).
+    static bool clipboardHistoryOn();
+    static void setClipboardHistoryOn(bool on);
+    static bool clipboardHistoryOnlyThisApp();
+    static void setClipboardHistoryOnlyThisApp(bool only);
+    static bool clipboardHistoryPaused();
+    static void setClipboardHistoryPaused(bool paused);
     // The size of the text against the system's own: 1.0 is as it came.
     static double textScale();
     static void setTextScale(double scale);
