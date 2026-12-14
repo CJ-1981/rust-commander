@@ -1678,6 +1678,22 @@ void PaneWidget::selectAll()
     m_view->selectAll();
 }
 
+void PaneWidget::selectPaths(const QStringList &paths)
+{
+    QStringList found;
+    found.reserve(paths.size());
+    for (const QString &path : paths) {
+        if (m_proxy->indexForPath(path).isValid()) {
+            found.append(path);
+        }
+    }
+    m_view->setMarkedPaths(found);
+    if (!found.isEmpty()) {
+        m_view->setCurrentPath(found.first());
+        m_view->scrollToPath(found.first());
+    }
+}
+
 void PaneWidget::toggleHidden()
 {
     m_proxy->setShowHidden(!m_proxy->showHidden());

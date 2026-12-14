@@ -78,6 +78,7 @@ public:
         QAction *duplicates = nullptr;
         QAction *checksum = nullptr;
         QAction *compare = nullptr;
+        QAction *compareFolders = nullptr;
         QAction *compressZip = nullptr;
         QAction *compressTar = nullptr;
         QAction *extractHere = nullptr;

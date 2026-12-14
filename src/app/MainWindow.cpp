@@ -20,6 +20,7 @@
 #include "panels/PaneWidget.h"
 #include "tools/ChecksumWindow.h"
 #include "tools/CompareWindow.h"
+#include "tools/FolderCompareWindow.h"
 #include "tools/SearchWindow.h"
 #include <QInputDialog>
 #include "tools/DuplicatesWindow.h"
@@ -495,6 +496,17 @@ void MainWindow::createActions()
         const QStringList files = pane()->selectedPaths();
         CompareWindow::open(files.value(0), files.value(1), *m_dialogs, this);
     });
+    make(&a.compareFolders, "arrow-left-right", tr("Compare folders"), {}, [this, pane] {
+        PaneWidget *active = pane();
+        PaneWidget *other = (active == m_left) ? m_right : m_left;
+        FolderCompareWindow *w =
+            FolderCompareWindow::open(active->directory(), other->directory(), *m_dialogs, this);
+        connect(w, &FolderCompareWindow::applyRequested, this,
+                [this](const QStringList &leftPaths, const QStringList &rightPaths) {
+                    m_left->selectPaths(leftPaths);
+                    m_right->selectPaths(rightPaths);
+                });
+    });
     make(&a.compressZip, "file-archive", tr("Compress to .zip"), {},
          [pane] { pane()->compressSelected(Archives::Format::Zip); });
     make(&a.compressTar, "file-archive", tr("Compress to .tar"), {},
@@ -797,6 +809,7 @@ void MainWindow::createMenus()
     file->addAction(a.duplicates);
     file->addAction(a.checksum);
     file->addAction(a.compare);
+    file->addAction(a.compareFolders);
     file->addSeparator();
     file->addAction(a.selectGroup);
     file->addAction(a.unselectGroup);

@@ -124,6 +124,10 @@ add_library(app_core STATIC
     src/tools/ChecksumWindow.h
     src/tools/CompareWindow.cpp
     src/tools/CompareWindow.h
+    src/tools/FolderCompare.cpp
+    src/tools/FolderCompare.h
+    src/tools/FolderCompareWindow.cpp
+    src/tools/FolderCompareWindow.h
     src/tools/LineDiff.cpp
     src/tools/LineDiff.h
     src/tools/DuplicateFinder.cpp
@@ -211,7 +215,7 @@ if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     set(APP_TESTS filemodel flatmodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer previewpane
                   multirename duplicates checksum clipboard filesearch compare dialogs commandline archives
-                  operationswindow thumbnails imageviewer undojournal)
+                  operationswindow thumbnails imageviewer undojournal foldercompare)
     if(APPLE)
         list(APPEND APP_TESTS spotlightsearch)
     endif()

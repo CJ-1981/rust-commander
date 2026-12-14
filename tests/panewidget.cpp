@@ -488,6 +488,9 @@ private slots:
     // ---- workspaces: the tabs as a whole (SPEC-WORK-001) ----
     void tabStatesReadPathsAndTitles();
     void setTabStatesReplacesTheWholeTabSet();
+
+    // ---- folder compare (SPEC-DIRCMP-001) ----
+    void selectPathsMarksTheNamedPathsAndSetsTheCursor();
     void anApplyLeavesNoMarksBehind();
 
     // ---- the tab's name survives a restart (SPEC-SESS-001) ----
@@ -2883,6 +2886,28 @@ void TestPaneWidget::bigFilesListsTheBiggestFirst()
     QVERIFY(QTest::qWaitFor([&f]() { return f.pane.files()->model()->rowCount() == 1; }, 5000));
     QCOMPARE(f.pane.files()->model()->index(0, FileModel::NameColumn).data().toString(),
              QStringLiteral("big.bin"));
+}
+
+void TestPaneWidget::selectPathsMarksTheNamedPathsAndSetsTheCursor()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+
+    const QString a = f.home + QStringLiteral("/a");
+    const QString one = a + QStringLiteral("/one.txt");
+    const QString two = a + QStringLiteral("/two.txt");
+    const QString sub = a + QStringLiteral("/b");
+    const QString missing = a + QStringLiteral("/does-not-exist.txt");
+
+    f.pane.selectPaths({one});
+    QCOMPARE(f.pane.selectedPaths(), QStringList{one});
+
+    f.pane.selectPaths({two, sub, missing});
+    QCOMPARE(f.pane.selectedPaths(), (QStringList{sub, two}));
+    QCOMPARE(f.pane.files()->currentPath(), two);
+
+    f.pane.selectPaths({});
+    QVERIFY(f.pane.selectedPaths().isEmpty());
 }
 
 QTEST_MAIN(TestPaneWidget)
