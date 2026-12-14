@@ -474,7 +474,7 @@ void MainWindow::createActions()
     a.paste->setToolTip(tr("Paste what was copied or cut into this folder (Ctrl+V)"));
     // @MX:NOTE: [SPEC-CLIPHIST-001]
     // WidgetWithChildrenShortcut keeps Ctrl+Shift+V out of text fields (paste-plain).
-    make(&a.clipboardHistory, "clipboard-list", tr("Clipboard history"), {key("Ctrl+Shift+V")},
+    make(QStringLiteral("clipboardHistory"), &a.clipboardHistory, "clipboard-list", tr("Clipboard history"), {key("Ctrl+Shift+V")},
          [this] { showClipboardHistory(); });
     a.clipboardHistory->setToolTip(tr("Show the clipboard history (Ctrl+Shift+V)"));
     a.cut->setMenuRole(QAction::NoRole);

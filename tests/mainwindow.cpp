@@ -3344,9 +3344,6 @@ void TestMainWindow::theRowsShowTheShortcutAsTheKeyRowDoes()
     QCOMPARE(f.window->fileClipboard()->paths(), QStringList{srcPath});
 }
 
-    QCOMPARE(f.window->activePane(), f.left());
-}
-
 // AC-015
 void TestMainWindow::copyingFilesIntoTheActivePaneFromTheHistory()
 {
@@ -3376,6 +3373,7 @@ void TestMainWindow::copyingFilesIntoTheActivePaneFromTheHistory()
             copyKeys.append(keys);
     }
 
+    const MainWindow::Actions &actions = f.window->actions();
     QCOMPARE(renameKey, actions.rename->shortcuts().first().toString());
     QCOMPARE(swapKey, actions.swapPanes->shortcuts().first().toString());
     QCOMPARE(aboutKey, QString());
@@ -4218,6 +4216,12 @@ void TestMainWindow::applyingAWorkspaceChangesNoLayout()
     QVERIFY(!f.right()->isVisible());
     QCOMPARE(f.window->activePane(), f.left());
 }
+
+void TestMainWindow::theHistoryOpensByKeysMenuAndToolbarButton()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const MainWindow::Actions &actions = f.window->actions();
 
     QCOMPARE(actions.clipboardHistory->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+V")));
     QVERIFY(f.left()->buttonFor(actions.clipboardHistory) != nullptr);
