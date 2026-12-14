@@ -1589,6 +1589,10 @@ void PaneWidget::goForward()
 
 void PaneWidget::goUp()
 {
+    if (m_flatKind != FlatKind::None) {
+        endFlat();
+        return;
+    }
     const QString folder = directory();
     if (folder.isEmpty()) {
         return;
@@ -2406,12 +2410,6 @@ void PaneWidget::updateStatus()
     const int files = rows - folders;
 
     QStringList parts;
-    if (m_flatKind == FlatKind::Basket) {
-        m_flatCursor = m_view->currentPath();
-        m_flatMarks = m_view->selectedPaths();
-        emit basketRefreshRequested();
-        return;
-    }
     if (m_flatKind != FlatKind::None) {
         const QString countText = counted(rows, tr("file"), tr("files"));
         if (m_flatKind == FlatKind::Basket) {

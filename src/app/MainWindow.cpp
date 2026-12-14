@@ -295,11 +295,6 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
         }
         if (!missing.isEmpty()) {
             m_basket->removePaths(missing);
-        } else {
-            if (m_left->showsBasket())
-                m_left->showBasket(m_basket->paths());
-            if (m_right->showsBasket())
-                m_right->showBasket(m_basket->paths());
         }
     };
     connect(m_left, &PaneWidget::basketRefreshRequested, this, pruneBasket);
@@ -619,13 +614,13 @@ void MainWindow::createActions()
     make(QStringLiteral("bigFiles"), &a.bigFiles, "arrow-down-wide-narrow", tr("Find big files"), {},
          [this, pane] { pane()->setShowsBigFiles(m_actions.bigFiles->isChecked()); });
     a.bigFiles->setCheckable(true);
-    make(&a.addToBasket, "", tr("Add to basket"), {},
+    make(QStringLiteral("addToBasket"), &a.addToBasket, "", tr("Add to basket"), {},
          [this, pane] { m_basket->addPaths(pane()->selectedPaths()); });
-    make(&a.showBasket, "", tr("Show basket"), {},
+    make(QStringLiteral("showBasket"), &a.showBasket, "", tr("Show basket"), {},
          [this, pane] { pane()->showBasket(m_basket->paths()); });
-    make(&a.removeFromBasket, "", tr("Remove from basket"), {},
+    make(QStringLiteral("removeFromBasket"), &a.removeFromBasket, "", tr("Remove from basket"), {},
          [this, pane] { m_basket->removePaths(pane()->selectedPaths()); });
-    make(&a.clearBasket, "", tr("Clear basket"), {},
+    make(QStringLiteral("clearBasket"), &a.clearBasket, "", tr("Clear basket"), {},
          [this] { m_basket->clear(); });
 #ifdef Q_OS_MACOS
     make(QStringLiteral("spotlightSearch"), &a.spotlightSearch, "search", tr("Spotlight &Search..."), {}, [this, pane] {
@@ -891,6 +886,27 @@ void MainWindow::createActions()
     connect(a.stackPanes, &QAction::toggled, this, &MainWindow::setStacked);
 
     // What the panes' context menus offer, besides their own.
+    m_menuInventory = {
+        {QStringLiteral("ctx.view"), a.view},
+        {QStringLiteral("ctx.edit"), a.edit},
+        {QStringLiteral("ctx.rename"), a.rename},
+        {QStringLiteral("ctx.copy"), a.copy},
+        {QStringLiteral("ctx.move"), a.move},
+        {QStringLiteral("ctx.trash"), a.trash},
+        {QStringLiteral("ctx.erase"), a.erase},
+        {QStringLiteral("ctx.compressZip"), a.compressZip},
+        {QStringLiteral("ctx.compressTar"), a.compressTar},
+        {QStringLiteral("ctx.extractHere"), a.extractHere},
+        {QStringLiteral("ctx.extractOwnFolder"), a.extractOwnFolder},
+        {QStringLiteral("ctx.extractOtherPane"), a.extractOtherPane},
+        {QStringLiteral("ctx.newFolder"), a.newFolder},
+        {QStringLiteral("ctx.newFile"), a.newFile},
+        {QStringLiteral("ctx.cut"), a.cut},
+        {QStringLiteral("ctx.copyToClipboard"), a.copyToClipboard},
+        {QStringLiteral("ctx.paste"), a.paste},
+        {QStringLiteral("ctx.copyText"), m_copyTextMenu->menuAction()},
+        {QStringLiteral("ctx.selectAll"), a.selectAll},
+        {QStringLiteral("ctx.properties"), a.properties},
         {QStringLiteral("ctx.flat"), a.flat},
         {QStringLiteral("ctx.bigFiles"), a.bigFiles},
         {QStringLiteral("ctx.addToBasket"), a.addToBasket},

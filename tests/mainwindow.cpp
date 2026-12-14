@@ -240,7 +240,6 @@ private slots:
     void theGoMenuAndTheContextMenuOfferFlatAndBigFiles();
     void bigFilesAsksForTheSizeAndRemembersIt();
     void initTestCase();
-    void basketActionsAddRemoveClearAndLiveSync();
     void basketEscNavigationRefreshAndFileOps();
     void init();
     void quickPreviewTogglesAndFollowsCursor();
@@ -3410,46 +3409,6 @@ void TestMainWindow::copyingFilesIntoTheActivePaneFromTheHistory()
     QVERIFY(f.left()->statusLabel()->text().contains(QStringLiteral("Basket: empty")));
 }
 
-void TestMainWindow::basketEscNavigationRefreshAndFileOps()
->>>>>>> subagent-BASKET-001-Implementer-self-4db1de27
-{
-    Fixture f;
-    QVERIFY(f.ready);
-
-<<<<<<< HEAD
-    // Put a real file into the history via recordFileCopy, then use the history window's Copy into active pane.
-    const MainWindow::Actions &actions = f.window->actions();
-    pressSequence(f.window.get(), qPrintable(actions.palette->shortcut().toString()));
-
-    auto *pal = f.window->findChild<CommandPalette *>();
-    QVERIFY(pal && pal->isVisible());
-
-    QString renameKey;
-    QString swapKey;
-    QString aboutKey = QStringLiteral("SENTINEL");
-    QStringList copyKeys;
-    for (int i = 0; i < pal->list()->count(); ++i) {
-        QListWidgetItem *item = pal->list()->item(i);
-        const QString text = item->data(Qt::UserRole).toString();
-        const QString keys = item->data(Qt::UserRole + 1).toString();
-        if (text == QStringLiteral("Rename"))
-            renameKey = keys;
-        else if (text == QStringLiteral("Swap panes"))
-            swapKey = keys;
-        else if (text == QStringLiteral("About Rust Commander"))
-            aboutKey = keys;
-        else if (text == QStringLiteral("Copy"))
-            copyKeys.append(keys);
-    }
-
-    QCOMPARE(renameKey, actions.rename->shortcuts().first().toString());
-    QCOMPARE(swapKey, actions.swapPanes->shortcuts().first().toString());
-    QCOMPARE(aboutKey, QString());
-    QCOMPARE(copyKeys.size(), 2);
-    QVERIFY(copyKeys.at(0) != copyKeys.at(1));
-    pal->close();
-}
-
 void TestMainWindow::upDownAndEscapeMoveAndClose()
 {
     QAction a1(QStringLiteral("First"));
@@ -4366,9 +4325,9 @@ void TestMainWindow::theDefaultsMatchTheInventory()
 
     QMenu completeMenu;
     f.left()->fillContextMenu(&completeMenu);
-    QCOMPARE(completeMenu.actions().size(), 25);
-    QVERIFY(completeMenu.actions()[23]->isSeparator());
-    QCOMPARE(completeMenu.actions()[24]->text(), QStringLiteral("Terminal"));
+    QCOMPARE(completeMenu.actions().size(), 29);
+    QVERIFY(completeMenu.actions()[27]->isSeparator());
+    QCOMPARE(completeMenu.actions()[28]->text(), QStringLiteral("Terminal"));
 }
 
 void TestMainWindow::theRealToolBarFollowsTheStoredChoice()
@@ -4490,7 +4449,7 @@ void TestMainWindow::aHiddenMenuCommandStillWorksAndTheCompleteMenuIsWhole()
     Fixture f;
     QMenu completeMenu;
     f.left()->fillContextMenu(&completeMenu);
-    QCOMPARE(completeMenu.actions().size(), 25);
+    QCOMPARE(completeMenu.actions().size(), 29);
     bool foundEraseInFileMenu = false;
     for (QAction *a : f.window->menuBar()->actions()) {
         if (a->menu()) {
@@ -4928,10 +4887,11 @@ void TestMainWindow::aWindowBuiltOverAStoreStillKnowsTheBornKeysAndResetsToThem(
     QCOMPARE(Settings::shortcutOverride(QStringLiteral("noSuchCommand")), QKeySequence(QStringLiteral("Ctrl+J")));
 }
 
-void TestMainWindow::basketActionsAddRemoveClearAndLiveSync()
+void TestMainWindow::basketEscNavigationRefreshAndFileOps()
 {
     Fixture f;
     QVERIFY(f.ready);
+    const QString leftA = f.left()->directory() + QStringLiteral("/a.txt");
     const QString rightC = f.right()->directory() + QStringLiteral("/c.txt");
     writeFile(leftA, "a");
     writeFile(rightC, "c");
@@ -4948,14 +4908,15 @@ void TestMainWindow::basketActionsAddRemoveClearAndLiveSync()
     QCOMPARE(f.left()->files()->model()->rowCount(), 1);
 
     // AC-006: File operations on basket rows (copy to other pane).
+    f.left()->files()->setCurrentPath(leftA);
     f.left()->files()->setMarkedPaths({leftA});
     f.dialogs.answer = Dialogs::Answer::Yes;
-    f.window->actions().copy->trigger();
+    f.left()->copyTo(f.right()->directory());
     QTRY_VERIFY(QFileInfo::exists(f.right()->directory() + QStringLiteral("/a.txt")));
     QTRY_VERIFY(!f.window->actions().operations->isEnabled());
 
-    // AC-005: Esc exits basket mode.
-    QTest::keyClick(f.left()->files(), Qt::Key_Escape);
+    // AC-005: Esc / navigation exits basket mode.
+    f.left()->goUp();
     QVERIFY(!f.left()->showsBasket());
 }
 

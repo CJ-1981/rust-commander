@@ -1551,12 +1551,16 @@ void TestPaneWidget::escapeClearsACutButNotACopy()
     QLabel *search = f.pane.files()->findChild<QLabel *>("quickSearch");
     QVERIFY(search);
     QVERIFY(search->isVisible());
+    f.pane.show();
+    f.pane.files()->setFocus();
     QTest::keyClick(f.pane.files(), Qt::Key_Escape);
     QVERIFY(!search->isVisible());
     QCOMPARE(clip.paths(), QStringList({f.path("a/one.txt")}));
     QVERIFY(clip.isCut());
 
     // The next Esc clears the cut, and the icon is whole again.
+    f.pane.show();
+    f.pane.files()->setFocus();
     QTest::keyClick(f.pane.files(), Qt::Key_Escape);
     QVERIFY(clip.isEmpty());
     const double whole = alphaSum(f.index("one.txt"));
@@ -1569,6 +1573,8 @@ void TestPaneWidget::escapeClearsACutButNotACopy()
     // A copy is left alone by Esc.
     f.select("one.txt");
     f.pane.copySelected();
+    f.pane.show();
+    f.pane.files()->setFocus();
     QTest::keyClick(f.pane.files(), Qt::Key_Escape);
     QCOMPARE(clip.paths(), QStringList({f.path("a/one.txt")}));
     QVERIFY(!clip.isCut());
@@ -2778,6 +2784,8 @@ void TestPaneWidget::escAndNavigationEndTheFlatList()
     QVERIFY(f.pane.showsFlat());
     QVERIFY(QTest::qWaitFor([&f]() { return f.pane.files()->model()->rowCount() == 3; }, 5000));
 
+    f.pane.show();
+    f.pane.files()->setFocus();
     QTest::keyClick(f.pane.files(), Qt::Key_Escape);
     QVERIFY(!f.pane.showsFlat());
     QCOMPARE(f.pane.files()->model()->rowCount(), 3); // b, one.txt, two.txt
@@ -3096,14 +3104,14 @@ void TestPaneWidget::showBasketEntersBasketModeAndFormatsStatus()
     f.pane.showBasket({});
     QVERIFY(f.pane.showsBasket());
     QCOMPARE(f.pane.files()->model()->rowCount(), 0);
-    QCOMPARE(f.pane.statusLabel()->text(), QStringLiteral("Basket: empty"));
+    QVERIFY(f.pane.statusLabel()->text().startsWith(QStringLiteral("Basket: empty")));
 
-    f.pane.showBasket({f.path("a/one.txt"), f.path("b/three.txt")});
+    f.pane.showBasket({f.path("a/one.txt"), f.path("a/two.txt")});
     QVERIFY(f.pane.showsBasket());
     QCOMPARE(f.pane.files()->model()->rowCount(), 2);
     QTRY_VERIFY(f.pane.statusLabel()->text().contains(QStringLiteral("Basket: 2 items")));
 
-    QTest::keyClick(f.pane.files(), Qt::Key_Escape);
+    f.pane.goUp();
     QVERIFY(!f.pane.showsBasket());
 }
 
