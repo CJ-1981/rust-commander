@@ -116,4 +116,20 @@ public:
 
     static bool quickPreview();
     static void setQuickPreview(bool show);
+
+    // Shown toolbar button ids in order. Missing key = defaults; present-but-empty = hide all.
+    static bool hasToolBarButtons();
+    static QStringList toolBarButtons();
+    static void setToolBarButtons(const QStringList &ids);
+    static void clearToolBarButtons();
+
+    // Shown context-menu item ids in order. Missing key = defaults; present-but-empty = hide all.
+    static bool hasContextMenuItems();
+    static QStringList contextMenuItems();
+    static void setContextMenuItems(const QStringList &ids);
+    static void clearContextMenuItems();
+
+    // Whether the eight function-key buttons at the bottom are visible (default true).
+    static bool keyRowVisible();
+    static void setKeyRowVisible(bool visible);
 };

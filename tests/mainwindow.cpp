@@ -33,6 +33,8 @@
 #include "panels/SelectGroupDialog.h"
 #include "tools/PropertiesWindow.h"
 #include "app/MainWindow.h"
+#include "app/CustomizeDialog.h"
+#include <QListWidget>
 #include "ops/Archives.h"
 #include "app/Settings.h"
 #include "app/Theme.h"
@@ -321,6 +323,18 @@ private slots:
     void redoAppliesTheStepAgainAndANewStepClearsIt();
     void theEditorKeepsItsOwnUndo();
     void deleteForGoodLeavesNoStep();
+
+    // ---- tool bar and context menu customization (SPEC-BARS-001) ----
+    void theDefaultsMatchTheInventory();
+    void theRealToolBarFollowsTheStoredChoice();
+    void theCustomizeDialogEditsTheChoiceAndStoresIt();
+    void restoreDefaultsBringsTheDefaultSetBack();
+    void aHiddenButtonStillWorksFromTheMenuAndItsKey();
+    void theRealContextMenuFollowsTheStoredChoice();
+    void aHiddenMenuCommandStillWorksAndTheCompleteMenuIsWhole();
+    void theChoicesSurviveARestartAndAnOldStoreReadsAsDefaults();
+    void anEmptyStoredChoiceKeepsEverythingHidden();
+    void theFunctionKeyRowCanBeHiddenAndIsRemembered();
 
 private:
     QTemporaryDir m_settings;
@@ -3035,6 +3049,267 @@ void TestMainWindow::escapingOrNavigatingExitsSpotlightView()
     QVERIFY(!f.left()->showsSpotlight());
 }
 #endif
+
+namespace {
+QStringList toolBarIds(PaneWidget *pane)
+{
+    auto *bar = pane->findChild<QToolBar *>(QStringLiteral("paneToolBar"));
+    QStringList ids;
+    if (!bar) {
+        return ids;
+    }
+    for (const QAction *a : bar->actions()) {
+        ids.append(a->property("barId").toString());
+    }
+    return ids;
+}
+}  // namespace
+
+void TestMainWindow::theDefaultsMatchTheInventory()
+{
+    Fixture f;
+    const QStringList expectedBar = {
+        QStringLiteral("pane.open"), QStringLiteral("pane.terminal"), QStringLiteral("pane.theme"),
+        QStringLiteral("sep.theme"), QStringLiteral("sep.tools"),
+        QStringLiteral("win.folderTree"), QStringLiteral("win.hotlist"), QStringLiteral("win.compare"),
+        QStringLiteral("win.biggerText"), QStringLiteral("win.smallerText"),
+        QStringLiteral("sep.navigation"),
+        QStringLiteral("win.back"), QStringLiteral("win.forward"), QStringLiteral("win.up"),
+        QStringLiteral("win.home"), QStringLiteral("win.refresh"),
+        QStringLiteral("sep.work"),
+        QStringLiteral("win.paste"), QStringLiteral("win.newFolder"), QStringLiteral("win.newFile"),
+        QStringLiteral("win.rename"), QStringLiteral("win.copy"), QStringLiteral("win.move"),
+        QStringLiteral("win.trash"),
+        QStringLiteral("sep.views"),
+        QStringLiteral("win.hidden"), QStringLiteral("win.folderSizes"), QStringLiteral("win.thumbnails"),
+    };
+    QCOMPARE(toolBarIds(f.left()), expectedBar);
+    QCOMPARE(toolBarIds(f.right()), expectedBar);
+
+    auto *leftBar = f.left()->findChild<QToolBar *>(QStringLiteral("paneToolBar"));
+    QVERIFY(leftBar);
+    QVERIFY(leftBar->actions()[3]->isSeparator());
+    QVERIFY(leftBar->actions()[4]->isSeparator());
+    QCOMPARE(leftBar->actions()[0]->text(), QStringLiteral("Open"));
+
+    QMenu completeMenu;
+    f.left()->fillContextMenu(&completeMenu);
+    QCOMPARE(completeMenu.actions().size(), 25);
+    QVERIFY(completeMenu.actions()[23]->isSeparator());
+    QCOMPARE(completeMenu.actions()[24]->text(), QStringLiteral("Terminal"));
+}
+
+void TestMainWindow::theRealToolBarFollowsTheStoredChoice()
+{
+    Settings::setToolBarButtons({QStringLiteral("win.paste"), QStringLiteral("pane.open")});
+    Fixture f;
+    QCOMPARE(toolBarIds(f.left()).first(), QStringLiteral("win.paste"));
+    QCOMPARE(toolBarIds(f.right()).first(), QStringLiteral("win.paste"));
+
+    QAction *pasteAction = nullptr;
+    for (QAction *a : f.window->findChildren<QAction *>()) {
+        if (a->text() == QStringLiteral("Paste")) {
+            pasteAction = a;
+            break;
+        }
+    }
+    QVERIFY(pasteAction);
+    QVERIFY(f.left()->buttonFor(pasteAction));
+}
+
+void TestMainWindow::theCustomizeDialogEditsTheChoiceAndStoresIt()
+{
+    Fixture f;
+    CustomizeDialog dlg(f.window.get());
+    const QList<CustomizeDialog::Entry> entries = {
+        {QStringLiteral("a"), QStringLiteral("Alpha"), QIcon()},
+        {QStringLiteral("b"), QStringLiteral("Beta"), QIcon()},
+        {QStringLiteral("c"), QStringLiteral("Gamma"), QIcon()},
+    };
+    QStringList appliedIds;
+    connect(&dlg, &CustomizeDialog::applied, &dlg, [&](const QStringList &ids) { appliedIds = ids; });
+    dlg.setEntries(entries, {QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("c")},
+                   QStringLiteral("Customize"));
+    dlg.shownList()->setCurrentRow(0);
+    dlg.downButton()->click();
+    dlg.shownList()->setCurrentRow(2);
+    dlg.takeOutButton()->click();
+
+    QTimer::singleShot(0, &dlg, [&dlg] {
+        auto *box = dlg.findChild<QDialogButtonBox *>();
+        QVERIFY(box);
+        box->button(QDialogButtonBox::Ok)->click();
+    });
+    QCOMPARE(dlg.exec(), QDialog::Accepted);
+    QCOMPARE(appliedIds, (QStringList{QStringLiteral("b"), QStringLiteral("a")}));
+
+    // Cancel leaves stored key unchanged
+    Settings::setToolBarButtons({QStringLiteral("win.paste")});
+    dlg.setEntries(entries, {QStringLiteral("a"), QStringLiteral("b")}, QStringLiteral("Customize"));
+    dlg.shownList()->setCurrentRow(0);
+    dlg.takeOutButton()->click();
+    QTimer::singleShot(0, &dlg, [&dlg] {
+        auto *box = dlg.findChild<QDialogButtonBox *>();
+        QVERIFY(box);
+        box->button(QDialogButtonBox::Cancel)->click();
+    });
+    QCOMPARE(dlg.exec(), QDialog::Rejected);
+    QCOMPARE(Settings::toolBarButtons(), (QStringList{QStringLiteral("win.paste")}));
+}
+
+void TestMainWindow::restoreDefaultsBringsTheDefaultSetBack()
+{
+    Settings::setToolBarButtons({});
+    Settings::setContextMenuItems({});
+    Fixture f;
+    QVERIFY(!toolBarIds(f.left()).contains(QStringLiteral("win.folderSizes")));
+
+    QTimer::singleShot(0, f.window.get(), [] {
+        auto *dlg = qobject_cast<CustomizeDialog *>(QApplication::activeModalWidget());
+        QVERIFY(dlg);
+        dlg->restoreButton()->click();
+    });
+    emit f.left()->customizeToolBarRequested();
+
+    QVERIFY(!Settings::hasToolBarButtons());
+    QVERIFY(!Settings::hasContextMenuItems());
+    QVERIFY(toolBarIds(f.left()).contains(QStringLiteral("win.folderSizes")));
+    QVERIFY(toolBarIds(f.right()).contains(QStringLiteral("win.folderSizes")));
+}
+
+void TestMainWindow::aHiddenButtonStillWorksFromTheMenuAndItsKey()
+{
+    Settings::setToolBarButtons({});
+    Fixture f;
+    QVERIFY(!toolBarIds(f.left()).contains(QStringLiteral("win.folderSizes")));
+    QVERIFY(!toolBarIds(f.left()).contains(QStringLiteral("win.copy")));
+
+    QAction *folderSizesAct = nullptr;
+    for (QAction *a : f.window->menuBar()->actions()) {
+        if (a->menu()) {
+            for (QAction *sub : a->menu()->actions()) {
+                if (sub->text().contains(QStringLiteral("folder sizes"), Qt::CaseInsensitive)) {
+                    folderSizesAct = sub;
+                }
+            }
+        }
+    }
+    QVERIFY(folderSizesAct);
+    QVERIFY(!f.left()->showsFolderSizes());
+    pressSequence(f.left()->files(), "Ctrl+L");
+    QVERIFY(f.left()->showsFolderSizes());
+    QVERIFY(folderSizesAct->isChecked());
+}
+
+void TestMainWindow::theRealContextMenuFollowsTheStoredChoice()
+{
+    Settings::setContextMenuItems({QStringLiteral("ctx.terminal"), QStringLiteral("ctx.open")});
+    Fixture f;
+    QMenu menu;
+    f.left()->fillShownContextMenu(&menu);
+    QVERIFY(menu.actions().size() >= 2);
+    QCOMPARE(menu.actions()[0]->text(), QStringLiteral("Terminal"));
+    QCOMPARE(menu.actions()[1]->text(), QStringLiteral("Open"));
+}
+
+void TestMainWindow::aHiddenMenuCommandStillWorksAndTheCompleteMenuIsWhole()
+{
+    Settings::setContextMenuItems({QStringLiteral("ctx.open")});
+    Fixture f;
+    QMenu completeMenu;
+    f.left()->fillContextMenu(&completeMenu);
+    QCOMPARE(completeMenu.actions().size(), 25);
+    bool foundEraseInFileMenu = false;
+    for (QAction *a : f.window->menuBar()->actions()) {
+        if (a->menu()) {
+            for (QAction *sub : a->menu()->actions()) {
+                if (sub->text().contains(QStringLiteral("Delete for good"))) {
+                    foundEraseInFileMenu = true;
+                }
+            }
+        }
+    }
+    QVERIFY(foundEraseInFileMenu);
+}
+
+void TestMainWindow::theChoicesSurviveARestartAndAnOldStoreReadsAsDefaults()
+{
+    Settings::setToolBarButtons({QStringLiteral("win.copy"), QStringLiteral("pane.open")});
+    Settings::setContextMenuItems({QStringLiteral("ctx.terminal")});
+    {
+        MainWindow w1;
+        QCOMPARE(toolBarIds(w1.findChildren<PaneWidget *>()[0]).first(),
+                 QStringLiteral("win.copy"));
+    }
+    {
+        MainWindow w2;
+        const auto panes = w2.findChildren<PaneWidget *>();
+        QCOMPARE(toolBarIds(panes[0]).first(),
+                 QStringLiteral("win.copy"));
+        QMenu menu;
+        panes[0]->fillShownContextMenu(&menu);
+        QVERIFY(menu.actions().size() >= 3);
+        QCOMPARE(menu.actions()[0]->text(), QStringLiteral("Open"));
+        QCOMPARE(menu.actions()[menu.actions().size() - 3]->text(), QStringLiteral("Terminal"));
+    }
+    Settings::clearToolBarButtons();
+    Settings::clearContextMenuItems();
+    {
+        MainWindow w3;
+        const auto panes = w3.findChildren<PaneWidget *>();
+        QVERIFY(toolBarIds(panes[0]).contains(QStringLiteral("win.folderSizes")));
+    }
+}
+
+void TestMainWindow::anEmptyStoredChoiceKeepsEverythingHidden()
+{
+    Settings::setToolBarButtons({});
+    Settings::setContextMenuItems({});
+    MainWindow w;
+    const auto panes = w.findChildren<PaneWidget *>();
+    QVERIFY(panes.size() >= 2);
+    QVERIFY(toolBarIds(panes[0]).isEmpty());
+    QVERIFY(toolBarIds(panes[1]).isEmpty());
+
+    QMenu menu;
+    panes[0]->fillShownContextMenu(&menu);
+    QCOMPARE(menu.actions().size(), 2);
+    QVERIFY(menu.actions()[0]->isSeparator());
+    QCOMPARE(menu.actions()[1]->text(), QStringLiteral("Customize context menu…"));
+
+    QMenu tbMenu;
+    panes[0]->fillToolBarMenu(&tbMenu);
+    QCOMPARE(tbMenu.actions().size(), 1);
+    QCOMPARE(tbMenu.actions()[0]->text(), QStringLiteral("Customize tool bar…"));
+}
+
+void TestMainWindow::theFunctionKeyRowCanBeHiddenAndIsRemembered()
+{
+    Fixture f;
+    QAction *keyRowAct = nullptr;
+    for (QAction *a : f.window->menuBar()->actions()) {
+        if (a->menu()) {
+            for (QAction *sub : a->menu()->actions()) {
+                if (sub->text() == QStringLiteral("Function-key row")) {
+                    keyRowAct = sub;
+                }
+            }
+        }
+    }
+    QVERIFY(keyRowAct);
+    QVERIFY(keyRowAct->isChecked());
+    keyRowAct->trigger();
+    QVERIFY(!keyRowAct->isChecked());
+    QVERIFY(!Settings::keyRowVisible());
+
+    MainWindow w2;
+    auto *cmd = w2.findChild<CommandLine *>();
+    QVERIFY(cmd);
+    QVERIFY(!cmd->isHidden());
+
+    keyRowAct->trigger();
+    QVERIFY(Settings::keyRowVisible());
+}
 
 QTEST_MAIN(TestMainWindow)
 #include "mainwindow.moc"

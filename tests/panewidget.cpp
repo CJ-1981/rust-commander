@@ -20,6 +20,7 @@
 #include <QSignalSpy>
 #include <QTabBar>
 #include <QTest>
+#include <QToolBar>
 #include <QToolButton>
 #include <QTreeView>
 #include <QTimer>
@@ -543,6 +544,15 @@ private slots:
     void copyPathsPutsThePathsOfTheMarkedRowsOnTheClipboard();
     void theRowUnderTheCursorStandsInForTheMarks();
     void copyNamesPutsOnlyTheNamesOnTheClipboard();
+
+    // ---- tool bar and context menu customization (SPEC-BARS-001) ----
+    void theToolBarFollowsTheStoredChoice();
+    void anUnknownStoredIdIsIgnoredWithoutAnError();
+    void aNeverSeenEntryJoinsAfterItsDefaultNeighbour();
+    void theShownMenuFollowsTheStoredChoice();
+    void theCompleteMenuIgnoresTheStoredChoice();
+    void theShownMenuEndsWithItsCustomizeEntry();
+    void theToolBarMenuOffersCustomize();
 
 private:
     QTemporaryDir m_settings;
@@ -1631,8 +1641,8 @@ void TestPaneWidget::everyPaneStartsWithoutThumbnails()
     thumbnails.setCheckable(true);  // as the window's own is
     QAction secondThumbnails{&f.window};
     secondThumbnails.setCheckable(true);
-    f.pane.setActions({{&thumbnails, &PaneWidget::showsThumbnails}});
-    second.setActions({{&secondThumbnails, &PaneWidget::showsThumbnails}});
+    f.pane.setActions({{QStringLiteral("win.thumbnails"), &thumbnails, &PaneWidget::showsThumbnails}});
+    second.setActions({{QStringLiteral("win.thumbnails"), &secondThumbnails, &PaneWidget::showsThumbnails}});
     QToolButton *button = f.pane.buttonFor(&thumbnails);
     QToolButton *secondButton = second.buttonFor(&secondThumbnails);
     QVERIFY(button);
@@ -2883,6 +2893,175 @@ void TestPaneWidget::bigFilesListsTheBiggestFirst()
     QVERIFY(QTest::qWaitFor([&f]() { return f.pane.files()->model()->rowCount() == 1; }, 5000));
     QCOMPARE(f.pane.files()->model()->index(0, FileModel::NameColumn).data().toString(),
              QStringLiteral("big.bin"));
+}
+
+namespace {
+QStringList barIds(const QToolBar *bar)
+{
+    QStringList ids;
+    for (const QAction *a : bar->actions()) {
+        ids.append(a->property("barId").toString());
+    }
+    return ids;
+}
+}  // namespace
+
+void TestPaneWidget::theToolBarFollowsTheStoredChoice()
+{
+    Fixture f;
+    QAction a1(QStringLiteral("One"), &f.window);
+    QAction a2(QStringLiteral("Two"), &f.window);
+    QAction a3(QStringLiteral("Three"), &f.window);
+    const QList<PaneWidget::Item> inv = {
+        {QStringLiteral("pane.open"), nullptr, &PaneWidget::hasCursor, PaneWidget::Item::Button},
+        {QStringLiteral("pane.theme"), nullptr, nullptr, PaneWidget::Item::ThemeMenu},
+        {QStringLiteral("sep.one"), nullptr, nullptr, PaneWidget::Item::Separator},
+        {QStringLiteral("win.one"), &a1, nullptr},
+        {QStringLiteral("win.two"), &a2, nullptr},
+        {QStringLiteral("win.three"), &a3, nullptr},
+    };
+    const QStringList stored = {
+        QStringLiteral("win.three"),
+        QStringLiteral("sep.one"),
+        QStringLiteral("pane.open"),
+        QStringLiteral("win.one"),
+        QStringLiteral("win.two"),
+    };
+    f.pane.setActions(inv, stored);
+    auto *bar = f.pane.findChild<QToolBar *>(QStringLiteral("paneToolBar"));
+    QVERIFY(bar);
+    QCOMPARE(barIds(bar), stored);
+    QVERIFY(f.pane.buttonFor(&a1));
+}
+
+void TestPaneWidget::anUnknownStoredIdIsIgnoredWithoutAnError()
+{
+    Fixture f;
+    QAction a1(QStringLiteral("One"), &f.window);
+    QAction a2(QStringLiteral("Two"), &f.window);
+    const QList<PaneWidget::Item> inv = {
+        {QStringLiteral("win.one"), &a1, nullptr},
+        {QStringLiteral("win.two"), &a2, nullptr},
+    };
+    f.pane.setActions(inv, {
+        QStringLiteral("ghost"),
+        QStringLiteral("win.two"),
+        QStringLiteral("win.one"),
+        QStringLiteral("win.two"),
+    });
+    auto *bar = f.pane.findChild<QToolBar *>(QStringLiteral("paneToolBar"));
+    QVERIFY(bar);
+    QCOMPARE(barIds(bar), (QStringList{QStringLiteral("win.two"), QStringLiteral("win.one")}));
+}
+
+void TestPaneWidget::aNeverSeenEntryJoinsAfterItsDefaultNeighbour()
+{
+    Fixture f;
+    QAction a(QStringLiteral("A"), &f.window);
+    QAction b(QStringLiteral("B"), &f.window);
+    QAction c(QStringLiteral("C"), &f.window);
+    QAction d(QStringLiteral("D"), &f.window);
+    QAction e(QStringLiteral("E"), &f.window);
+    const QList<PaneWidget::Item> inv = {
+        {QStringLiteral("a"), &a, nullptr},
+        {QStringLiteral("b"), &b, nullptr},
+        {QStringLiteral("c"), &c, nullptr},
+        {QStringLiteral("d"), &d, nullptr},
+        {QStringLiteral("e"), &e, nullptr},
+    };
+    f.pane.setActions(inv, {QStringLiteral("e"), QStringLiteral("a")});
+    auto *bar = f.pane.findChild<QToolBar *>(QStringLiteral("paneToolBar"));
+    QVERIFY(bar);
+    QCOMPARE(barIds(bar), (QStringList{
+        QStringLiteral("e"),
+        QStringLiteral("a"),
+        QStringLiteral("b"),
+        QStringLiteral("c"),
+        QStringLiteral("d"),
+    }));
+}
+
+void TestPaneWidget::theShownMenuFollowsTheStoredChoice()
+{
+    Fixture f;
+    QAction view(QStringLiteral("View"), &f.window);
+    QAction edit(QStringLiteral("Edit"), &f.window);
+    QMenu sub(QStringLiteral("Copy to clipboard"), &f.window);
+    sub.addAction(QStringLiteral("Name"));
+    sub.addAction(QStringLiteral("Path"));
+    sub.addAction(QStringLiteral("Folder"));
+    f.pane.setMenuItems({
+        {QStringLiteral("ctx.view"), &view},
+        {QStringLiteral("ctx.edit"), &edit},
+        {QStringLiteral("ctx.copyToClipboard"), sub.menuAction()},
+    });
+    QMenu menu;
+    f.pane.fillShownContextMenu(&menu, {
+        QStringLiteral("ctx.copyToClipboard"),
+        QStringLiteral("ctx.terminal"),
+        QStringLiteral("ctx.view"),
+    });
+    const QList<QAction *> acts = menu.actions();
+    QVERIFY(acts.size() >= 6);
+    QCOMPARE(acts[0]->text(), QStringLiteral("Open"));
+    QCOMPARE(acts[1]->text(), QStringLiteral("Copy to clipboard"));
+    QVERIFY(acts[1]->menu());
+    QCOMPARE(acts[1]->menu()->actions().size(), 3);
+    QVERIFY(acts[2]->isSeparator());
+    QCOMPARE(acts[3]->text(), QStringLiteral("Terminal"));
+    QCOMPARE(acts[4]->text(), QStringLiteral("View"));
+}
+
+void TestPaneWidget::theCompleteMenuIgnoresTheStoredChoice()
+{
+    Fixture f;
+    QAction view(QStringLiteral("View"), &f.window);
+    QAction edit(QStringLiteral("Edit"), &f.window);
+    f.pane.setMenuItems({
+        {QStringLiteral("ctx.view"), &view},
+        {QStringLiteral("ctx.edit"), &edit},
+    });
+    QMenu menu;
+    f.pane.fillContextMenu(&menu);
+    QStringList texts;
+    for (const QAction *a : menu.actions()) {
+        if (!a->isSeparator()) {
+            texts.append(a->text());
+        }
+    }
+    QCOMPARE(texts, (QStringList{
+        QStringLiteral("Open"),
+        QStringLiteral("View"),
+        QStringLiteral("Edit"),
+        QStringLiteral("Terminal"),
+    }));
+}
+
+void TestPaneWidget::theShownMenuEndsWithItsCustomizeEntry()
+{
+    Fixture f;
+    QAction view(QStringLiteral("View"), &f.window);
+    f.pane.setMenuItems({{QStringLiteral("ctx.view"), &view}});
+    QMenu emptyMenu;
+    f.pane.fillShownContextMenu(&emptyMenu, QStringList{});
+    QCOMPARE(emptyMenu.actions().size(), 2);
+    QVERIFY(emptyMenu.actions()[0]->isSeparator());
+    QCOMPARE(emptyMenu.actions()[1]->text(), QStringLiteral("Customize context menu…"));
+
+    QMenu completeMenu;
+    f.pane.fillContextMenu(&completeMenu);
+    for (const QAction *a : completeMenu.actions()) {
+        QVERIFY(a->text() != QStringLiteral("Customize context menu…"));
+    }
+}
+
+void TestPaneWidget::theToolBarMenuOffersCustomize()
+{
+    Fixture f;
+    QMenu menu;
+    f.pane.fillToolBarMenu(&menu);
+    QCOMPARE(menu.actions().size(), 1);
+    QCOMPARE(menu.actions()[0]->text(), QStringLiteral("Customize tool bar…"));
 }
 
 QTEST_MAIN(TestPaneWidget)

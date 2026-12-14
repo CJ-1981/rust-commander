@@ -99,21 +99,29 @@ public:
     // What tells whether this pane has something for a button to do.
     using Ready = bool (PaneWidget::*)() const;
 
-    // A button in this pane's row for one of the window's actions. An entry
-    // without an action is a gap between two groups of buttons.
-    struct Button {
-        QAction *action = nullptr;
-        Ready ready = nullptr;  // whether the button can be used; for one with a check mark, whether it is on
+    // A button, theme menu, or separator in a default inventory.
+    struct Item {
+        QString id;                     // stable, untranslated, never shown
+        QAction *action = nullptr;      // null for ThemeMenu and Separator
+        Ready ready = nullptr;          // whether the button can be used; for one with a check mark, whether it is on
+        enum Kind { Button, ThemeMenu, Separator } kind = Button;
     };
-    // Shows the window's actions as buttons in this pane's row, after its own
-    // two. They act on this pane, whichever pane was used last, and say
-    // whether this pane has something for them to do.
-    void setActions(const QList<Button> &buttons);
-    // The window's actions for the context menu.
-    void setMenuActions(const QList<QAction *> &actions);
-    // Fills `menu` with what the pane's context menu holds: its own two
-    // actions and the window's, with separators between the groups.
+    // Shows the resolved toolbar items in this pane's row.
+    void setActions(const QList<Item> &defaults);
+    void setActions(const QList<Item> &defaults, const QStringList &stored);
+    // The window's items for the context menu (between pane's Open and sep+Terminal).
+    void setMenuItems(const QList<Item> &defaults);
+    // Fills `menu` with the complete default context menu (all entries in default order).
+    // @MX:NOTE: [SPEC-BARS-001] Complete filler used by SPEC-PALETTE-001; must not be filtered or include customize chrome.
     void fillContextMenu(QMenu *menu);
+    // Fills `menu` with the resolved context menu plus pinned separator and "Customize context menu…".
+    void fillShownContextMenu(QMenu *menu);
+    void fillShownContextMenu(QMenu *menu, const QStringList &stored);
+    // Fills `menu` with "Customize tool bar…".
+    void fillToolBarMenu(QMenu *menu);
+    // Resolves a stored id list against `defaults`.
+    static QVector<QString> resolveOrder(const QVector<QString> &defaults,
+                                         const QStringList &stored);
     // Fills `menu` with what the tab at `index` can do: New tab, Rename…,
     // Lock tab, Keep tab open, Reopen closed tab, Close tab, Close other
     // tabs, ticked and enabled as the tab and the pane allow.
@@ -132,7 +140,7 @@ public:
     // Shows or hides the tree of folders beside the list.
     void toggleFolderTree();
     // The theme menu under a button of the tool bar.
-    void addThemeButton();
+    void addThemeButton(const QString &id = QStringLiteral("pane.theme"));
     void setShowsFolderTree(bool show);
     // The tree outlines the folder shown.
     void syncTree(const QString &folder);
@@ -278,6 +286,9 @@ signals:
     void editRequested(const QString &path);
     // The folder, the selection or the tabs changed.
     void stateChanged();
+    void toolBarMenuRequested(const QPoint &globalPos);
+    void customizeToolBarRequested();
+    void customizeContextMenuRequested();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -321,7 +332,9 @@ private:
 
     void buildUi();
     // Puts `action` in the row of buttons.
-    void addButton(QAction *action, QAction *window, Ready ready);
+    void addButton(QAction *action, QAction *window, Ready ready, const QString &id = {});
+    void applyToolBar(const QList<Item> &defaults, const QVector<QString> &order);
+    QList<Item> fullMenuItems() const;
     // This pane's version of one of the window's actions, for the row.
     QAction *ownAction(QAction *action);
     // Lets every button in the row say whether this pane has something for it to do.
@@ -406,7 +419,7 @@ private:
     QTimer *m_changeTimer;  // changes come in bursts; one refresh is enough
     QList<Tab> m_tabList;
     QList<Placed> m_buttons;     // the buttons in the row, the pane's own first
-    QList<QAction *> m_actions;  // the window's, for the context menu
+    QList<Item> m_menuItems;     // the window's, for the context menu
     QAction *m_openAction;
     QAction *m_terminalAction;
     FileClipboard *m_clipboard = nullptr;

@@ -350,6 +350,10 @@ void PaneWidget::buildUi()
     m_toolbar->setFocusPolicy(Qt::NoFocus);  // its buttons are reached by Tab, it isn't a stop of its own
     m_toolbar->setIconSize(QSize(kIconSize, kIconSize));
     m_toolbar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    m_toolbar->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_toolbar, &QToolBar::customContextMenuRequested, this, [this](const QPoint &pos) {
+        emit toolBarMenuRequested(m_toolbar->mapToGlobal(pos));
+    });
 
     m_openAction = new QAction(tr("Open"), this);
     Icons::setIcon(m_openAction, "folder-open");
@@ -572,7 +576,7 @@ bool PaneWidget::showsHidden() const
 // The theme menu under one button: pick, and the whole app follows. The
 // tool bar is cleared and rebuilt by setActions, so the button is made
 // again with it.
-void PaneWidget::addThemeButton()
+void PaneWidget::addThemeButton(const QString &id)
 {
     if (!m_themeMenu) {
         return;
@@ -583,11 +587,85 @@ void PaneWidget::addThemeButton()
     themeButton->setPopupMode(QToolButton::InstantPopup);
     themeButton->setMenu(m_themeMenu);
     Icons::setIcon(themeButton, "sun-moon");
-    m_toolbar->addWidget(themeButton);
-    m_toolbar->addSeparator();
+    QAction *action = m_toolbar->addWidget(themeButton);
+    if (!id.isEmpty()) {
+        action->setProperty("barId", id);
+    }
 }
 
-void PaneWidget::setActions(const QList<Button> &buttons)
+// @MX:ANCHOR: [SPEC-BARS-001]
+// @MX:REASON: Single resolve rule for both toolbar and context menu: empty stored list means nothing shown, unknown ids dropped, duplicates collapsed, never-seen ids placed after their default predecessor.
+QVector<QString> PaneWidget::resolveOrder(const QVector<QString> &defaults,
+                                          const QStringList &stored)
+{
+    if (stored.isEmpty()) {
+        return {};
+    }
+    QSet<QString> known;
+    known.reserve(defaults.size());
+    for (const QString &id : defaults) {
+        known.insert(id);
+    }
+
+    QVector<QString> placed;
+    placed.reserve(defaults.size());
+    QSet<QString> seen;
+    for (const QString &id : stored) {
+        if (known.contains(id) && !seen.contains(id)) {
+            placed.append(id);
+            seen.insert(id);
+        }
+    }
+
+    for (int i = 0; i < defaults.size(); ++i) {
+        const QString &id = defaults[i];
+        if (seen.contains(id)) {
+            continue;
+        }
+        int insertPos = 0;
+        for (int j = i - 1; j >= 0; --j) {
+            const int idx = placed.indexOf(defaults[j]);
+            if (idx >= 0) {
+                insertPos = idx + 1;
+                break;
+            }
+        }
+        placed.insert(insertPos, id);
+        seen.insert(id);
+    }
+    return placed;
+}
+
+void PaneWidget::setActions(const QList<Item> &defaults)
+{
+    QVector<QString> order;
+    if (Settings::hasToolBarButtons()) {
+        QVector<QString> defaultIds;
+        defaultIds.reserve(defaults.size());
+        for (const Item &item : defaults) {
+            defaultIds.append(item.id);
+        }
+        order = resolveOrder(defaultIds, Settings::toolBarButtons());
+    } else {
+        order.reserve(defaults.size());
+        for (const Item &item : defaults) {
+            order.append(item.id);
+        }
+    }
+    applyToolBar(defaults, order);
+}
+
+void PaneWidget::setActions(const QList<Item> &defaults, const QStringList &stored)
+{
+    QVector<QString> defaultIds;
+    defaultIds.reserve(defaults.size());
+    for (const Item &item : defaults) {
+        defaultIds.append(item.id);
+    }
+    applyToolBar(defaults, resolveOrder(defaultIds, stored));
+}
+
+void PaneWidget::applyToolBar(const QList<Item> &defaults, const QVector<QString> &order)
 {
     // The row is made anew; this pane's versions of the window's actions go with it.
     for (const Placed &placed : m_buttons) {
@@ -597,25 +675,42 @@ void PaneWidget::setActions(const QList<Button> &buttons)
     }
     m_toolbar->clear();
     m_buttons.clear();
-    addButton(m_openAction, nullptr, &PaneWidget::hasCursor);
-    addButton(m_terminalAction, nullptr, nullptr);
-    addThemeButton();
-    if (!buttons.isEmpty()) {
-        m_toolbar->addSeparator();
+
+    QHash<QString, Item> byId;
+    byId.reserve(defaults.size());
+    for (const Item &item : defaults) {
+        byId.insert(item.id, item);
     }
-    for (const Button &button : buttons) {
-        if (button.action) {
-            addButton(ownAction(button.action), button.action, button.ready);
-        } else {
-            m_toolbar->addSeparator();
+
+    for (const QString &id : order) {
+        const auto it = byId.constFind(id);
+        if (it == byId.constEnd()) {
+            continue;
+        }
+        const Item &item = it.value();
+        if (item.kind == Item::Separator) {
+            QAction *sep = m_toolbar->addSeparator();
+            sep->setProperty("barId", item.id);
+        } else if (item.kind == Item::ThemeMenu) {
+            addThemeButton(item.id);
+        } else if (item.id == QLatin1String("pane.open")) {
+            addButton(m_openAction, nullptr, &PaneWidget::hasCursor, item.id);
+        } else if (item.id == QLatin1String("pane.terminal")) {
+            addButton(m_terminalAction, nullptr, nullptr, item.id);
+        } else if (item.action) {
+            addButton(ownAction(item.action), item.action, item.ready, item.id);
         }
     }
     updateActions();
 }
 
-void PaneWidget::addButton(QAction *action, QAction *window, Ready ready)
+void PaneWidget::addButton(QAction *action, QAction *window, Ready ready, const QString &id)
 {
     m_toolbar->addAction(action);
+    // @MX:NOTE: [SPEC-BARS-001] Lookup seam for tests and dialog; lives on the placed/mirror action, never on the window's action.
+    if (!id.isEmpty()) {
+        action->setProperty("barId", id);
+    }
     m_buttons.append({action, window, ready});
     // The tool bar makes the button for an action when it is first asked for.
     QWidget *button = m_toolbar->widgetForAction(action);
@@ -666,9 +761,9 @@ void PaneWidget::updateActions()
     }
 }
 
-void PaneWidget::setMenuActions(const QList<QAction *> &actions)
+void PaneWidget::setMenuItems(const QList<Item> &defaults)
 {
-    m_actions = actions;
+    m_menuItems = defaults;
 }
 
 void PaneWidget::setFileClipboard(FileClipboard *clipboard)
@@ -688,14 +783,71 @@ void PaneWidget::setUndoJournal(UndoJournal *journal)
     m_undoJournal = journal;
 }
 
+QList<PaneWidget::Item> PaneWidget::fullMenuItems() const
+{
+    QList<Item> all;
+    all.reserve(m_menuItems.size() + 3);
+    all.append({QStringLiteral("ctx.open"), m_openAction, nullptr, Item::Button});
+    all.append(m_menuItems);
+    all.append({QStringLiteral("ctx.sep"), nullptr, nullptr, Item::Separator});
+    all.append({QStringLiteral("ctx.terminal"), m_terminalAction, nullptr, Item::Button});
+    return all;
+}
+
 void PaneWidget::fillContextMenu(QMenu *menu)
 {
-    menu->addAction(m_openAction);
-    for (QAction *action : m_actions) {
-        menu->addAction(action);
+    for (const Item &item : fullMenuItems()) {
+        if (item.kind == Item::Separator) {
+            menu->addSeparator();
+        } else if (item.action) {
+            menu->addAction(item.action);
+        }
+    }
+}
+
+void PaneWidget::fillShownContextMenu(QMenu *menu)
+{
+    if (Settings::hasContextMenuItems()) {
+        fillShownContextMenu(menu, Settings::contextMenuItems());
+        return;
+    }
+    fillContextMenu(menu);
+    menu->addSeparator();
+    menu->addAction(tr("Customize context menu…"), this, &PaneWidget::customizeContextMenuRequested);
+}
+
+void PaneWidget::fillShownContextMenu(QMenu *menu, const QStringList &stored)
+{
+    const QList<Item> defaults = fullMenuItems();
+    QVector<QString> defaultIds;
+    defaultIds.reserve(defaults.size());
+    QHash<QString, Item> byId;
+    byId.reserve(defaults.size());
+    for (const Item &item : defaults) {
+        defaultIds.append(item.id);
+        byId.insert(item.id, item);
+    }
+
+    const QVector<QString> order = resolveOrder(defaultIds, stored);
+    for (const QString &id : order) {
+        const auto it = byId.constFind(id);
+        if (it == byId.constEnd()) {
+            continue;
+        }
+        const Item &item = it.value();
+        if (item.kind == Item::Separator) {
+            menu->addSeparator();
+        } else if (item.action) {
+            menu->addAction(item.action);
+        }
     }
     menu->addSeparator();
-    menu->addAction(m_terminalAction);
+    menu->addAction(tr("Customize context menu…"), this, &PaneWidget::customizeContextMenuRequested);
+}
+
+void PaneWidget::fillToolBarMenu(QMenu *menu)
+{
+    menu->addAction(tr("Customize tool bar…"), this, &PaneWidget::customizeToolBarRequested);
 }
 
 void PaneWidget::nextTab()
@@ -2126,7 +2278,7 @@ void PaneWidget::droppedOnTab(int index, const QMimeData *mime, Qt::KeyboardModi
 void PaneWidget::showContextMenu(const QPoint &position)
 {
     QMenu menu(this);
-    fillContextMenu(&menu);
+    fillShownContextMenu(&menu);
     menu.exec(m_view->viewport()->mapToGlobal(position));
 }
 

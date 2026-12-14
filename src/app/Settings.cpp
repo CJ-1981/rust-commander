@@ -376,3 +376,58 @@ void Settings::setMultiRename(const RenameRules::Settings &settings)
     s.endGroup();
     s.sync();
 }
+
+bool Settings::hasToolBarButtons()
+{
+    return values().contains(QStringLiteral("toolbar/buttons"));
+}
+
+QStringList Settings::toolBarButtons()
+{
+    return values().value(QStringLiteral("toolbar/buttons")).toStringList();
+}
+
+void Settings::setToolBarButtons(const QStringList &ids)
+{
+    values().setValue(QStringLiteral("toolbar/buttons"), ids);
+    values().sync();
+}
+
+void Settings::clearToolBarButtons()
+{
+    values().remove(QStringLiteral("toolbar/buttons"));
+    values().sync();
+}
+
+bool Settings::hasContextMenuItems()
+{
+    return values().contains(QStringLiteral("contextmenu/items"));
+}
+
+QStringList Settings::contextMenuItems()
+{
+    return values().value(QStringLiteral("contextmenu/items")).toStringList();
+}
+
+void Settings::setContextMenuItems(const QStringList &ids)
+{
+    values().setValue(QStringLiteral("contextmenu/items"), ids);
+    values().sync();
+}
+
+void Settings::clearContextMenuItems()
+{
+    values().remove(QStringLiteral("contextmenu/items"));
+    values().sync();
+}
+
+bool Settings::keyRowVisible()
+{
+    return values().value(QStringLiteral("keyrow/visible"), true).toBool();
+}
+
+void Settings::setKeyRowVisible(bool visible)
+{
+    values().setValue(QStringLiteral("keyrow/visible"), visible);
+    values().sync();
+}
