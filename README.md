@@ -59,6 +59,14 @@ The tools — Compare files, Multi-rename with its preview, Checksums:
 
 ## Features
 
+### What's new in v0.5.0
+
+- **Embedded terminal pane (`SPEC-TERM-001`):** Integrated terminal dock (`Ctrl+\``) at the bottom or right with active-pane `cd` sync, PTY support on macOS/POSIX, and Windows fallback.
+- **Brief view (`SPEC-BRIEF-001`):** Compact multi-column name-only view (`Ctrl+F1`) and Full/Details view (`Ctrl+F2`).
+- **Branch view on selected folders (`SPEC-BRANCH-001`):** Flat view scoped to only the currently selected folders (`Ctrl+Shift+B`).
+- **Quick-search jump (`SPEC-QUICKJUMP-001`):** Total Commander-style `Alt+Letter` quick-search jump without hiding rows, plus `quickSearchAltOnly` preference.
+- **Portable settings export/import (`SPEC-PORTABLE-001`):** One-file JSON backup and restore of all preferences, shortcuts, workspaces, and layouts via **File** or **Settings**.
+
 ### What's new in v0.4.x
 
 - **Total Commander `Ctrl+Arrow` folder opening (`SPEC-CTRLARROW-001`):** `Ctrl+Left` opens the cursor folder in the left pane, `Ctrl+Right` in the right pane, and `Ctrl+Up` in a new tab.
