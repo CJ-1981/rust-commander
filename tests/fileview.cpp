@@ -462,6 +462,9 @@ private slots:
     void insertAndSpaceMarkInPlace();
     void typingOpensTheQuickSearchAndJumps();
     void theQuickSearchTakesWildcardsAndEscapeGoesBack();
+    void altLetterOpensQuickSearchAndJumpsWithoutHidingRows();
+    void quickSearchEscapeRestoresCursor();
+    void quickSearchAltOnlyPreference();
     void arrowsSelectOneRowShiftExtends();
     void arrowsWalkTheCursorAndLeaveTheMarks();
     void rightClickSelectsRowForMenu();
@@ -834,6 +837,62 @@ void TestFileView::check_insertAndSpaceMarkInPlace(Look look)
     QTest::keyClick(&f.view, Qt::Key_Space);
     QCOMPARE(f.selected(), QStringList({"file00.txt", last}));
     QCOMPARE(f.currentName(), last);
+}
+
+void TestFileView::altLetterOpensQuickSearchAndJumpsWithoutHidingRows()
+{
+    Fixture f;
+    QVERIFY(f.listed);
+    const int initialRows = f.view.model()->rowCount();
+    QVERIFY(initialRows > 1);
+
+    QTest::keyClick(&f.view, Qt::Key_F, Qt::AltModifier);
+    QLabel *popup = f.view.findChild<QLabel *>(QStringLiteral("quickSearch"));
+    QVERIFY(popup && popup->isVisible());
+    QCOMPARE(f.currentName(), QString("folder-b"));
+    QCOMPARE(f.view.model()->rowCount(), initialRows);
+    QVERIFY(f.proxy.filterText().isEmpty());
+
+    QTest::keyClick(&f.view, Qt::Key_I, Qt::AltModifier);
+    QCOMPARE(f.currentName(), QString("file00.txt"));
+    QCOMPARE(f.view.model()->rowCount(), initialRows);
+    QVERIFY(f.proxy.filterText().isEmpty());
+}
+
+void TestFileView::quickSearchEscapeRestoresCursor()
+{
+    Fixture f;
+    QVERIFY(f.listed);
+    f.view.selectionModel()->setCurrentIndex(f.index("folder-a"), QItemSelectionModel::NoUpdate);
+    QCOMPARE(f.currentName(), QString("folder-a"));
+
+    QTest::keyClick(&f.view, Qt::Key_F, Qt::AltModifier);
+    QTest::keyClick(&f.view, Qt::Key_I);
+    QCOMPARE(f.currentName(), QString("file00.txt"));
+
+    QTest::keyClick(&f.view, Qt::Key_Escape);
+    QLabel *popup = f.view.findChild<QLabel *>(QStringLiteral("quickSearch"));
+    QVERIFY(!popup || !popup->isVisible());
+    QCOMPARE(f.currentName(), QString("folder-a"));
+}
+
+void TestFileView::quickSearchAltOnlyPreference()
+{
+    Fixture f;
+    QVERIFY(f.listed);
+    const bool prev = Settings::quickSearchAltOnly();
+    Settings::setQuickSearchAltOnly(true);
+
+    QTest::keyClick(&f.view, Qt::Key_F);
+    QLabel *popup = f.view.findChild<QLabel *>(QStringLiteral("quickSearch"));
+    QVERIFY(!popup || !popup->isVisible());
+
+    QTest::keyClick(&f.view, Qt::Key_F, Qt::AltModifier);
+    popup = f.view.findChild<QLabel *>(QStringLiteral("quickSearch"));
+    QVERIFY(popup && popup->isVisible());
+    QVERIFY(f.currentName().contains(u'f', Qt::CaseInsensitive));
+
+    Settings::setQuickSearchAltOnly(prev);
 }
 
 void TestFileView::typingOpensTheQuickSearchAndJumps()

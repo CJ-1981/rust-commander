@@ -173,6 +173,16 @@ void Settings::setQuickPreview(bool show)
     values().setValue("files/quickPreview", show);
 }
 
+bool Settings::quickSearchAltOnly()
+{
+    return values().value("files/quickSearchAltOnly", false).toBool();
+}
+
+void Settings::setQuickSearchAltOnly(bool altOnly)
+{
+    values().setValue("files/quickSearchAltOnly", altOnly);
+}
+
 QString Settings::scheme()
 {
     return values().value("appearance/scheme", "default").toString();
