@@ -206,6 +206,46 @@ void Settings::setTerminalApp(const QString &id)
         values().setValue("terminal/app", id);
 }
 
+bool Settings::terminalPaneVisible()
+{
+    return values().value("terminal/paneVisible", false).toBool();
+}
+
+void Settings::setTerminalPaneVisible(bool visible)
+{
+    values().setValue("terminal/paneVisible", visible);
+}
+
+QString Settings::terminalPanePosition()
+{
+    return values().value("terminal/panePosition", QStringLiteral("Bottom")).toString();
+}
+
+void Settings::setTerminalPanePosition(const QString &position)
+{
+    values().setValue("terminal/panePosition", position == QLatin1String("Right") ? QStringLiteral("Right") : QStringLiteral("Bottom"));
+}
+
+bool Settings::terminalPaneSyncToPane()
+{
+    return values().value("terminal/paneSyncToPane", true).toBool();
+}
+
+void Settings::setTerminalPaneSyncToPane(bool sync)
+{
+    values().setValue("terminal/paneSyncToPane", sync);
+}
+
+int Settings::terminalPaneSize()
+{
+    return qMax(80, values().value("terminal/paneSize", 220).toInt());
+}
+
+void Settings::setTerminalPaneSize(int size)
+{
+    values().setValue("terminal/paneSize", qMax(80, size));
+}
+
 QKeySequence Settings::shortcutOverride(const QString &id)
 {
     if (id.isEmpty())

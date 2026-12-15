@@ -181,7 +181,23 @@ add_library(app_core STATIC
     src/tools/SearchWindow.h
     src/tools/RenameRules.cpp
     src/tools/RenameRules.h
+    src/terminal/TerminalBackend.cpp
+    src/terminal/TerminalBackend.h
+    src/terminal/TerminalWidget.cpp
+    src/terminal/TerminalWidget.h
 )
+
+if(WIN32)
+    target_sources(app_core PRIVATE
+        src/terminal/WinTerminalBackend.cpp
+        src/terminal/WinTerminalBackend.h
+    )
+else()
+    target_sources(app_core PRIVATE
+        src/terminal/PtyBackend.cpp
+        src/terminal/PtyBackend.h
+    )
+endif()
 
 if(APPLE)
     target_sources(app_core PRIVATE
@@ -252,7 +268,8 @@ if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     set(APP_TESTS filemodel flatmodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer previewpane
                   multirename duplicates checksum clipboard cliphist filesearch compare dialogs commandline archives
-                  operationswindow thumbnails imageviewer undojournal foldercompare hex sftp filebasket)
+                  operationswindow thumbnails imageviewer undojournal foldercompare hex sftp filebasket
+                  terminal_backend terminal_widget)
     if(APPLE)
         list(APPEND APP_TESTS spotlightsearch)
     endif()
