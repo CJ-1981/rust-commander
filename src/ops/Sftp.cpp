@@ -147,8 +147,12 @@ public:
         const QByteArray portBytes = QByteArray::number(connectPort);
         const int gai = getaddrinfo(hostBytes.constData(), portBytes.constData(), &hints, &res);
         if (gai != 0 || !res) {
-            if (error) *error = QStringLiteral("Cannot resolve host %1: %2")
-                                    .arg(connectHost, QString::fromUtf8(gai_strerror(gai)));
+#ifdef Q_OS_WIN
+            const QString gaiErr = QString::fromWCharArray(gai_strerror(gai));
+#else
+            const QString gaiErr = QString::fromUtf8(gai_strerror(gai));
+#endif
+            if (error) *error = QStringLiteral("Cannot resolve host %1: %2").arg(connectHost, gaiErr);
             return false;
         }
 
