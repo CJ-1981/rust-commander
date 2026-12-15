@@ -269,7 +269,7 @@ if(BUILD_TESTING)
     set(APP_TESTS filemodel flatmodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer previewpane
                   multirename duplicates checksum clipboard cliphist filesearch compare dialogs commandline archives
                   operationswindow thumbnails imageviewer undojournal foldercompare hex sftp filebasket
-                  terminal_backend terminal_widget)
+                  terminal_backend terminal_widget settings)
     if(APPLE)
         list(APPEND APP_TESTS spotlightsearch)
     endif()

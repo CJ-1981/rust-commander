@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QJsonDocument>
 #include <QKeySequence>
 #include <QSettings>
 #include <QString>
@@ -174,4 +175,10 @@ public:
     // Whether the eight function-key buttons at the bottom are visible (default true).
     static bool keyRowVisible();
     static void setKeyRowVisible(bool visible);
+
+    // Portable JSON export / import of all QSettings keys.
+    static QJsonDocument toJsonDocument();
+    static bool fromJsonDocument(const QJsonDocument &doc, QString *errorOut = nullptr);
+    static bool exportToJson(const QString &filePath, QString *errorOut = nullptr);
+    static bool importFromJson(const QString &filePath, QString *errorOut = nullptr);
 };

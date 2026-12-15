@@ -118,6 +118,8 @@ public:
         QAction *toggleTerminalPane = nullptr;
         QAction *palette = nullptr;
         QAction *settings = nullptr;
+        QAction *exportSettings = nullptr;
+        QAction *importSettings = nullptr;
     };
 
     struct ShortcutEntry {
@@ -235,6 +237,11 @@ private:
     SettingsDialog *m_settingsDialog = nullptr;
     QHash<QString, QList<QKeySequence>> m_bornShortcuts;
     void createPalette();
+public:
+    void exportSettings();
+    void importSettings();
+
+private:
     void openSettings();
     void captureBornShortcuts();
     void applyStoredShortcuts();
