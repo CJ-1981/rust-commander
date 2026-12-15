@@ -267,7 +267,8 @@ void Updater::install(QWidget *parent, const QString &version, const QString &as
                 "Start-Sleep -Seconds 2\n"
                 "Get-Process rust-commander -ErrorAction SilentlyContinue | Stop-Process -Force\n"
                 "Start-Sleep -Seconds 1\n"
-                "Copy-Item '%2\\*' '%3' -Recurse -Force\n"
+                "$src = if (Test-Path '%2\\rust-commander\\rust-commander.exe') { '%2\\rust-commander\\*' } else { '%2\\*' }\n"
+                "Copy-Item $src '%3' -Recurse -Force\n"
                 "Start-Process '%3\\rust-commander.exe'\n")
                              .arg(archive, stage, target)
                              .toUtf8());

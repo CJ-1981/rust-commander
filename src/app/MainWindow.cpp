@@ -811,6 +811,9 @@ void MainWindow::createActions()
     connect(m_updaterAtStart, &QAction::toggled, this, [this](bool on) {
         Settings::setUpdatesAtStart(on);
     });
+    if (Settings::updatesAtStart() && QApplication::platformName() != QLatin1String("offscreen")) {
+        QTimer::singleShot(2000, this, [this] { m_updater->check(this); });
+    }
 
     make(QStringLiteral("about"), &a.about, "info", tr("About Rust Commander"), {}, [this] { AboutDialog(this).exec(); });
 
