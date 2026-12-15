@@ -59,7 +59,9 @@ The tools — Compare files, Multi-rename with its preview, Checksums:
 
 ## Features
 
-### What's new in v0.4.0
+### What's new in v0.4.x
+
+- **Total Commander `Ctrl+Arrow` folder opening (`SPEC-CTRLARROW-001`):** `Ctrl+Left` opens the cursor folder in the left pane, `Ctrl+Right` in the right pane, and `Ctrl+Up` in a new tab.
 
 - **SFTP folders (`SPEC-SFTP-001`):** Browse, copy, move, rename, and delete on SFTP servers (`sftp://...`) using `libssh2`, system `~/.ssh/config`, `ssh-agent`, identity files, TOFU host-key prompts, and atomic temp-file uploads.
 - **File basket (`SPEC-BASKET-001`):** Collect files and folders from different locations into a session-scoped basket and run file operations on them together.

@@ -479,4 +479,5 @@ column.
 - `ARCH-001` is planned, run, and merged into `main` as `SPEC-ARCH-001` (`e048658`) on 2026-12-06.
 - `ARCH-002` is planned, run, and merged into `main` as `SPEC-ARCH-002` on 2026-12-06.
 - `SEARCH-001` is planned, run, and merged into `main` as `SPEC-SEARCH-001` on 2026-12-06.
+- `SPEC-CTRLARROW-001` (Total Commander `Ctrl+Left` / `Ctrl+Right` / `Ctrl+Up` folder-opening shortcuts) is planned, audited, run, and merged into `main` (`550703c`, released in `v0.4.2`) on 2026-12-15.
 
