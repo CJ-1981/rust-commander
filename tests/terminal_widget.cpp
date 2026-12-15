@@ -45,6 +45,9 @@ private slots:
 
     void mainWindowToggleAndDockSwitch()
     {
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        Settings::storeIn(tmp.path() + QStringLiteral("/settings.ini"));
         Settings::setTerminalPaneVisible(false);
         Settings::setTerminalPanePosition(QStringLiteral("Bottom"));
 
