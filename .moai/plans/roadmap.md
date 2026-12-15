@@ -29,35 +29,12 @@ work sits in the main checkout.
 
 | SPEC | Phase | Started | Branch | Session note |
 |---|---|---|---|---|
-| SPEC-HEX-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `HEX-001`. Plan audit 1: FAIL at 0.81 (2 blocking, 1 major, 8 minor). Its revision is finished: all findings are applied in the six files and `plan.md` is pinned to `main` at `19cf76c`; the revising agent's final pass over the citations did not run, so audit 2 is to check them. The dependency THUMB-001 is merged (`cf3ac7b`). Audit 2 (2026-12-12, delta-scoped, by the orchestrator and not an independent auditor; no score) found every finding of audit 1 applied. Do not run it until the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`; M0 re-reads the citations. |
-| SPEC-BARS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `BARS-001`. Plan audit 1: FAIL at 0.75 (1 blocking, 1 major, 5 minor); findings applied in `894821d`. Dependencies THUMB-001 and TABS-001 are merged. Audit 2 (2026-12-12, delta-scoped, by the orchestrator and not an independent auditor; no score) found every finding of audit 1 applied. Do not run it until the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`; M0 re-reads the citations. |
-| SPEC-SETTINGS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `SETTINGS-001`. Plan audit 1: FAIL at 0.84 (2 blocking, 1 major, 6 minor). Its revision is finished (`0192255`): the six files agree with the rewritten `plan.md`, which is pinned to `main` at `333f556`. Depends on `SPEC-PALETTE-001`, which is planned and not run. Audit 2 (2026-12-12, delta-scoped, by the orchestrator and not an independent auditor; no score) found every finding of audit 1 applied. Do not run it until the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`; M0 re-reads the citations. |
-| SPEC-SORT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `SORT-001`. Plan audit 1: FAIL at 0.94 (1 blocking, 1 major, 5 minor); findings applied in `62812f6`. Tier M, not the S of its brief. Dependencies THUMB-001 and COLS-001 are merged. Audit 2 (2026-12-12, delta-scoped, by the orchestrator and not an independent auditor; no score) found every finding of audit 1 applied. Do not run it until the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`; M0 re-reads the citations. |
-| SPEC-PANELS-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PANELS-001`. Plan audit 1: FAIL at 0.88 (1 blocking, 1 major, 5 minor); findings applied in `bba7263`. Dependencies THUMB-001, TABS-001 and COLS-001 are merged. Audit 2 (2026-12-12, delta-scoped, by the orchestrator and not an independent auditor; no score) found every finding of audit 1 applied. Do not run it until the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`; M0 re-reads the citations. |
-| SPEC-EDIT-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `EDIT-001`. Plan audit 1: FAIL at 0.81 (1 blocking, 2 major, 6 minor); findings applied in `30d9140`. No dependency on another SPEC. Audit 2 (2026-12-12, delta-scoped, by the orchestrator and not an independent auditor; no score) found every finding of audit 1 applied. Do not run it until the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`; M0 re-reads the citations. |
-| SPEC-DIRCMP-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `DIRCMP-001`. Plan audit 1: FAIL at 0.81 (1 blocking, 4 major, 7 minor); findings applied in `c280091`. The dependency THUMB-001 is merged (`cf3ac7b`). Audit 2 (2026-12-12, delta-scoped, by the orchestrator and not an independent auditor; no score) found every finding of audit 1 applied. Do not run it until the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`; M0 re-reads the citations. |
-| SPEC-CLIPHIST-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `CLIPHIST-001`. Plan audit 1: FAIL at 0.85 (2 blocking, 3 major, 5 minor); findings applied in `4f1471a`. Tier L by its line count, not the M of its brief; no design document (as `SPEC-THUMB-001`). The dependency THUMB-001 is merged (`cf3ac7b`). Audit 2 (2026-12-12, delta-scoped, by the orchestrator and not an independent auditor; no score) found every finding of audit 1 applied. Do not run it until the owner has answered the `[NEEDS CLARIFICATION]` markers in `plan.md`; M0 re-reads the citations. |
-| SPEC-PALETTE-001 | plan | 2026-12-05 | - | ZCode orchestrator session, plan written by one background agent in the main checkout; proposed as `PALETTE-001`. Plan audit 1: PASS at 0.95 (2 minor). Its citations are re-pinned to `main` at `dfb9c14`; the agent's self-review of them did not finish, so audit 2 is to check them. Audit 2 (2026-12-12, delta-scoped, by the orchestrator and not an independent auditor; no score) confirmed the re-pin. It waits for the owner's decisions on its five markers. |
 
-## Open work (2026-12-12)
+## Open work (2026-12-14)
 
-Merged into `main`: stages A and B, the PREVIEW part of D, all of F except
-DIRCMP-001, BASKET-001, CLIPHIST-001 and SYNC-001, and SEARCH-001 of G; plus
-`SPEC-RENAME-001`, `SPEC-COMPARE-001` and `SPEC-DND-001`, which were not in
-the roadmap.
+Merged into `main` (tagged `v0.4.0`): stages A–F except `SYNC-001`, plus `SFTP-001` and `SEARCH-001` of stage G.
 
-- **Written, audited once, waiting (9):** PALETTE-001, SORT-001, PANELS-001,
-  SETTINGS-001, CLIPHIST-001, EDIT-001, HEX-001, DIRCMP-001, BARS-001. Each
-  row above says its audit result and what is still owed. A delta-scoped
-  second check on 2026-12-12, by the orchestrator and not an independent
-  auditor, found every finding of the first audits applied; a full second
-  audit by an independent auditor has not run. The citations of SORT-001, PANELS-001, CLIPHIST-001,
-  EDIT-001, DIRCMP-001 and BARS-001 were last read on 2026-12-05 and are
-  re-read at the start of each run (a note in each `progress.md`).
-- **No SPEC yet (5):** BASKET-001 and SFTP-001, whose dependencies
-  (FLAT-001, ARCH-002) are merged and can be planned now; SYNC-001, which
-  still waits on DIRCMP-001 (CLASH-001 and UNDO-001 are merged); NET-001 and
-  S3-001, which wait on SFTP-001.
+- **No SPEC yet (3):** `SYNC-001` (dependencies `CLASH-001`, `UNDO-001`, `DIRCMP-001` are now merged), `NET-001` (dependency `SFTP-001` is now merged), and `S3-001` (waits on `NET-001`).
 - **Tiers came out larger than estimated:** SORT-001 (M for S), CLIPHIST-001
   and ARCH-001 (L for M), FLAT-001 (L for M). Treat the sizes in the briefs
   as a lower bound.
