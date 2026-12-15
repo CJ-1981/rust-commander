@@ -59,6 +59,20 @@ The tools — Compare files, Multi-rename with its preview, Checksums:
 
 ## Features
 
+### What's new in v0.4.0
+
+- **SFTP folders (`SPEC-SFTP-001`):** Browse, copy, move, rename, and delete on SFTP servers (`sftp://...`) using `libssh2`, system `~/.ssh/config`, `ssh-agent`, identity files, TOFU host-key prompts, and atomic temp-file uploads.
+- **File basket (`SPEC-BASKET-001`):** Collect files and folders from different locations into a session-scoped basket and run file operations on them together.
+- **Compare folders (`SPEC-DIRCMP-001`):** Non-recursive folder comparison with optional content comparison, summary window, and one-click selection in both panes.
+- **Clipboard history (`SPEC-CLIPHIST-001`):** In-memory history (`Ctrl+Shift+V`) for text, files, and images with search, privacy filters, pause, and paste into the active pane.
+- **Command palette (`SPEC-PALETTE-001`):** Quick action launcher (`Ctrl+Shift+P`) across all menus and context actions with MRU ordering.
+- **Settings dialog & shortcut editor (`SPEC-SETTINGS-001`):** Searchable preferences (`Ctrl+,`), custom shortcut editor with conflict detection, and terminal app selector.
+- **Tool bar & context menu customization (`SPEC-BARS-001`):** Reorder, hide, or restore tool bar buttons and context menu items, plus a toggle for the function-key row.
+- **Single panel & stacked layout (`SPEC-PANELS-001`):** Toggle the second pane (`Ctrl+Shift+U`) or stack panes vertically.
+- **Hex viewer (`SPEC-HEX-001`):** Lazy-loading hex viewer (`Shift+F3`) for binary and multi-gigabyte files.
+- **Editor upgrades (`SPEC-EDIT-001`):** Line numbers, find & replace (`Ctrl+F`), and automatic reload on external file changes.
+- **Sort order & empty-folder message (`SPEC-SORT-001`):** Natural vs. alphabetical sort, folders-first toggle, and an empty-folder indicator.
+
 ### Two panes
 
 - Two file panes side by side, with a divider that can be dragged. A double-click on the divider gives both panes the same width; `Ctrl+U` swaps them.
