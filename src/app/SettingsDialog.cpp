@@ -150,6 +150,18 @@ SettingsDialog::SettingsDialog(MainWindow &window, Dialogs *dialogs, QWidget *pa
     body->addWidget(m_stack, 1);
     root->addLayout(body, 1);
 
+    auto *footer = new QHBoxLayout;
+    auto *exportBtn = new QPushButton(tr("Export…"), this);
+    exportBtn->setObjectName(QStringLiteral("settingsExportButton"));
+    connect(exportBtn, &QPushButton::clicked, this, [this] { m_window.exportSettings(); });
+    auto *importBtn = new QPushButton(tr("Import…"), this);
+    importBtn->setObjectName(QStringLiteral("settingsImportButton"));
+    connect(importBtn, &QPushButton::clicked, this, [this] { m_window.importSettings(); });
+    footer->addWidget(exportBtn);
+    footer->addWidget(importBtn);
+    footer->addStretch(1);
+    root->addLayout(footer);
+
     buildRows();
     rebuildPages();
 

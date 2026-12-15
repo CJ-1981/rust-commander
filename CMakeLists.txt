@@ -252,7 +252,7 @@ if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     set(APP_TESTS filemodel flatmodel fileview fileops shell operationrunner pathbar panewidget mainwindow viewer previewpane
                   multirename duplicates checksum clipboard cliphist filesearch compare dialogs commandline archives
-                  operationswindow thumbnails imageviewer undojournal foldercompare hex sftp filebasket)
+                  operationswindow thumbnails imageviewer undojournal foldercompare hex sftp filebasket settings)
     if(APPLE)
         list(APPEND APP_TESTS spotlightsearch)
     endif()

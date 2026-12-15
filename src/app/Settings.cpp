@@ -3,7 +3,13 @@
 #include "panels/FileModel.h"
 
 #include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QJsonValue>
 #include <QMainWindow>
+#include <QMetaType>
 
 namespace {
 
@@ -537,4 +543,172 @@ void Settings::setKeyRowVisible(bool visible)
 {
     values().setValue(QStringLiteral("keyrow/visible"), visible);
     values().sync();
+}
+
+namespace {
+
+constexpr int kPortableSettingsVersion = 1;
+
+QJsonValue encodeVariant(const QVariant &v)
+{
+    switch (v.typeId()) {
+    case QMetaType::Bool:
+        return QJsonValue(v.toBool());
+    case QMetaType::Int:
+    case QMetaType::LongLong:
+    case QMetaType::UInt:
+    case QMetaType::ULongLong:
+        return QJsonValue(v.toLongLong());
+    case QMetaType::Double:
+        return QJsonValue(v.toDouble());
+    case QMetaType::QStringList:
+        return QJsonArray::fromStringList(v.toStringList());
+    case QMetaType::QByteArray: {
+        QJsonObject obj;
+        obj.insert(QStringLiteral("__type"), QStringLiteral("QByteArray"));
+        obj.insert(QStringLiteral("data"), QString::fromLatin1(v.toByteArray().toBase64()));
+        return obj;
+    }
+    default:
+        return QJsonValue(v.toString());
+    }
+}
+
+bool decodeVariant(const QJsonValue &val, QVariant &out, QString *errorOut)
+{
+    switch (val.type()) {
+    case QJsonValue::Bool:
+        out = val.toBool();
+        return true;
+    case QJsonValue::Double: {
+        const double d = val.toDouble();
+        const qint64 i = val.toInteger();
+        if (static_cast<double>(i) == d)
+            out = i;
+        else
+            out = d;
+        return true;
+    }
+    case QJsonValue::String:
+        out = val.toString();
+        return true;
+    case QJsonValue::Array: {
+        QStringList list;
+        const QJsonArray arr = val.toArray();
+        list.reserve(arr.size());
+        for (const QJsonValue &elem : arr)
+            list.append(elem.toString());
+        out = list;
+        return true;
+    }
+    case QJsonValue::Object: {
+        const QJsonObject obj = val.toObject();
+        if (obj.value(QStringLiteral("__type")).toString() == QStringLiteral("QByteArray")) {
+            out = QByteArray::fromBase64(obj.value(QStringLiteral("data")).toString().toLatin1());
+            return true;
+        }
+        if (errorOut)
+            *errorOut = QStringLiteral("Unsupported object value in settings.");
+        return false;
+    }
+    default:
+        if (errorOut)
+            *errorOut = QStringLiteral("Unsupported JSON value type in settings.");
+        return false;
+    }
+}
+
+}  // namespace
+
+QJsonDocument Settings::toJsonDocument()
+{
+    QSettings &s = values();
+    QJsonObject settingsObj;
+    const QStringList keys = s.allKeys();
+    for (const QString &key : keys)
+        settingsObj.insert(key, encodeVariant(s.value(key)));
+
+    QJsonObject root;
+    root.insert(QStringLiteral("version"), kPortableSettingsVersion);
+    root.insert(QStringLiteral("settings"), settingsObj);
+    return QJsonDocument(root);
+}
+
+bool Settings::fromJsonDocument(const QJsonDocument &doc, QString *errorOut)
+{
+    if (!doc.isObject()) {
+        if (errorOut)
+            *errorOut = QStringLiteral("Settings JSON root must be an object.");
+        return false;
+    }
+
+    const QJsonObject root = doc.object();
+    const QJsonValue versionVal = root.value(QStringLiteral("version"));
+    if (!versionVal.isDouble() || versionVal.toInt() != kPortableSettingsVersion) {
+        if (errorOut)
+            *errorOut = QStringLiteral("Unsupported or missing settings version.");
+        return false;
+    }
+
+    const QJsonValue settingsVal = root.value(QStringLiteral("settings"));
+    if (!settingsVal.isObject()) {
+        if (errorOut)
+            *errorOut = QStringLiteral("Missing 'settings' object.");
+        return false;
+    }
+
+    const QJsonObject settingsObj = settingsVal.toObject();
+    QVector<QPair<QString, QVariant>> entries;
+    entries.reserve(settingsObj.size());
+    for (auto it = settingsObj.constBegin(); it != settingsObj.constEnd(); ++it) {
+        QVariant decoded;
+        if (!decodeVariant(it.value(), decoded, errorOut))
+            return false;
+        entries.append({it.key(), decoded});
+    }
+
+    QSettings &s = values();
+    s.clear();
+    for (const auto &entry : entries)
+        s.setValue(entry.first, entry.second);
+    s.sync();
+    return true;
+}
+
+bool Settings::exportToJson(const QString &filePath, QString *errorOut)
+{
+    QFile file(filePath);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        if (errorOut)
+            *errorOut = file.errorString();
+        return false;
+    }
+
+    const QByteArray json = toJsonDocument().toJson(QJsonDocument::Indented);
+    if (file.write(json) != json.size() || !file.flush()) {
+        if (errorOut)
+            *errorOut = file.errorString();
+        return false;
+    }
+    return true;
+}
+
+bool Settings::importFromJson(const QString &filePath, QString *errorOut)
+{
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (errorOut)
+            *errorOut = file.errorString();
+        return false;
+    }
+
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &parseError);
+    if (parseError.error != QJsonParseError::NoError) {
+        if (errorOut)
+            *errorOut = parseError.errorString();
+        return false;
+    }
+
+    return fromJsonDocument(doc, errorOut);
 }

@@ -1,4 +1,6 @@
 #include "MainWindow.h"
+#include <QFileDialog>
+#include <QMessageBox>
 #include "SettingsDialog.h"
 
 #include "ops/Archives.h"
@@ -824,6 +826,10 @@ void MainWindow::createActions()
     make(QStringLiteral("settings"), &a.settings, "settings", tr("Settings…"), {key("Ctrl+,")},
          [this] { openSettings(); });
     a.settings->setMenuRole(QAction::PreferencesRole);
+    make(QStringLiteral("exportSettings"), &a.exportSettings, "export", tr("Export Settings…"), {},
+         [this] { exportSettings(); });
+    make(QStringLiteral("importSettings"), &a.importSettings, "import", tr("Import Settings…"), {},
+         [this] { importSettings(); });
 
     for (PaneWidget *pane : {m_left, m_right}) {
         pane->followKey(a.newTab, PaneWidget::KeyedSurface::NewTab);
@@ -1043,6 +1049,8 @@ void MainWindow::createMenus()
     file->addAction(a.reopenTab);
     file->addSeparator();
     file->addAction(a.settings);
+    file->addAction(a.exportSettings);
+    file->addAction(a.importSettings);
     file->addSeparator();
     file->addAction(m_quit);
 
@@ -2117,4 +2125,55 @@ void MainWindow::openSettings()
         });
     }
     m_settingsDialog->openAndRaise();
+}
+
+void MainWindow::exportSettings()
+{
+    const QString filePath = QFileDialog::getSaveFileName(
+        this,
+        tr("Export Settings"),
+        QStringLiteral("rust-commander-settings.json"),
+        tr("JSON Files (*.json);;All Files (*)"));
+    if (filePath.isEmpty())
+        return;
+
+    QString error;
+    if (!Settings::exportToJson(filePath, &error)) {
+        QMessageBox::warning(this, tr("Export Settings"),
+                             tr("Could not export settings:\n%1").arg(error));
+        return;
+    }
+
+    QMessageBox::information(this, tr("Export Settings"),
+                             tr("Settings exported to %1.").arg(filePath));
+}
+
+void MainWindow::importSettings()
+{
+    const QString filePath = QFileDialog::getOpenFileName(
+        this,
+        tr("Import Settings"),
+        QString(),
+        tr("JSON Files (*.json);;All Files (*)"));
+    if (filePath.isEmpty())
+        return;
+
+    QString error;
+    if (!Settings::importFromJson(filePath, &error)) {
+        QMessageBox::warning(this, tr("Import Settings"),
+                             tr("Could not import settings:\n%1").arg(error));
+        return;
+    }
+
+    Theme::apply(Settings::themeMode(), Settings::scheme());
+    if (m_settingsDialog && m_settingsDialog->isVisible())
+        m_settingsDialog->openAndRaise();
+
+    QMessageBox::information(
+        this,
+        tr("Import Settings"),
+        tr("Settings imported from %1.\n\nTheme has been updated. "
+           "Restart the application if you want to apply all imported preferences "
+           "(shortcuts, toolbar, window layout, and tab state).")
+            .arg(filePath));
 }
