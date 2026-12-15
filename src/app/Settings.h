@@ -155,6 +155,9 @@ public:
 
     static bool quickPreview();
     static void setQuickPreview(bool show);
+    // Whether quick-search in FileView only opens on Alt+Letter (leaving bare letters free).
+    static bool quickSearchAltOnly();
+    static void setQuickSearchAltOnly(bool altOnly);
 
     // Shown toolbar button ids in order. Missing key = defaults; present-but-empty = hide all.
     static bool hasToolBarButtons();

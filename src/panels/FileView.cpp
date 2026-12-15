@@ -1425,6 +1425,12 @@ static bool bareKey(const QKeyEvent *event)
     return masked == Qt::NoModifier;
 }
 
+static bool altKey(const QKeyEvent *event)
+{
+    const Qt::KeyboardModifiers masked = event->modifiers() & ~Qt::KeypadModifier;
+    return masked == Qt::AltModifier;
+}
+
 void FileView::keyPressEvent(QKeyEvent *event)
 {
 #ifdef Q_OS_MACOS
@@ -1454,6 +1460,12 @@ void FileView::keyPressEvent(QKeyEvent *event)
             default:
                 break;
             }
+            const QString text = event->text();
+            if (text.size() == 1 && text.at(0).isPrint() && !text.at(0).isSpace()) {
+                quickSearchAppend(text.at(0));
+                return;
+            }
+        } else if (altKey(event)) {
             const QString text = event->text();
             if (text.size() == 1 && text.at(0).isPrint() && !text.at(0).isSpace()) {
                 quickSearchAppend(text.at(0));
@@ -1567,6 +1579,15 @@ void FileView::keyPressEvent(QKeyEvent *event)
             break;
         }
         // A letter starts the quick search; everything else stays as it was.
+        if (!Settings::quickSearchAltOnly()) {
+            const QString text = event->text();
+            if (text.size() == 1 && text.at(0).isPrint() && !text.at(0).isSpace()
+                && model() && model()->rowCount() > 0) {
+                openQuickSearch(text.at(0));
+                return;
+            }
+        }
+    } else if (altKey(event)) {
         const QString text = event->text();
         if (text.size() == 1 && text.at(0).isPrint() && !text.at(0).isSpace()
             && model() && model()->rowCount() > 0) {
