@@ -92,7 +92,7 @@ void FlatModel::load(const QString &path)
     m_walkCancel = cancel;
 
     FileSearch::Query query;
-    query.folders = {root};
+    query.folders = m_roots.isEmpty() ? QStringList{root} : m_roots;
     query.what = FileSearch::Query::What::Files;
     query.includeHidden = true;
     query.recursive = true;
@@ -190,9 +190,15 @@ void FlatModel::onWalkFinished()
     }
 }
 
+void FlatModel::setRoots(const QStringList &roots)
+{
+    m_roots = roots;
+}
+
 void FlatModel::beginExternalListing()
 {
     stop();
+    m_roots.clear();
     m_capped = false;
     m_summary.reset();
     m_loading = true;

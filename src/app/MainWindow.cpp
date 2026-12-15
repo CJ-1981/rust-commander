@@ -654,6 +654,8 @@ void MainWindow::createActions()
     make(QStringLiteral("flat"), &a.flat, "list-tree", tr("Flat view"), {key("Ctrl+B")},
          [this, pane] { pane()->setShowsFlat(m_actions.flat->isChecked()); });
     a.flat->setCheckable(true);
+    make(QStringLiteral("flatSelected"), &a.flatSelected, "list-tree", tr("Flat view (selected folders)"),
+         {key("Ctrl+Shift+B")}, [pane] { pane()->setShowsFlatSelected(); });
     make(QStringLiteral("bigFiles"), &a.bigFiles, "arrow-down-wide-narrow", tr("Find big files"), {},
          [this, pane] { pane()->setShowsBigFiles(m_actions.bigFiles->isChecked()); });
     a.bigFiles->setCheckable(true);
@@ -983,6 +985,7 @@ void MainWindow::createActions()
         {QStringLiteral("ctx.selectAll"), a.selectAll},
         {QStringLiteral("ctx.properties"), a.properties},
         {QStringLiteral("ctx.flat"), a.flat},
+        {QStringLiteral("ctx.flatSelected"), a.flatSelected},
         {QStringLiteral("ctx.bigFiles"), a.bigFiles},
         {QStringLiteral("ctx.addToBasket"), a.addToBasket},
         {QStringLiteral("ctx.showBasket"), a.showBasket},
@@ -1111,6 +1114,7 @@ void MainWindow::createMenus()
     go->addAction(a.typePath);
     go->addSeparator();
     go->addAction(a.flat);
+    go->addAction(a.flatSelected);
     go->addAction(a.bigFiles);
     go->addSeparator();
     go->addAction(a.addToBasket);

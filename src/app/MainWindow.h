@@ -63,6 +63,7 @@ public:
         QAction *home = nullptr;
         QAction *typePath = nullptr;
         QAction *flat = nullptr;
+        QAction *flatSelected = nullptr;
         QAction *bigFiles = nullptr;
         QAction *addToBasket = nullptr;
         QAction *showBasket = nullptr;

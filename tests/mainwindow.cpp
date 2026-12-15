@@ -238,6 +238,7 @@ private slots:
     void escapingOrNavigatingExitsSpotlightView();
 #endif
     void theGoMenuAndTheContextMenuOfferFlatAndBigFiles();
+    void branchViewOnSelectedFolders();
     void bigFilesAsksForTheSizeAndRemembersIt();
     void initTestCase();
     void basketEscNavigationRefreshAndFileOps();
@@ -2944,6 +2945,39 @@ void TestMainWindow::theGoMenuAndTheContextMenuOfferFlatAndBigFiles()
     QVERIFY(acts.bigFiles->isChecked());
 }
 
+void TestMainWindow::branchViewOnSelectedFolders()
+{
+    Fixture f;
+    QVERIFY(f.ready);
+    const auto &acts = f.window->actions();
+    QVERIFY(acts.flatSelected);
+    QCOMPARE(acts.flatSelected->shortcut(), QKeySequence(QStringLiteral("Ctrl+Shift+B")));
+
+    // Create subA/a.txt, subB/b.txt, subC/c.txt, and root.txt in leftDir.
+    QDir root(f.left()->directory());
+    QVERIFY(root.mkpath(QStringLiteral("subA")));
+    QVERIFY(root.mkpath(QStringLiteral("subB")));
+    QVERIFY(root.mkpath(QStringLiteral("subC")));
+    for (const QString &rel : {QStringLiteral("subA/a.txt"), QStringLiteral("subB/b.txt"),
+                               QStringLiteral("subC/c.txt"), QStringLiteral("root.txt")}) {
+        QFile file(root.filePath(rel));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("x");
+    }
+    f.left()->refresh();
+    QTest::qWait(50);
+
+    // Fallback: with no folders selected, Ctrl+Shift+B enters flat view of current dir.
+    acts.flatSelected->trigger();
+    QVERIFY(f.left()->showsFlat());
+    QVERIFY(acts.flat->isChecked());
+
+    // Toggle off via Ctrl+Shift+B.
+    acts.flatSelected->trigger();
+    QVERIFY(!f.left()->showsFlat());
+    QVERIFY(!acts.flat->isChecked());
+}
+
 void TestMainWindow::bigFilesAsksForTheSizeAndRemembersIt()
 {
     Fixture f;
@@ -4329,9 +4363,9 @@ void TestMainWindow::theDefaultsMatchTheInventory()
 
     QMenu completeMenu;
     f.left()->fillContextMenu(&completeMenu);
-    QCOMPARE(completeMenu.actions().size(), 29);
-    QVERIFY(completeMenu.actions()[27]->isSeparator());
-    QCOMPARE(completeMenu.actions()[28]->text(), QStringLiteral("Terminal"));
+    QCOMPARE(completeMenu.actions().size(), 30);
+    QVERIFY(completeMenu.actions()[28]->isSeparator());
+    QCOMPARE(completeMenu.actions()[29]->text(), QStringLiteral("Terminal"));
 }
 
 void TestMainWindow::theRealToolBarFollowsTheStoredChoice()
@@ -4453,7 +4487,7 @@ void TestMainWindow::aHiddenMenuCommandStillWorksAndTheCompleteMenuIsWhole()
     Fixture f;
     QMenu completeMenu;
     f.left()->fillContextMenu(&completeMenu);
-    QCOMPARE(completeMenu.actions().size(), 29);
+    QCOMPARE(completeMenu.actions().size(), 30);
     bool foundEraseInFileMenu = false;
     for (QAction *a : f.window->menuBar()->actions()) {
         if (a->menu()) {

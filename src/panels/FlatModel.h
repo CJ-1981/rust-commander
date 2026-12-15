@@ -30,6 +30,11 @@ public:
     void setMinSize(qint64 bytes);
     qint64 minSize() const { return m_minSize; }
 
+    // Optional explicit root folders for Branch View on Selected Folders.
+    // Empty means walk the path passed to load().
+    void setRoots(const QStringList &roots);
+    QStringList roots() const { return m_roots; }
+
     bool isCapped() const { return m_capped; }
     bool wasStopped() const { return m_summary && m_summary->stopped; }
     void stop();
@@ -61,6 +66,7 @@ private:
     std::shared_ptr<std::atomic<bool>> m_walkCancel;
     QFutureWatcher<FileSearch::Summary> *m_watcher = nullptr;
     std::optional<FileSearch::Summary> m_summary;
+    QStringList m_roots;
     qint64 m_minSize = -1;
     bool m_capped = false;
     bool m_firstBatch = true;
