@@ -2529,10 +2529,27 @@ std::optional<qint64> parseSizeInBytes(const QString &raw)
 void PaneWidget::setShowsFlat(bool on)
 {
     if (on) {
+        m_flat->setRoots({});
         enterFlat(FlatKind::AllFiles, -1);
     } else if (m_flatKind == FlatKind::AllFiles) {
         endFlat();
     }
+}
+
+void PaneWidget::setShowsFlatSelected()
+{
+    if (showsFlat()) {
+        endFlat();
+        return;
+    }
+    QStringList dirs;
+    for (const QString &p : selectedPaths()) {
+        if (QFileInfo(p).isDir()) {
+            dirs.append(p);
+        }
+    }
+    m_flat->setRoots(dirs);
+    enterFlat(FlatKind::AllFiles, -1);
 }
 
 void PaneWidget::setShowsBigFiles(bool on)
@@ -2643,6 +2660,7 @@ void PaneWidget::endFlat()
     m_flatCursor.clear();
     m_flatMarks.clear();
     m_flat->stop();
+    m_flat->setRoots({});
 #ifdef Q_OS_MACOS
     if (m_spotlight) {
         m_spotlight->stop();

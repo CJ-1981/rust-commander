@@ -224,6 +224,7 @@ public:
     bool showsBigFiles() const { return m_flatKind == FlatKind::BigFiles; }
     bool showsBasket() const { return m_flatKind == FlatKind::Basket; }
     void setShowsFlat(bool on);
+    void setShowsFlatSelected();
     void findBigFiles();
     void setShowsBigFiles(bool on);
     void showBasket(const QStringList &paths);
