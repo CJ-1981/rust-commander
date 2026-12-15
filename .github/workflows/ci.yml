@@ -343,8 +343,14 @@ jobs:
           "version=$($match.Groups[1].Value)" >> $env:GITHUB_OUTPUT
           Write-Host "The project's version is $($match.Groups[1].Value)."
 
+      - name: Cache vcpkg libssh2
+        uses: actions/cache@v4
+        with:
+          path: C:\vcpkg\installed\x64-windows
+          key: vcpkg-libssh2-x64-windows-v1
+
       - name: Install libssh2 via vcpkg
-        run: vcpkg install "libssh2[core,wincng]:x64-windows"
+        run: vcpkg install libssh2:x64-windows
 
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR;C:/vcpkg/installed/x64-windows"
