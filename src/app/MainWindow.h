@@ -80,6 +80,8 @@ public:
         QAction *folderSizes = nullptr;
         QAction *thumbnails = nullptr;
         QAction *tiles = nullptr;  // Ctrl+1: list <-> tiles in the active pane
+        QAction *brief = nullptr;  // Ctrl+F1: compact multi-column name-only view
+        QAction *details = nullptr; // Ctrl+F2: full details view
         QAction *folderTree = nullptr;
         QAction *naturalOrder = nullptr;
         QAction *foldersFirst = nullptr;

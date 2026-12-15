@@ -454,6 +454,7 @@ class TestFileView : public QObject {
 
 private slots:
     void initTestCase();
+    void briefViewMultiColumnPreservesSelectionCursorAndSort();
     void clickSelectsShiftExtendsCtrlToggles();
     void pressAndDragSweepsARange();
     void dragStartsOnlyFromSelectedRows();
@@ -2684,6 +2685,73 @@ void TestFileView::aFolderHidingItsRowsIsNotCalledEmpty()
     QCOMPARE(proxy.rowCount(), 1);
     QVERIFY(FileView::emptyMessageFor(proxy.isLoading(), proxy.error(),
                                       model.rowCount()).isEmpty());
+}
+
+void TestFileView::briefViewMultiColumnPreservesSelectionCursorAndSort()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString a = dir.path() + "/a.txt";
+    const QString b = dir.path() + "/b.txt";
+    const QString c = dir.path() + "/c.txt";
+    const QString d = dir.path() + "/d.txt";
+    writeFile(a, "1");
+    writeFile(b, "22");
+    writeFile(c, "333");
+    writeFile(d, "4444");
+
+    FileModel model;
+    FileProxyModel proxy;
+    proxy.setSourceModel(&model);
+
+    FileView view;
+    view.setFileModel(&proxy);
+    view.sortByColumn(FileModel::SizeColumn, Qt::DescendingOrder);
+    view.resize(720, 320);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+    model.setPath(dir.path());
+    QVERIFY(waitListed(model));
+    QCOMPARE(proxy.rowCount(), 4);
+
+    // Select 2 items and put cursor on a 3rd item in Details.
+    view.setMarkedPaths({a, b});
+    view.setCurrentPath(c);
+    QCOMPARE(view.selectedPaths().size(), 2);
+    QVERIFY(view.selectedPaths().contains(a));
+    QVERIFY(view.selectedPaths().contains(b));
+    QCOMPARE(view.currentPath(), c);
+
+    // Switch to Brief: multi-column, hidden header, preserved state & sort.
+    view.setLook(Look::Brief);
+    QCOMPARE(view.look(), Look::Brief);
+    QVERIFY(view.horizontalHeader()->isHidden());
+    QVERIFY(view.model()->columnCount() >= 2);
+    QCOMPARE(view.selectedPaths().size(), 2);
+    QVERIFY(view.selectedPaths().contains(a));
+    QVERIFY(view.selectedPaths().contains(b));
+    QCOMPARE(view.currentPath(), c);
+    QCOMPARE(proxy.sortColumn(), int(FileModel::SizeColumn));
+    QCOMPARE(proxy.sortOrder(), Qt::DescendingOrder);
+
+    // Switch to Tiles and back to Details: state & sort remain intact.
+    view.setLook(Look::Tiles);
+    QCOMPARE(view.look(), Look::Tiles);
+    QCOMPARE(view.selectedPaths().size(), 2);
+    QVERIFY(view.selectedPaths().contains(a));
+    QVERIFY(view.selectedPaths().contains(b));
+    QCOMPARE(view.currentPath(), c);
+
+    view.setLook(Look::Details);
+    QCOMPARE(view.look(), Look::Details);
+    QVERIFY(!view.horizontalHeader()->isHidden());
+    QCOMPARE(view.selectedPaths().size(), 2);
+    QVERIFY(view.selectedPaths().contains(a));
+    QVERIFY(view.selectedPaths().contains(b));
+    QCOMPARE(view.currentPath(), c);
+    QCOMPARE(proxy.sortColumn(), int(FileModel::SizeColumn));
+    QCOMPARE(proxy.sortOrder(), Qt::DescendingOrder);
 }
 
 QTEST_MAIN(TestFileView)

@@ -30,6 +30,7 @@ class QSortFilterProxyModel;
 class QSplitter;
 class QTreeView;
 class FileView;
+enum class Look;
 class QFileSystemWatcher;
 class QHBoxLayout;
 class QLabel;
@@ -159,6 +160,8 @@ public:
     // switch is on. Per session, like the previews; nothing of it is stored.
     bool showsTiles() const { return m_tiles; }
     void setShowsTiles(bool show);
+    Look look() const;
+    void setLook(Look look);
     void toggleTiles();
     // Marks the pane as the one the shortcuts act on.
     void setActive(bool active);

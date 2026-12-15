@@ -33,9 +33,9 @@ class QStyledItemDelegate;
 class QTimerEvent;
 struct FileEntry;
 
-// One of the two looks of a pane's list: the detailed table, or the grid of
-// tiles.
-enum class Look { Details, Tiles };
+// One of the three looks of a pane's list: the detailed table, the grid of
+// tiles, or the compact multi-column brief view.
+enum class Look { Details, Tiles, Brief };
 
 // The file table of one pane: selecting with mouse and keyboard, opening
 // items, and drag and drop to and from other applications.
@@ -317,9 +317,10 @@ private:
     FileProxyModel *m_model = nullptr;
     GridProxyModel *m_grid = nullptr;
     ThumbnailProvider *m_thumbnails = nullptr;  // not owned: the pane owns it
-    // One delegate per look, both built once; the look switch swaps them.
+    // One delegate per look, built once; the look switch swaps them.
     QStyledItemDelegate *m_detailsDelegate = nullptr;
     QStyledItemDelegate *m_tileDelegate = nullptr;
+    QStyledItemDelegate *m_briefDelegate = nullptr;
     Look m_look = Look::Details;
     int m_tileEdge = 128;
     int m_wheelAngle = 0;  // the Ctrl+wheel angle not yet spent on a step

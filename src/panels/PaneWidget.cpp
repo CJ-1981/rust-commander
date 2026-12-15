@@ -2035,13 +2035,25 @@ void PaneWidget::toggleThumbnails()
 // the marks over by path; the edge is read back from the settings there.
 void PaneWidget::setShowsTiles(bool show)
 {
-    if (m_tiles == show) {
+    if (m_tiles == show && (!show || m_view->look() == Look::Tiles)) {
         return;
     }
-    m_tiles = show;
-    m_view->setLook(show ? Look::Tiles : Look::Details);
+    setLook(show ? Look::Tiles : Look::Details);
+}
+
+Look PaneWidget::look() const
+{
+    return m_view->look();
+}
+
+void PaneWidget::setLook(Look look)
+{
+    if (m_view->look() == look && m_tiles == (look == Look::Tiles)) {
+        return;
+    }
+    m_tiles = (look == Look::Tiles);
+    m_view->setLook(look);
     updateActions();
-    // The window's Tiles action carries the check mark of the active pane.
     emit stateChanged();
 }
 

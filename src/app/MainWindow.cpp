@@ -727,6 +727,12 @@ void MainWindow::createActions()
     a.tiles = make(QString(), nullptr, "layout-grid", tr("Tiles"), {key("Ctrl+1")},
                    [pane] { pane()->toggleTiles(); });
     a.tiles->setCheckable(true);
+    a.brief = make(QString(), nullptr, nullptr, tr("Brief"), {key("Ctrl+F1")},
+                   [pane] { pane()->setLook(Look::Brief); });
+    a.brief->setCheckable(true);
+    a.details = make(QString(), nullptr, nullptr, tr("Full"), {key("Ctrl+F2")},
+                     [pane] { pane()->setLook(Look::Details); });
+    a.details->setCheckable(true);
     a.folderTree = make(QString(), nullptr, "folder-tree", tr("Folder tree"), {key("Ctrl+Shift+T")},
                         [pane] { pane()->toggleFolderTree(); });
     a.folderTree->setCheckable(true);
@@ -1158,6 +1164,8 @@ void MainWindow::createMenus()
     view->addAction(a.toggleTerminalPane);
     view->addAction(a.thumbnails);
     view->addAction(a.tiles);
+    view->addAction(a.brief);
+    view->addAction(a.details);
     view->addSeparator();
     view->addAction(a.newTab);
     view->addAction(a.nextTab);
@@ -1532,6 +1540,8 @@ void MainWindow::refreshActions()
     // swap between without the previews.
     m_actions.tiles->setEnabled(pane->showsThumbnails());
     m_actions.tiles->setChecked(pane->showsTiles());
+    m_actions.brief->setChecked(pane->look() == Look::Brief);
+    m_actions.details->setChecked(pane->look() == Look::Details);
     m_actions.flat->setChecked(pane->showsFlat());
     m_actions.bigFiles->setChecked(pane->showsBigFiles());
     const bool hasBasketTarget = !pane->selectedPaths().isEmpty();
