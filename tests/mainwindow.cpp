@@ -233,6 +233,7 @@ class TestMainWindow : public QObject {
     Q_OBJECT
 
 private slots:
+    void briefViewTogglesWithCtrlF1AndCtrlF2AndTracksActivePane();
 #ifdef Q_OS_MACOS
     void spotlightAndRecentsActionsPopulateActivePane();
     void escapingOrNavigatingExitsSpotlightView();
@@ -5005,6 +5006,38 @@ void TestMainWindow::ctrlArrowsDoNotStealFocusFromTextFields()
     f.window->actions().openInNewTab->trigger();
     QCOMPARE(f.left()->directory(), leftDir);
     QCOMPARE(f.right()->directory(), rightDir);
+}
+
+void TestMainWindow::briefViewTogglesWithCtrlF1AndCtrlF2AndTracksActivePane()
+{
+    Fixture f;
+    f.window->show();
+
+    QCOMPARE(f.left()->look(), Look::Details);
+    QCOMPARE(f.right()->look(), Look::Details);
+    QVERIFY(f.window->actions().details->isChecked());
+    QVERIFY(!f.window->actions().brief->isChecked());
+
+    // Trigger Brief (Ctrl+F1) on active (left) pane.
+    f.window->actions().brief->trigger();
+    QCOMPARE(f.left()->look(), Look::Brief);
+    QCOMPARE(f.right()->look(), Look::Details);
+    QVERIFY(f.window->actions().brief->isChecked());
+    QVERIFY(!f.window->actions().details->isChecked());
+
+    // Switch focus to right pane: checkmarks follow right pane (Details).
+    emit f.right()->activated(f.right());
+    QVERIFY(f.window->actions().details->isChecked());
+    QVERIFY(!f.window->actions().brief->isChecked());
+    QCOMPARE(f.left()->look(), Look::Brief);
+
+    // Switch back to left pane and trigger Full (Ctrl+F2).
+    emit f.left()->activated(f.left());
+    QVERIFY(f.window->actions().brief->isChecked());
+    f.window->actions().details->trigger();
+    QCOMPARE(f.left()->look(), Look::Details);
+    QVERIFY(f.window->actions().details->isChecked());
+    QVERIFY(!f.window->actions().brief->isChecked());
 }
 
 QTEST_MAIN(TestMainWindow)

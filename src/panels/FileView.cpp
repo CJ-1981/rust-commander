@@ -41,6 +41,7 @@ constexpr int kMaxDragImageRows = 6;
 constexpr int kMinNameWidth = 120;  // what the Name column keeps in a narrow pane
 constexpr int kScrollBarWidth = 10;  // room left for a scrollbar
 constexpr int kPreviewSize = 32;     // the square a thumbnail takes in the Name column
+constexpr int kBriefColumnWidth = 220;
 constexpr qreal kCutOpacity = 0.4;   // the opacity FileModel draws cut icons with
 
 // Paths differ in case only on Windows.
@@ -331,6 +332,54 @@ QString FileView::realPath(const QString &path)
     return canonical.isEmpty() ? QDir::cleanPath(path) : canonical;
 }
 
+// Compact name-only delegate for Look::Brief: small icon + elided filename.
+class BriefDelegate : public QStyledItemDelegate {
+public:
+    BriefDelegate(QObject *parent, std::function<QColor(const QModelIndex &)> cursorColor,
+                  std::function<bool()> hideExtensions)
+        : QStyledItemDelegate(parent)
+        , m_cursorColor(std::move(cursorColor))
+        , m_hideExtensions(std::move(hideExtensions))
+    {
+    }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option,
+               const QModelIndex &index) const override
+    {
+        QStyleOptionViewItem opt = option;
+        initStyleOption(&opt, index);
+        if (m_hideExtensions() && !index.data(FileModel::IsDirRole).toBool()) {
+            const QString extension = fileExtension(opt.text);
+            if (!extension.isEmpty()) {
+                opt.text.chop(extension.size() + 1);
+            }
+        }
+        const QWidget *widget = opt.widget;
+        const QStyle *style = widget ? widget->style() : QApplication::style();
+        const QColor line = m_cursorColor(index);
+        if (line.isValid() && !(opt.state & QStyle::State_Selected)) {
+            QColor fill = line;
+            fill.setAlpha(36);
+            painter->fillRect(option.rect, fill);
+        }
+        style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, widget);
+        if (!line.isValid()) {
+            return;
+        }
+        QColor outline = line;
+        outline.setAlpha(opt.state & QStyle::State_Selected ? 220 : 180);
+        painter->save();
+        painter->setPen(QPen(outline, 1));
+        painter->setBrush(Qt::NoBrush);
+        painter->drawRect(option.rect.adjusted(0, 0, -1, -1));
+        painter->restore();
+    }
+
+private:
+    std::function<QColor(const QModelIndex &)> m_cursorColor;
+    std::function<bool()> m_hideExtensions;
+};
+
 FileView::FileView(QWidget *parent)
     : QTableView(parent)
 {
@@ -392,6 +441,12 @@ FileView::FileView(QWidget *parent)
                                       },
                                       [this] { return m_tileEdge; },
                                       [this] { return m_hideExtensions; });
+    m_briefDelegate = new BriefDelegate(
+        this,
+        [this](const QModelIndex &index) -> QColor {
+            return currentIndex() == index ? Theme::accent() : QColor();
+        },
+        [this] { return m_hideExtensions; });
     // A scroll brings rows in whose pictures are not asked for yet.
     connect(verticalScrollBar(), &QScrollBar::valueChanged, this,
             [this] { if (m_previews) requestVisibleThumbnails(); });
@@ -451,7 +506,18 @@ void FileView::setLook(Look look)
         horizontalHeader()->hide();
         verticalHeader()->setDefaultSectionSize(tileHeight());
         updateGridGeometry();
+    } else if (look == Look::Brief) {
+        setSelectionBehavior(QAbstractItemView::SelectItems);
+        setSortingEnabled(false);
+        setModel(m_grid);
+        bindSelectionModel();
+        setItemDelegate(m_briefDelegate);
+        horizontalHeader()->hide();
+        verticalHeader()->setDefaultSectionSize(m_detailsRowHeight);
+        updateGridGeometry();
     } else {
+        const int sortCol = m_model->sortColumn();
+        const Qt::SortOrder sortOrd = m_model->sortOrder();
         setSelectionBehavior(QAbstractItemView::SelectRows);
         setModel(m_model);
         bindSelectionModel();
@@ -459,6 +525,9 @@ void FileView::setLook(Look look)
         horizontalHeader()->show();
         setSortingEnabled(true);
         setupDetailsHeader();
+        if (sortCol >= 0) {
+            sortByColumn(sortCol, sortOrd);
+        }
         updateColumns();
         // The tiles set their cell height on the same header.
         applyDetailsRowHeight();
@@ -754,12 +823,13 @@ QItemSelectionModel::SelectionFlags FileView::rowSelectFlags() const
 
 int FileView::columns() const
 {
-    return m_look == Look::Tiles && m_grid ? m_grid->columns() : 1;
+    return (m_look == Look::Tiles || m_look == Look::Brief) && m_grid ? m_grid->columns() : 1;
 }
 
 int FileView::columnsForWidth(int width) const
 {
-    return qMax(1, width / m_tileEdge);
+    const int cellWidth = (m_look == Look::Brief) ? kBriefColumnWidth : m_tileEdge;
+    return qMax(1, width / cellWidth);
 }
 
 int FileView::tileHeight() const
@@ -771,7 +841,7 @@ int FileView::tileHeight() const
 // tiles fill the row to the pixel.
 void FileView::updateGridGeometry()
 {
-    if (!m_grid || m_look != Look::Tiles) {
+    if (!m_grid || (m_look != Look::Tiles && m_look != Look::Brief)) {
         return;
     }
     changeGrid([this] {
@@ -838,7 +908,7 @@ int FileView::currentFileRow() const
 // here).
 void FileView::changeGrid(const std::function<void()> &change)
 {
-    if (m_look != Look::Tiles) {
+    if (m_look != Look::Tiles && m_look != Look::Brief) {
         change();
         return;
     }
@@ -1266,7 +1336,7 @@ void FileView::setShowsLocationColumn(bool on)
 void FileView::resizeEvent(QResizeEvent *event)
 {
     QTableView::resizeEvent(event);
-    if (m_look == Look::Tiles) {
+    if (m_look == Look::Tiles || m_look == Look::Brief) {
         updateGridGeometry();
     } else {
         updateColumns();
@@ -1303,7 +1373,8 @@ void FileView::mousePressEvent(QMouseEvent *event)
             // scrolling for its own drag selection would get in the way.
             m_press = Press::Rubber;
             setAutoScroll(false);
-        } else if (m_look == Look::Tiles && event->modifiers() == Qt::ShiftModifier) {
+        } else if ((m_look == Look::Tiles || m_look == Look::Brief)
+                   && event->modifiers() == Qt::ShiftModifier) {
             // In the grid, Shift+click marks the files between the cursor and
             // the tile pressed; the base class would mark whole rows of tiles.
             extendSelectionTo(fileIndexOf(index));
@@ -1466,7 +1537,8 @@ void FileView::keyPressEvent(QKeyEvent *event)
     // In the grid, Shift+arrows and Shift+Home/End extend the marks one file
     // at a time, as in the list; the base class would extend by whole rows of
     // tiles.
-    if (m_look == Look::Tiles && event->modifiers() == Qt::ShiftModifier) {
+    if ((m_look == Look::Tiles || m_look == Look::Brief)
+        && event->modifiers() == Qt::ShiftModifier) {
         switch (event->key()) {
         case Qt::Key_Up:
         case Qt::Key_Left:
@@ -1493,7 +1565,7 @@ void FileView::keyPressEvent(QKeyEvent *event)
         // One press walks this many file rows: a row of the list, or a row of
         // tiles; Left and Right walk one file in either look.
         const auto step = [this](int key) {
-            if (m_look != Look::Tiles) {
+            if (m_look != Look::Tiles && m_look != Look::Brief) {
                 return key == Qt::Key_Up || key == Qt::Key_Left ? -1 : 1;
             }
             switch (key) {
@@ -1536,7 +1608,8 @@ void FileView::keyPressEvent(QKeyEvent *event)
             // A page is the visible rows of the list, or the visible rows of
             // tiles — whole tile rows of them.
             moveCursor((event->key() == Qt::Key_PageDown ? 1 : -1)
-                       * (m_look == Look::Tiles ? qMax(1, visibleRows() * columns())
+                       * ((m_look == Look::Tiles || m_look == Look::Brief)
+                              ? qMax(1, visibleRows() * columns())
                                                 : qMax(1, visibleRows() - 1)));
             return;
         case Qt::Key_Home:
