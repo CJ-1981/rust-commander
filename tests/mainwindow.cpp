@@ -417,6 +417,10 @@ private slots:
     void theChoicesSurviveARestartAndAnOldStoreReadsAsDefaults();
     void anEmptyStoredChoiceKeepsEverythingHidden();
     void theFunctionKeyRowCanBeHiddenAndIsRemembered();
+    void ctrlRightOpensCursorFolderInRightPane();
+    void ctrlLeftOpensCursorFolderInLeftPane();
+    void ctrlUpOpensCursorFolderInNewTab();
+    void ctrlArrowsDoNotStealFocusFromTextFields();
 
 private:
     QTemporaryDir m_settings;
@@ -4918,6 +4922,89 @@ void TestMainWindow::basketEscNavigationRefreshAndFileOps()
     // AC-005: Esc / navigation exits basket mode.
     f.left()->goUp();
     QVERIFY(!f.left()->showsBasket());
+}
+
+void TestMainWindow::ctrlRightOpensCursorFolderInRightPane()
+{
+    Fixture f;
+    f.window->show();
+    QApplication::processEvents();
+
+    const QString subDir = f.left()->directory() + QStringLiteral("/sub");
+    QVERIFY(QDir().mkpath(subDir));
+    f.left()->refresh();
+    f.left()->files()->setCurrentPath(subDir);
+    QTRY_COMPARE(f.left()->cursorPath(), subDir);
+
+    f.left()->files()->setFocus();
+    QApplication::processEvents();
+    f.window->actions().openInRightPane->trigger();
+    QTRY_COMPARE(f.right()->directory(), subDir);
+}
+
+void TestMainWindow::ctrlLeftOpensCursorFolderInLeftPane()
+{
+    Fixture f;
+    f.window->show();
+    QApplication::processEvents();
+
+    const QString subDir = f.right()->directory() + QStringLiteral("/sub");
+    QVERIFY(QDir().mkpath(subDir));
+    f.right()->refresh();
+    QTRY_COMPARE(f.right()->files()->model()->rowCount(), 2);
+    f.right()->files()->setCurrentPath(subDir);
+    QTRY_COMPARE(f.right()->cursorPath(), subDir);
+
+    f.right()->files()->setFocus();
+    QApplication::processEvents();
+    f.window->actions().openInLeftPane->trigger();
+    QTRY_COMPARE(f.left()->directory(), subDir);
+}
+
+void TestMainWindow::ctrlUpOpensCursorFolderInNewTab()
+{
+    Fixture f;
+    f.window->show();
+    QApplication::processEvents();
+
+    const QString subDir = f.left()->directory() + QStringLiteral("/sub");
+    QVERIFY(QDir().mkpath(subDir));
+    f.left()->refresh();
+    f.left()->files()->setCurrentPath(subDir);
+    QTRY_COMPARE(f.left()->cursorPath(), subDir);
+
+    f.left()->files()->setFocus();
+    QApplication::processEvents();
+    const int tabsBefore = f.left()->tabPaths().size();
+    f.window->actions().openInNewTab->trigger();
+    QCOMPARE(f.left()->tabPaths().size(), tabsBefore + 1);
+    QCOMPARE(f.left()->directory(), subDir);
+}
+
+void TestMainWindow::ctrlArrowsDoNotStealFocusFromTextFields()
+{
+    Fixture f;
+    f.window->show();
+    QApplication::processEvents();
+
+    const QString leftDir = f.left()->directory();
+    const QString rightDir = f.right()->directory();
+    QVERIFY(QDir().mkpath(leftDir + QStringLiteral("/sub")));
+    f.left()->refresh();
+    f.left()->files()->setCurrentPath(leftDir + QStringLiteral("/sub"));
+    QTRY_COMPARE(f.left()->cursorPath(), leftDir + QStringLiteral("/sub"));
+
+    QLineEdit edit(f.window.get());
+    edit.show();
+    edit.setFocus();
+    QApplication::processEvents();
+    QVERIFY(QApplication::focusWidget() == &edit);
+
+    f.window->actions().openInRightPane->trigger();
+    f.window->actions().openInLeftPane->trigger();
+    f.window->actions().openInNewTab->trigger();
+    QCOMPARE(f.left()->directory(), leftDir);
+    QCOMPARE(f.right()->directory(), rightDir);
 }
 
 QTEST_MAIN(TestMainWindow)

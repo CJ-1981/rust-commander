@@ -87,6 +87,9 @@ public:
         QAction *previousTab = nullptr;
         QAction *closeTab = nullptr;
         QAction *reopenTab = nullptr;  // the last closed tab of the active pane
+        QAction *openInLeftPane = nullptr;
+        QAction *openInRightPane = nullptr;
+        QAction *openInNewTab = nullptr;
         QAction *swapPanes = nullptr;
         QAction *secondPane = nullptr;
         QAction *stackPanes = nullptr;

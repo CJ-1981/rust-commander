@@ -79,6 +79,16 @@ bool typesText(QWidget *widget)
            || qobject_cast<QTextEdit *>(widget);
 }
 
+QString targetFolderForCursor(PaneWidget *pane)
+{
+    if (!pane)
+        return {};
+    const QString cursor = pane->cursorPath();
+    if (!cursor.isEmpty() && QFileInfo(cursor).isDir())
+        return cursor;
+    return pane->directory();
+}
+
 // The folders a pane starts with: where its tabs were, or the home folder.
 QStringList startFolders(int pane)
 {
@@ -727,6 +737,27 @@ void MainWindow::createActions()
     make(QStringLiteral("closeTab"), &a.closeTab, "x", tr("Close tab"), {key("Ctrl+W")}, [pane] { pane()->closeCurrentTab(); });
     make(QStringLiteral("reopenTab"), &a.reopenTab, "refresh-cw", tr("Reopen closed tab"), {key("Ctrl+Shift+W")},
          [pane] { pane()->reopenClosedTab(); });
+    make(QStringLiteral("openInLeftPane"), &a.openInLeftPane, "arrow-left", tr("Open in left pane"), {key("Ctrl+Left")},
+         [this, pane] {
+             if (typesText(QApplication::focusWidget()))
+                 return;
+             m_left->navigateTo(targetFolderForCursor(pane()));
+         });
+    make(QStringLiteral("openInRightPane"), &a.openInRightPane, "arrow-right", tr("Open in right pane"), {key("Ctrl+Right")},
+         [this, pane] {
+             if (typesText(QApplication::focusWidget()))
+                 return;
+             m_right->navigateTo(targetFolderForCursor(pane()));
+         });
+    make(QStringLiteral("openInNewTab"), &a.openInNewTab, "folder-plus", tr("Open in new tab"), {key("Ctrl+Up")},
+         [pane] {
+             if (typesText(QApplication::focusWidget()))
+                 return;
+             PaneWidget *p = pane();
+             const QString cursor = p->cursorPath();
+             if (!cursor.isEmpty() && QFileInfo(cursor).isDir())
+                 p->addTab(cursor);
+         });
     make(QStringLiteral("swapPanes"), &a.swapPanes, "arrow-left-right", tr("Swap panes"), {key("Ctrl+U")}, [this] {
         const int leftIdx = m_splitter->indexOf(m_left);
         const int rightIdx = m_splitter->indexOf(m_right);
