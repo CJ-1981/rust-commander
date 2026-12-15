@@ -4,6 +4,10 @@ on:
   push:
     branches: [main, qt]
     tags: ["v*"]
+    paths-ignore:
+      - "README.md"
+      - "docs/**"
+      - ".moai/**"
   pull_request:
     branches: [main, qt]
   workflow_dispatch:
