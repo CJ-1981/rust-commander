@@ -339,8 +339,11 @@ jobs:
           "version=$($match.Groups[1].Value)" >> $env:GITHUB_OUTPUT
           Write-Host "The project's version is $($match.Groups[1].Value)."
 
+      - name: Install libssh2 via vcpkg
+        run: vcpkg install libssh2:x64-windows
+
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR;C:/vcpkg/installed/x64-windows"
 
       - name: Build
         run: cmake --build build
