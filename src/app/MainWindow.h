@@ -24,6 +24,7 @@ class ClipboardHistoryWindow;
 class OperationRunner;
 class PaneWidget;
 class PreviewPane;
+class TerminalWidget;
 class UndoJournal;
 
 // The application window: two file panes side by side, and menus and
@@ -114,6 +115,7 @@ public:
         QAction *properties = nullptr;
         QAction *operations = nullptr;  // shows the operations window (the Window menu)
         QAction *quickPreview = nullptr;
+        QAction *toggleTerminalPane = nullptr;
         QAction *palette = nullptr;
         QAction *settings = nullptr;
     };
@@ -154,7 +156,9 @@ public:
     QMenu *workspacesMenu() const { return m_workspaces; }
     QActionGroup *themeActions() const { return m_theme; }
     QSplitter *splitter() const { return m_splitter; }
+    QSplitter *outerSplitter() const { return m_outerSplitter; }
     PreviewPane *previewPane() const { return m_preview; }
+    TerminalWidget *terminalPane() const { return m_terminal; }
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -198,7 +202,10 @@ private:
     void setSecondPaneVisible(bool show);
     void setStacked(bool stacked);
     void captureDivider();
+    void toggleTerminalPane();
+    void setTerminalDockPosition(bool right);
 
+    QSplitter *m_outerSplitter = nullptr;
     QSplitter *m_splitter = nullptr;
     QByteArray m_dividerHorizontal;
     QByteArray m_dividerVertical;
@@ -206,6 +213,7 @@ private:
     PaneWidget *m_right = nullptr;
     PaneWidget *m_active = nullptr;
     PreviewPane *m_preview = nullptr;
+    TerminalWidget *m_terminal = nullptr;
     Dialogs *m_dialogs = nullptr;
     bool m_ownsDialogs = false;
     OperationRunner *m_runner = nullptr;

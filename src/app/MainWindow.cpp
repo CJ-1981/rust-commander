@@ -35,6 +35,7 @@
 #include "viewer/HexWindow.h"
 #include "viewer/ImageViewerWindow.h"
 #include "viewer/PreviewPane.h"
+#include "terminal/TerminalWidget.h"
 #include "viewer/ViewerWindow.h"
 
 #include <QActionGroup>
@@ -242,7 +243,13 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     setWindowTitle(tr("Rust Commander %1").arg(QLatin1String(APP_VERSION)));
     resize(1180, 720);
 
-    m_splitter = new QSplitter(Qt::Horizontal, this);
+    m_outerSplitter = new QSplitter(
+        Settings::terminalPanePosition() == QLatin1String("Right") ? Qt::Horizontal : Qt::Vertical,
+        this);
+    m_outerSplitter->setChildrenCollapsible(false);
+    m_outerSplitter->setHandleWidth(7);
+
+    m_splitter = new QSplitter(Qt::Horizontal, m_outerSplitter);
     m_splitter->setChildrenCollapsible(false);
     m_splitter->setHandleWidth(7);
     // The shell of the theme menu: the panes put it under their theme
@@ -255,11 +262,31 @@ MainWindow::MainWindow(QWidget *parent, Dialogs *dialogs)
     m_preview = new PreviewPane(m_splitter);
     m_splitter->addWidget(m_preview);
 
+    m_terminal = new TerminalWidget(m_outerSplitter);
+    m_terminal->setSyncEnabled(Settings::terminalPaneSyncToPane());
+    m_terminal->setDockPositionLabel(Settings::terminalPanePosition() == QLatin1String("Right"));
+    m_terminal->setVisible(false);
+    m_outerSplitter->addWidget(m_splitter);
+    m_outerSplitter->addWidget(m_terminal);
+    m_outerSplitter->setStretchFactor(0, 1);
+    m_outerSplitter->setStretchFactor(1, 0);
+
+    connect(m_terminal, &TerminalWidget::closeRequested, this, [this]() {
+        if (m_terminal->isVisible())
+            toggleTerminalPane();
+    });
+    connect(m_terminal, &TerminalWidget::dockPositionToggleRequested, this, [this]() {
+        setTerminalDockPosition(m_outerSplitter->orientation() == Qt::Vertical);
+    });
+    connect(m_terminal, &TerminalWidget::syncToggled, this, [](bool enabled) {
+        Settings::setTerminalPaneSyncToPane(enabled);
+    });
+
     auto *central = new QWidget;
     auto *layout = new QVBoxLayout(central);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    layout->addWidget(m_splitter, 1);
+    layout->addWidget(m_outerSplitter, 1);
     createActions();
     createMenus();
     applyStoredShortcuts();
@@ -418,6 +445,10 @@ PaneWidget *MainWindow::addPane()
     connect(pane, &PaneWidget::stateChanged, this, [this, pane] {
         if (m_preview && m_preview->isVisible() && pane == m_active) {
             updatePreview();
+        }
+        if (m_terminal && m_terminal->isVisible() && pane == m_active
+            && Settings::terminalPaneSyncToPane()) {
+            m_terminal->cdTo(pane->directory());
         }
     });
     connect(pane, &PaneWidget::transferRequested, this,
@@ -721,6 +752,10 @@ void MainWindow::createActions()
                               }
                           });
     a.quickPreview->setCheckable(true);
+
+    make(QStringLiteral("toggleTerminalPane"), &a.toggleTerminalPane, "terminal", tr("Terminal Pane"), {key("Ctrl+`")},
+         [this]() { toggleTerminalPane(); });
+    a.toggleTerminalPane->setCheckable(true);
 
     make(QStringLiteral("newTab"), &a.newTab, "plus", tr("New tab"), {key("Ctrl+T")}, [pane] { pane()->addTab(); });
 #ifdef Q_OS_MACOS
@@ -1108,6 +1143,7 @@ void MainWindow::createMenus()
     view->addAction(a.naturalOrder);
     view->addAction(a.foldersFirst);
     view->addAction(a.quickPreview);
+    view->addAction(a.toggleTerminalPane);
     view->addAction(a.thumbnails);
     view->addAction(a.tiles);
     view->addSeparator();
@@ -1396,6 +1432,9 @@ void MainWindow::setActivePane(PaneWidget *pane)
     refreshActions();
     if (m_preview && m_preview->isVisible()) {
         updatePreview();
+    }
+    if (m_terminal && m_terminal->isVisible() && Settings::terminalPaneSyncToPane()) {
+        m_terminal->cdTo(pane->directory());
     }
 }
 
@@ -1938,7 +1977,42 @@ void MainWindow::closeEvent(QCloseEvent *event)
         ? m_dividerVertical
         : m_dividerHorizontal;
     Settings::saveLayout(this, divider.isEmpty() ? m_splitter->saveState() : divider);
+    if (m_terminal)
+        m_terminal->stop();
     event->accept();
+}
+
+void MainWindow::toggleTerminalPane()
+{
+    if (!m_terminal)
+        return;
+
+    const bool show = !m_terminal->isVisible();
+    m_terminal->setVisible(show);
+    if (m_actions.toggleTerminalPane)
+        m_actions.toggleTerminalPane->setChecked(show);
+    Settings::setTerminalPaneVisible(show);
+
+    if (show) {
+        const QString dir = m_active ? m_active->directory() : QString();
+        m_terminal->ensureStarted(dir);
+        const int sz = Settings::terminalPaneSize();
+        const int total = m_outerSplitter->orientation() == Qt::Vertical
+            ? m_outerSplitter->height()
+            : m_outerSplitter->width();
+        if (total > sz + 100)
+            m_outerSplitter->setSizes({total - sz, sz});
+    }
+}
+
+void MainWindow::setTerminalDockPosition(bool right)
+{
+    if (!m_outerSplitter || !m_terminal)
+        return;
+
+    m_outerSplitter->setOrientation(right ? Qt::Horizontal : Qt::Vertical);
+    m_terminal->setDockPositionLabel(right);
+    Settings::setTerminalPanePosition(right ? QStringLiteral("Right") : QStringLiteral("Bottom"));
 }
 
 void MainWindow::showClipboardHistory()

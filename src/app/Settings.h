@@ -91,6 +91,16 @@ public:
     static QString terminalApp();
     static void setTerminalApp(const QString &id);
 
+    // Embedded terminal pane settings.
+    static bool terminalPaneVisible();
+    static void setTerminalPaneVisible(bool visible);
+    static QString terminalPanePosition();
+    static void setTerminalPanePosition(const QString &position);
+    static bool terminalPaneSyncToPane();
+    static void setTerminalPaneSyncToPane(bool sync);
+    static int terminalPaneSize();
+    static void setTerminalPaneSize(int size);
+
     // Per-command shortcut overrides, keyed by command objectName.
     static QKeySequence shortcutOverride(const QString &id);
     static void setShortcutOverride(const QString &id, const QKeySequence &keys);
