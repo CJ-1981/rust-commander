@@ -3487,7 +3487,7 @@ void TestMainWindow::thePaletteOpensOverTheWindowWithItsKey()
 {
     Fixture f;
     QVERIFY(f.ready);
-    auto *splitter = f.window->findChild<QSplitter *>();
+    auto *splitter = f.window->splitter();
     QVERIFY(splitter);
     const QList<int> sizesBefore = splitter->sizes();
 
@@ -3584,7 +3584,7 @@ void TestMainWindow::returnRunsTheChosenCommandAndClosesThePalette()
     QTest::keyClick(pal->field(), Qt::Key_Return);
 
     QVERIFY(!pal->isVisible());
-    auto *splitter = f.window->findChild<QSplitter *>();
+    auto *splitter = f.window->splitter();
     QVERIFY(splitter);
     QCOMPARE(qobject_cast<PaneWidget *>(splitter->widget(0))->directory(), rightBefore);
     QCOMPARE(qobject_cast<PaneWidget *>(splitter->widget(1))->directory(), leftBefore);
