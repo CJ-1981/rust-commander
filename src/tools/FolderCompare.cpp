@@ -61,11 +61,10 @@ std::vector<DiskEntry> listFolder(const QString &folder, const std::atomic<bool>
             stopped = true;
             break;
         }
-        const QString path = QString::fromStdString(dirEntry.path().string());
-        const QFileInfo info(path);
+        const QFileInfo info(QString::fromStdU16String(dirEntry.path().u16string()));
         DiskEntry entry;
         entry.name = info.fileName();
-        entry.path = path;
+        entry.path = info.absoluteFilePath();
         entry.isFolder = info.isDir();
         entry.size = entry.isFolder ? 0 : info.size();
         entry.modified = info.lastModified();
