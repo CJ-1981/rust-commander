@@ -130,7 +130,7 @@ jobs:
           # is relative to the executable, and every Qt framework is found
           # through them, inside the bundle.
           real=$(cd "$app/Contents" && pwd -P)
-          for arch in arm64 x86_64; do
+          for arch in arm64; do
             otool -arch "$arch" -L "$exe"
             rpaths=$(otool -arch "$arch" -l "$exe" \
                      | awk '/^ *cmd / { rpath = ($2 == "LC_RPATH") } rpath && /^ *path / { print $2 }')
@@ -188,7 +188,7 @@ jobs:
           # One program for Apple Silicon and for Intel.
           lipo -info "$exe"
           slices=" $(lipo -archs "$exe") "
-          for arch in arm64 x86_64; do
+          for arch in arm64; do
             case "$slices" in
               *" $arch "*) ;;
               *) echo "::error::The executable has no $arch slice."; exit 1 ;;

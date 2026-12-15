@@ -18,7 +18,7 @@ public:
     static constexpr qint64 kPageSize = 4096;
     static constexpr int kMaxPages = 128;
     // @MX:NOTE: [AUTO] QAbstractItemModel::rowCount returns int; at 16 bytes/row this caps viewable files at ~32 GiB.
-    static constexpr int kMaxRows = std::numeric_limits<int>::max();
+    static constexpr int kMaxRows = (std::numeric_limits<int>::max)();
     static constexpr qint64 kMaxHexBytes = static_cast<qint64>(kMaxRows) * 16;
 
     explicit HexModel(const QString &path, QObject *parent = nullptr);
